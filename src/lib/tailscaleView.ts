@@ -171,3 +171,23 @@ export function canShowAccountMenu(status: TailscaleStatus | null): status is Ta
 export function currentAccountLabel(status: TailscaleStatus): string | null {
   return status.accounts.find((account) => account.current)?.label ?? null;
 }
+
+/**
+ * 사용자가 시킨 「연결」이 끝난 뒤의 상태에서, 따로 알려야 할 실패가 있으면 그 문구의 키를 돌려준다.
+ * 셸은 연결에 실패해도 오류 대신 상태를 돌려준다. 로그인·승인이 필요해졌다면 상태 줄이 그렇게 말해 주지만,
+ * 여전히 「연결」을 누를 수 있는 채(꺼져 있음)로 돌아오면 화면이 누르기 전과 같아서 아무 일도 없던 것처럼 보인다.
+ */
+export function connectFailureKey(after: TailscaleStatus): MessageKey | null {
+  if (!after.canConnect) return null;
+  // Android 는 Tailscale 앱에 연결을 부탁할 뿐이다. 켜지지 않았으면 그 앱에서 확인하게 한다.
+  return after.phase === 'unknown' ? 'tailscale.failed.connectVpn' : 'tailscale.failed.connect';
+}
+
+/**
+ * 계정 전환이 끝난 뒤의 상태에서, 따로 알려야 할 실패가 있으면 그 문구의 키를 돌려준다.
+ * 고른 계정이 지금 계정이 아니면 전환이 되지 않은 것이다. 바뀌었는데 꺼진 채로 남았으면 이어서 한 연결이 실패한 것이다.
+ */
+export function switchFailureKey(after: TailscaleStatus, accountId: string): MessageKey | null {
+  const isSwitched = after.accounts.some((account) => account.id === accountId && account.current);
+  return isSwitched ? connectFailureKey(after) : 'tailscale.failed.switch';
+}

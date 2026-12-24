@@ -101,6 +101,28 @@ describe('this device: stopped and starting', () => {
     expect(region.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('moves keyboard focus to the row when the pressed button goes away, instead of dropping it', async () => {
+    // 「시작」은 누르자마자 사라진다. 포커스가 문서 바탕으로 떨어지면 다음 Tab 이 창 맨 위에서 다시 시작한다.
+    const pending = createDeferred<LocalHostStatus>();
+    const { user, host } = renderHost({ phase: 'stopped' }, (fake) =>
+      fake.on(COMMANDS.localHostStart, () => pending.promise),
+    );
+    const region = await findCard();
+    const row = screen.getByRole('region', { name: '이 기기' });
+
+    region.getByRole('button', { name: 'TailRemote 시작' }).focus();
+    await user.keyboard('{Enter}');
+
+    expect(await region.findByText('TailRemote 시작 중…')).toBeInTheDocument();
+    expect(row).toHaveFocus();
+
+    const ready = host.become(makeLocalHostStatus({ phase: 'running', version: '2.4.0' }));
+    await act(async () => pending.resolve(ready));
+
+    expect(await region.findByText('준비됨')).toBeInTheDocument();
+    expect(row).toHaveFocus();
+  });
+
   it('does not start anything on its own', async () => {
     const { backend } = renderHost({ phase: 'stopped' });
 

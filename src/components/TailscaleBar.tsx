@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { useKeepFocusInRegion } from '../hooks/useKeepFocusInRegion';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
 import { canShowAccountMenu, summarizeTailscale, tailscaleActions } from '../lib/tailscaleView';
@@ -38,6 +39,9 @@ export function TailscaleBar({ tailscale, platform, fallbackTailnet, onSwitchAcc
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const detailId = useId();
   const guideId = useId();
+  // 「연결」처럼 누른 결과로 사라지는 버튼이 포커스를 갖고 있었다면, 포커스를 이 줄에 남긴다.
+  const sectionRef = useRef<HTMLElement>(null);
+  useKeepFocusInRegion(sectionRef);
 
   const { status, busy } = tailscale;
   const context = { isLoading: tailscale.isLoading, isStartingLong: tailscale.isStartingLong };
@@ -50,7 +54,7 @@ export function TailscaleBar({ tailscale, platform, fallbackTailnet, onSwitchAcc
   const hasAccountGuide = platform === 'android' && status !== null && status.installed;
 
   return (
-    <section className={`ts-bar ts-bar--${summary.tone}`} aria-label={t('tailscale.region')}>
+    <section ref={sectionRef} className={`ts-bar ts-bar--${summary.tone}`} aria-label={t('tailscale.region')} tabIndex={-1}>
       <span className="ts-bar__icon">
         <TailscaleGlyphIcon glyph={summary.glyph} size={STATUS_ICON_SIZE} />
       </span>

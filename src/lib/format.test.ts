@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRelativeTime, networkPathInfo, streamSummary } from './format';
+import { DISPLAY_NAME_MAX_CHARS, formatRelativeTime, networkPathInfo, shortName, streamSummary } from './format';
 import { makeViewer } from '../test/factories';
 
 describe('networkPathInfo', () => {
@@ -64,5 +64,45 @@ describe('formatRelativeTime', () => {
 
   it('returns null for a value that is not a date', () => {
     expect(formatRelativeTime('not a date', 'en', now)).toBeNull();
+  });
+});
+
+describe('shortName', () => {
+  it('leaves an ordinary name as it is', () => {
+    expect(shortName('Desk iMac')).toBe('Desk iMac');
+    expect(shortName('거실 미니 PC')).toBe('거실 미니 PC');
+  });
+
+  it('cuts a name that is longer than the limit and marks the cut', () => {
+    const long = '가'.repeat(DISPLAY_NAME_MAX_CHARS + 40);
+
+    const shown = shortName(long);
+
+    expect(Array.from(shown)).toHaveLength(DISPLAY_NAME_MAX_CHARS + 1);
+    expect(shown.endsWith('…')).toBe(true);
+    expect(shown.startsWith('가'.repeat(DISPLAY_NAME_MAX_CHARS))).toBe(true);
+  });
+
+  it('keeps a name of exactly the limit whole', () => {
+    const exact = 'a'.repeat(DISPLAY_NAME_MAX_CHARS);
+
+    expect(shortName(exact)).toBe(exact);
+  });
+
+  it('does not cut through the middle of an emoji', () => {
+    const shown = shortName('😀'.repeat(DISPLAY_NAME_MAX_CHARS + 5));
+
+    expect(shown).toBe(`${'😀'.repeat(DISPLAY_NAME_MAX_CHARS)}…`);
+  });
+
+  it('drops characters that change the reading direction or cannot be seen as text', () => {
+    // 오른쪽에서 왼쪽으로 뒤집는 문자(U+202E)로 「evil」을 「live」처럼 보이게 하는 이름.
+    expect(shortName('\u202Eevil\u202C PC')).toBe('evil PC');
+    expect(shortName('\u2066a\u2069\u200Eb\u200Fc\u061C')).toBe('abc');
+    expect(shortName('line1\nline2\ttab\u0000\u0085\u2028end')).toBe('line1 line2 tab end');
+  });
+
+  it('collapses runs of spaces and trims the ends', () => {
+    expect(shortName('   Desk     iMac   ')).toBe('Desk iMac');
   });
 });

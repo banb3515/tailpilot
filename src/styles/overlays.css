@@ -4,6 +4,12 @@
   inset: 0;
   z-index: 20;
   display: grid;
+  /*
+   * 칸의 폭을 화면 폭에 묶는다. 그냥 두면(auto) 칸이 내용의 가장 긴 줄만큼 넓어져서, 끊을 데 없는 긴 글자
+   * (줄이지 않고 한 줄로 두는 부제목의 장치 주소, 남이 정한 긴 장치 이름)가 대화상자를 화면 오른쪽 밖으로 민다.
+   * 그러면 「취소」·「연결」 같은 버튼이 보이지 않는다.
+   */
+  grid-template-columns: minmax(0, 1fr);
   /* 줄 하나가 남는 높이를 다 차지해야, 대화상자의 「최대 높이 100%」가 화면 높이를 뜻하게 된다. */
   grid-template-rows: minmax(0, 1fr);
   /* 위쪽에 붙여 둔다. 오류 문구가 나타나 키가 커져도 대화상자가 위아래로 움직이지 않는다. */
@@ -16,6 +22,8 @@
   display: flex;
   flex-direction: column;
   width: min(440px, 100%);
+  /* 격자 칸의 항목은 기본 최소 폭이 내용 폭이다. 0 으로 풀어야 위의 폭이 지켜진다. */
+  min-width: 0;
   max-height: 100%;
   border-radius: 12px;
   background: var(--surface-raised);
@@ -262,6 +270,8 @@
   min-width: 176px;
   margin: 0;
   padding: 4px;
+  /* 창이 낮아 다 들어가지 않을 때는 MenuButton 이 최대 높이를 정한다. 그때 넘치는 항목은 여기서 스크롤한다. */
+  overflow-y: auto;
   border-radius: 9px;
   background: var(--surface-raised);
   box-shadow: var(--shadow);
@@ -373,8 +383,11 @@
   color: var(--inverse-danger);
 }
 
+/* 셸이 준 오류 문구가 길어도 알림이 화면을 덮지 않게, 여덟 줄(낮은 창에서는 창 높이의 40%)을 넘으면 그 안에서 스크롤한다. 닫는 버튼은 항상 보인다. */
 .toast__text {
   min-width: 0;
+  max-height: min(40vh, calc(1.45em * 8));
+  overflow-y: auto;
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;

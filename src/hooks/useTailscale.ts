@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tailscaleConnect, tailscaleOpenApp, tailscaleStatus, tailscaleSwitchAccount } from '../lib/api';
 import type { MessageKey } from '../i18n';
-import { toCommandError } from '../lib/errors';
+import { commandError, toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
+import { connectFailureKey, switchFailureKey } from '../lib/tailscaleView';
 import type { TailscaleCommand } from '../lib/tailscaleView';
 import type { TailscaleAccount, TailscaleStatus } from '../lib/types';
 import { useDelayedFlag } from './useDelayedFlag';
@@ -45,6 +46,9 @@ const FAILURE_KEYS: Record<TailscaleBusy, MessageKey> = {
   switch: 'tailscale.failed.switch',
 };
 
+/** 명령이 돌려준 상태를 보고, 뜻대로 되지 않았으면 알릴 문구의 키를 돌려준다. 됐으면 `null`. */
+type OutcomeCheck = (after: TailscaleStatus) => MessageKey | null;
+
 /**
  * 이 기기의 Tailscale 상태와, 사용자가 눌렀을 때만 실행하는 일들(연결, 앱 열기, 계정 전환).
  * 상태는 탐색 주기에 맞춰 읽고, 일이 끝난 직후에 한 번 더 읽는다. 더 빠른 타이머는 두지 않는다.
@@ -64,7 +68,7 @@ export function useTailscale(dependencies: Dependencies): TailscaleControls {
   });
 
   const run = useCallback(
-    async (kind: TailscaleBusy, command: () => Promise<TailscaleStatus | void>) => {
+    async (kind: TailscaleBusy, command: () => Promise<TailscaleStatus | void>, failureKeyOf?: OutcomeCheck) => {
       // 연결은 30초 넘게 걸릴 수 있다. 그 사이에 겹쳐 누른 것은 무시한다.
       if (isRunning.current) return;
       isRunning.current = true;
@@ -77,7 +81,14 @@ export function useTailscale(dependencies: Dependencies): TailscaleControls {
           return;
         }
         apply(next);
-        latest.current.onSettled(next);
+        // 셸은 실패해도 오류 대신 상태를 돌려준다. 그 상태가 누르기 전과 같으면 화면만 봐서는 실패한 줄 모른다.
+        const failureKey = failureKeyOf?.(next) ?? null;
+        if (failureKey) {
+          // Tailscale 이 준 설명이 있으면 알림에 같이 싣는다. 설명이 없으면 무엇을 못 했는지만 말한다.
+          latest.current.reportError(commandError('internal', next.detail ?? ''), failureKey);
+        } else {
+          latest.current.onSettled(next);
+        }
         latest.current.refreshDevices();
       } catch (caught: unknown) {
         latest.current.reportError(toCommandError(caught), FAILURE_KEYS[kind]);
@@ -92,7 +103,7 @@ export function useTailscale(dependencies: Dependencies): TailscaleControls {
 
   const runCommand = useCallback(
     (command: TailscaleCommand) => {
-      if (command === 'connect') void run('connect', tailscaleConnect);
+      if (command === 'connect') void run('connect', tailscaleConnect, connectFailureKey);
       else if (command === 'openApp') void run('openApp', tailscaleOpenApp);
       else {
         // 「다시 확인」: 상태는 지금 읽고, 장치 탐색도 다시 돌린다. 탐색이 이미 돌고 있어도 상태는 기다리지 않는다.
@@ -103,7 +114,12 @@ export function useTailscale(dependencies: Dependencies): TailscaleControls {
     [run, reload],
   );
   const switchAccount = useCallback(
-    (account: TailscaleAccount) => void run('switch', () => tailscaleSwitchAccount(account.id)),
+    (account: TailscaleAccount) =>
+      void run(
+        'switch',
+        () => tailscaleSwitchAccount(account.id),
+        (after) => switchFailureKey(after, account.id),
+      ),
     [run],
   );
 

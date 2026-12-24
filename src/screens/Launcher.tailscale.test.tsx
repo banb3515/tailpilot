@@ -157,6 +157,21 @@ describe('stopped', () => {
     await waitFor(() => expect(live).toHaveTextContent(/Tailscale 연결됨|장치 1대를 찾았습니다/));
   });
 
+  it('moves keyboard focus to the status line when the pressed button goes away, instead of dropping it', async () => {
+    const { user } = renderWith({ phase: 'stopped', canConnect: true }, (fake, tailscale) =>
+      fake.on(COMMANDS.tailscaleConnect, () =>
+        tailscale.become(makeTailscaleStatus({ phase: 'running', tailnet: 'example.com' })),
+      ),
+    );
+
+    (await line().findByRole('button', { name: '연결' })).focus();
+    await user.keyboard('{Enter}');
+
+    expect(await line().findByText('Tailscale 연결됨')).toBeInTheDocument();
+    expect(line().queryByRole('button', { name: '연결' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Tailscale' })).toHaveFocus();
+  });
+
   it('shows the state the command came back with when connecting did not work', async () => {
     const { user } = renderWith({ phase: 'stopped', canConnect: true }, (fake, tailscale) =>
       fake.on(COMMANDS.tailscaleConnect, () =>
@@ -169,6 +184,36 @@ describe('stopped', () => {
     await user.click(await line().findByRole('button', { name: '연결' }));
 
     expect(await line().findByText('Tailscale 로그인이 필요합니다')).toBeInTheDocument();
+    // 상태 줄이 할 일을 말해 주므로 실패 알림을 따로 띄우지 않는다.
+    expect(screen.queryByText(/연결하지 못했습니다/)).not.toBeInTheDocument();
+  });
+
+  it('says that connecting did not work when the command comes back still disconnected', async () => {
+    // 셸은 연결에 실패해도 오류 대신 상태를 돌려준다. 꺼진 채로 남으면 상태 줄이 그대로라서 아무 일도 없던 것처럼 보인다.
+    const { user } = renderWith({ phase: 'stopped', canConnect: true }, (fake, tailscale) =>
+      fake.on(COMMANDS.tailscaleConnect, () =>
+        tailscale.become(makeTailscaleStatus({ phase: 'stopped', canConnect: true, detail: 'backend error: boom' })),
+      ),
+    );
+
+    await user.click(await line().findByRole('button', { name: '연결' }));
+
+    expect(
+      await screen.findByText('Tailscale 에 연결하지 못했습니다. 자세히: backend error: boom'),
+    ).toBeInTheDocument();
+    expect(line().getByRole('button', { name: '연결' })).toBeInTheDocument();
+    const live = screen.getAllByRole('status').find((region) => region.classList.contains('visually-hidden'));
+    expect(live).not.toHaveTextContent('Tailscale 연결이 꺼져 있습니다');
+  });
+
+  it('says that connecting did not work even when Tailscale gave no reason', async () => {
+    const { user } = renderWith({ phase: 'stopped', canConnect: true }, (fake, tailscale) =>
+      fake.on(COMMANDS.tailscaleConnect, () => tailscale.status),
+    );
+
+    await user.click(await line().findByRole('button', { name: '연결' }));
+
+    expect(await screen.findByText('Tailscale 에 연결하지 못했습니다.')).toBeInTheDocument();
   });
 
   it('reports a rejected connect and reads the state again', async () => {
@@ -362,6 +407,21 @@ describe('unknown (Android)', () => {
     expect(await line().findByText('Tailscale VPN 이 켜진 것으로 보입니다')).toBeInTheDocument();
   });
 
+  it('says that the VPN did not turn on when the request changed nothing', async () => {
+    // Tailscale 앱이 로그인돼 있지 않거나 VPN 허용을 받은 적이 없으면 요청해도 켜지지 않고, 셸은 그대로인 상태를 돌려준다.
+    const { user } = renderWith(
+      { phase: 'unknown', vpnActive: false, vpnLooksLikeTailscale: false, canConnect: true },
+      (fake, tailscale) => onAndroid(fake).on(COMMANDS.tailscaleConnect, () => tailscale.status),
+    );
+
+    await user.click(await line().findByRole('button', { name: '연결 요청' }));
+
+    expect(
+      await screen.findByText('Tailscale VPN 이 켜지지 않았습니다. Tailscale 앱을 열어 확인하세요.'),
+    ).toBeInTheDocument();
+    expect(line().getByRole('button', { name: '연결 요청' })).toBeInTheDocument();
+  });
+
   it('says that an active VPN is only a guess, never that Tailscale is connected', async () => {
     renderWith({ phase: 'unknown', vpnActive: true, vpnLooksLikeTailscale: true }, onAndroid);
 
@@ -526,6 +586,35 @@ describe('account switching', () => {
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(backend.callsTo(COMMANDS.tailscaleSwitchAccount)).toEqual([]);
+  });
+
+  it('says that the account was not switched when the command comes back on the same account', async () => {
+    // 셸은 전환에 실패해도 오류 대신 상태를 돌려준다(계정이 그대로다). 알리지 않으면 고른 것이 무시된 것처럼 보인다.
+    const { user } = renderWith(twoAccounts, (fake, tailscale) =>
+      fake.on(COMMANDS.tailscaleSwitchAccount, () =>
+        tailscale.become(makeTailscaleStatus({ ...twoAccounts, detail: 'profile not found' })),
+      ),
+    );
+
+    await user.click((await openAccountMenu(user)).getByRole('menuitemradio', { name: /user1234@github/ }));
+
+    expect(
+      await screen.findByText('Tailscale 계정을 바꾸지 못했습니다. 자세히: profile not found'),
+    ).toBeInTheDocument();
+    expect(line().getByRole('button', { name: '계정 전환 (지금: user@example.com)' })).toBeInTheDocument();
+  });
+
+  it('says that connecting did not work when the account was switched but Tailscale stayed off', async () => {
+    const { user } = renderWith(twoAccounts, (fake, tailscale) =>
+      fake.on(COMMANDS.tailscaleSwitchAccount, () =>
+        tailscale.become({ ...switched, phase: 'stopped', canConnect: true, tailnet: null }),
+      ),
+    );
+
+    await user.click((await openAccountMenu(user)).getByRole('menuitemradio', { name: /user1234@github/ }));
+
+    expect(await screen.findByText('Tailscale 에 연결하지 못했습니다.')).toBeInTheDocument();
+    expect(line().getByRole('button', { name: '계정 전환 (지금: user1234@github)' })).toBeInTheDocument();
   });
 
   it('reports a failed switch and reads the state again', async () => {

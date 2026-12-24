@@ -1,5 +1,6 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { useKeepFocusInRegion } from '../hooks/useKeepFocusInRegion';
 import type { LocalHostControls } from '../hooks/useLocalHost';
 import { useI18n } from '../i18n';
 import { isHttpsUrl } from '../lib/links';
@@ -72,6 +73,9 @@ export function LocalHostCard(props: Props) {
   const { localHost, platform } = props;
   const { t } = useI18n();
   const headingId = useId();
+  // 「시작」은 누르면 사라지고 「TailRemote 열기」는 문제가 풀리면 사라진다. 그때 포커스를 이 줄에 남긴다.
+  const sectionRef = useRef<HTMLElement>(null);
+  useKeepFocusInRegion(sectionRef);
   const { status } = localHost;
   const phase = localHostCardPhase(status, localHost.isStarting);
   if (!status || !phase) return null;
@@ -83,7 +87,7 @@ export function LocalHostCard(props: Props) {
   const version = phase === 'running' || phase === 'runningWithIssues' ? status.version : null;
 
   return (
-    <section className={`local-host local-host--${phase}`} aria-labelledby={headingId}>
+    <section ref={sectionRef} className={`local-host local-host--${phase}`} aria-labelledby={headingId} tabIndex={-1}>
       <h2 id={headingId} className="local-host__label">
         {t('localHost.title')}
       </h2>

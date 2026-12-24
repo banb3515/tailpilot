@@ -11,6 +11,7 @@ import { ToastView } from '../components/ToastView';
 import { useAppInfo } from '../hooks/useAppInfo';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { useDiscoveryAnnouncement } from '../hooks/useDiscoveryAnnouncement';
+import { useKeepFocusInRegion } from '../hooks/useKeepFocusInRegion';
 import { useLocalHost } from '../hooks/useLocalHost';
 import { useRevealDevice } from '../hooks/useRevealDevice';
 import { useSetup } from '../hooks/useSetup';
@@ -109,6 +110,8 @@ export function Launcher() {
   // 대화상자는 닫힐 때 자기를 연 곳으로 포커스를 돌려준다. 그 줄이 사라졌으면(삭제, 묶음 이동)
   // 포커스가 문서 바탕에 떨어지므로 목록으로 옮겨, Tab 이 창 맨 위에서 다시 시작하지 않게 한다.
   const mainRef = useRef<HTMLElement>(null);
+  // 목록 안에서 포커스를 갖고 있던 것(「다시 시도」, 탐색에서 빠진 줄)이 사라졌을 때도 같은 자리로 옮긴다.
+  useKeepFocusInRegion(mainRef);
   const wasDialogOpen = useRef(false);
   useEffect(() => {
     const justClosed = wasDialogOpen.current && !isDialogOpen;

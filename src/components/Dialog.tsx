@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { MouseEvent, ReactNode, RefObject } from 'react';
+import { useBackButton } from '../hooks/useBackButton';
 import { useI18n } from '../i18n';
 import { CloseIcon } from './icons';
 
@@ -117,6 +118,12 @@ export function Dialog({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // Android 의 뒤로 가기는 Escape 처럼 대화상자를 닫는다. 명령이 진행 중이면 닫지 않지만,
+  // 그때도 뒤로 가기는 여기서 받는다. 받지 않으면 앱이 닫힌다.
+  useBackButton(() => {
+    if (!isBusy) onClose();
+  });
 
   const handleBackdropMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;

@@ -47,8 +47,15 @@ function NoticeActions({ actions, handlers, isRefreshing, isProminent }: Actions
           );
         }
         if (action.type === 'retry') {
+          // `disabled` 로 막으면 누르는 순간 포커스가 문서 바탕으로 떨어진다. 포커스는 두고 누르는 것만 막는다.
           return (
-            <button key="retry" type="button" className={buttonClass} disabled={isRefreshing} onClick={handlers.onRetry}>
+            <button
+              key="retry"
+              type="button"
+              className={buttonClass}
+              aria-disabled={isRefreshing}
+              onClick={isRefreshing ? undefined : handlers.onRetry}
+            >
               {t(action.labelKey)}
             </button>
           );

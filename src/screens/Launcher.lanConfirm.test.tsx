@@ -36,6 +36,28 @@ describe('first connection to a device found only on the local network', () => {
     expect(backend.callsTo(COMMANDS.openViewer)).toEqual([{ command: 'open_viewer', args: { id: stranger.id } }]);
   });
 
+  it('keeps the address and the buttons in view when the device announces a very long name', async () => {
+    // 이 이름은 그 장치가 스스로 정한다. 길게 지어서 확인할 주소를 화면 밖으로 밀어내지 못하게 줄여서 보여 준다.
+    const loud = makeLanDevice({
+      origin: 'http://192.168.0.66:7444',
+      name: `\u202E${'W'.repeat(400)}`,
+      hostLabel: '192.168.0.66:7444',
+      sources: ['mdns'],
+      saved: false,
+    });
+    const { user } = renderApp({ report: makeReport({ devices: [loud] }) });
+
+    await user.click(await screen.findByRole('button', { name: /연결$/ }));
+
+    const dialog = await confirmDialog();
+    const shown = `${'W'.repeat(64)}…`;
+    expect(within(dialog).getByText(`「${shown}」 장치는`, { exact: false })).toBeInTheDocument();
+    expect(within(dialog).getByText(shown)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/W{65}/)).not.toBeInTheDocument();
+    expect(dialog.textContent).not.toContain('\u202E');
+    expect(within(dialog).getByText('http://192.168.0.66:7444')).toBeInTheDocument();
+  });
+
   it('does not connect when the confirmation is cancelled', async () => {
     const { backend, user } = renderApp({ report });
 

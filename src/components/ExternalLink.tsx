@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { isHttpsUrl } from '../lib/links';
 import { ExternalIcon } from './icons';
 
 type Props = {
@@ -11,8 +12,13 @@ type Props = {
 const MIDDLE_MOUSE_BUTTON = 1;
 const EXTERNAL_ICON_SIZE = 14;
 
-/** 바깥 주소로 가는 링크. 앱 창이 그 주소로 옮겨 가지 않게 막고 기본 브라우저에 넘긴다. */
+/**
+ * 바깥 주소로 가는 링크. 앱 창이 그 주소로 옮겨 가지 않게 막고 기본 브라우저에 넘긴다.
+ * https 주소만 링크로 그린다. 주소는 다른 프로그램이 준 값일 수 있어서, 부르는 쪽의 확인에만 기대지 않는다.
+ */
 export function ExternalLink({ url, label, onOpen }: Props) {
+  if (!isHttpsUrl(url)) return null;
+
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     onOpen(url);

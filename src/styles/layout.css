@@ -66,6 +66,19 @@
   scrollbar-gutter: stable;
 }
 
+/*
+ * 두 상태 줄에는 다른 프로그램이 준 글(Tailscale 의 「자세히」, 호스트가 알린 문제, 시작 실패의 이유)이 실린다.
+ * 그 글이 길어도 목록이 설 자리는 남아야 하므로, 줄 하나가 창 높이의 일부까지만 쓰고 넘치면 그 안에서 스크롤한다.
+ * 창이 아주 낮을 때(가로로 눕힌 휴대폰)에도 평소의 내용(문장 두세 줄과 버튼)은 스크롤 없이 보이게 바닥값을 둔다.
+ */
+.ts-bar,
+.local-host {
+  max-height: max(34vh, 200px);
+  max-height: max(34dvh, 200px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 /* 화면을 그리지 못했을 때의 안내(ErrorBoundary). 창 가운데에 둔다. */
 .crash {
   display: grid;

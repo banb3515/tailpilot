@@ -43,6 +43,39 @@ describe('discoveryReducer', () => {
     expect(state.devices).toEqual([studio]);
   });
 
+  it('takes the answer of the run it just waited for even when the clock went backwards', () => {
+    // 시작 시각은 벽시계 값이다. 시계가 뒤로 맞춰지면 새 탐색의 시각이 예전 것보다 작아진다.
+    // 그렇다고 버리면 시계가 따라잡을 때까지 목록이 멈춘다.
+    const before = applyReports([makeReport({ devices: [desk, studio], startedAt: 9_000 })]);
+
+    const after = discoveryReducer(before, {
+      type: 'report',
+      report: makeReport({ devices: [studio], startedAt: 5_000 }),
+      isLatest: true,
+    });
+
+    expect(after.devices).toEqual([studio]);
+    expect(after.startedAt).toBe(5_000);
+    // 그 뒤의 탐색은 새 시각을 기준으로 다시 순서를 가린다.
+    const next = applyReports([makeReport({ devices: [desk], startedAt: 5_010, complete: false })], after);
+    expect(next.devices).toEqual([studio, desk]);
+  });
+
+  it('still ignores an older report that only arrives as an event', () => {
+    const before = applyReports([makeReport({ devices: [desk, studio], startedAt: 9_000 })]);
+
+    const after = discoveryReducer(before, { type: 'report', report: makeReport({ devices: [], startedAt: 5_000 }) });
+
+    expect(after).toBe(before);
+  });
+
+  it('does not redo the same finished result when the awaited answer repeats what an event already brought', () => {
+    const report = makeReport({ devices: [desk], startedAt: 7 });
+    const before = applyReports([report]);
+
+    expect(discoveryReducer(before, { type: 'report', report, isLatest: true })).toBe(before);
+  });
+
   it('ignores a partial report that arrives after the same run completed', () => {
     const state = applyReports([
       makeReport({ devices: [desk, studio], startedAt: 5 }),

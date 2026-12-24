@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { TAILSCALE_MACHINES_ADMIN_URL, isHttpsUrl } from './links';
 import {
   canShowAccountMenu,
+  connectFailureKey,
   currentAccountLabel,
   isTailscaleAppMissing,
   summarizeTailscale,
+  switchFailureKey,
   tailscaleActions,
 } from './tailscaleView';
 import type { TailscaleAction } from './tailscaleView';
@@ -225,4 +227,54 @@ describe('isHttpsUrl', () => {
       expect(isHttpsUrl(url)).toBe(false);
     },
   );
+});
+
+describe('connectFailureKey', () => {
+  it('is silent when Tailscale is connected or the new state says what to do next', () => {
+    const settled: TailscalePhase[] = ['running', 'starting', 'needsLogin', 'needsApproval', 'accessDenied', 'unreachable'];
+    for (const phase of settled) {
+      expect(connectFailureKey(makeTailscaleStatus({ phase, canConnect: false })), phase).toBeNull();
+    }
+  });
+
+  it('names the failure when Tailscale is still off and can still be connected', () => {
+    expect(connectFailureKey(makeTailscaleStatus({ phase: 'stopped', canConnect: true }))).toBe('tailscale.failed.connect');
+  });
+
+  it('points to the Tailscale app on a device that can only ask for the VPN', () => {
+    const stillOff = makeTailscaleStatus({ phase: 'unknown', vpnActive: false, vpnLooksLikeTailscale: false, canConnect: true });
+
+    expect(connectFailureKey(stillOff)).toBe('tailscale.failed.connectVpn');
+  });
+
+  it('is silent once the VPN looks like Tailscale', () => {
+    const on = makeTailscaleStatus({ phase: 'unknown', vpnActive: true, vpnLooksLikeTailscale: true, canConnect: false });
+
+    expect(connectFailureKey(on)).toBeNull();
+  });
+});
+
+describe('switchFailureKey', () => {
+  const other = TEST_ACCOUNTS[1];
+  const switched = TEST_ACCOUNTS.map((account) => ({ ...account, current: account.id === other.id }));
+
+  it('is silent when the chosen account is now the current one', () => {
+    expect(switchFailureKey(makeTailscaleStatus({ accounts: switched, canSwitch: true }), other.id)).toBeNull();
+  });
+
+  it('names the failed switch when the account is still the old one', () => {
+    const unchanged = makeTailscaleStatus({ accounts: TEST_ACCOUNTS, canSwitch: true });
+
+    expect(switchFailureKey(unchanged, other.id)).toBe('tailscale.failed.switch');
+  });
+
+  it('names the failed switch when the account list could not be read afterwards', () => {
+    expect(switchFailureKey(makeTailscaleStatus({ phase: 'error', accounts: [] }), other.id)).toBe('tailscale.failed.switch');
+  });
+
+  it('names the failed connect when the account changed but Tailscale stayed off', () => {
+    const off = makeTailscaleStatus({ phase: 'stopped', canConnect: true, accounts: switched });
+
+    expect(switchFailureKey(off, other.id)).toBe('tailscale.failed.connect');
+  });
 });

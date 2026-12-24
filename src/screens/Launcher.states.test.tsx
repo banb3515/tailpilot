@@ -147,6 +147,56 @@ describe('empty and degraded states', () => {
     expect(backend.callsTo(COMMANDS.refreshDevices)).toHaveLength(2);
   });
 
+  it('keeps keyboard focus on the retry button while it searches again', async () => {
+    // 버튼을 `disabled` 로 막으면 누르는 순간 포커스가 문서 바탕으로 떨어져, 다시 시도하려면 버튼을 다시 찾아가야 한다.
+    const second = createDeferred<DiscoveryReport>();
+    let attempts = 0;
+    const { backend, user } = renderApp({
+      configure: (fake) =>
+        fake.on(COMMANDS.refreshDevices, () => {
+          attempts += 1;
+          return attempts === 2 ? second.promise : Promise.reject({ code: 'internal', message: 'discovery crashed' });
+        }),
+    });
+    const retry = await screen.findByRole('button', { name: '다시 시도' });
+
+    retry.focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(backend.callsTo(COMMANDS.refreshDevices)).toHaveLength(2));
+    expect(retry).toHaveAttribute('aria-disabled', 'true');
+    expect(retry).toHaveFocus();
+    // 찾는 동안 또 눌러도 탐색이 겹치지 않는다.
+    await user.keyboard('{Enter}');
+    expect(backend.callsTo(COMMANDS.refreshDevices)).toHaveLength(2);
+
+    await act(async () => second.reject({ code: 'internal', message: 'discovery crashed again' }));
+
+    expect(await screen.findByText('자세히: discovery crashed again')).toBeInTheDocument();
+    const again = screen.getByRole('button', { name: '다시 시도' });
+    expect(again).toHaveFocus();
+    expect(again).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('moves focus to the list when the retry button that had it goes away after a search that worked', async () => {
+    let attempts = 0;
+    const { user } = renderApp({
+      configure: (fake) =>
+        fake.on(COMMANDS.refreshDevices, () => {
+          attempts += 1;
+          if (attempts === 1) return Promise.reject({ code: 'internal', message: 'discovery crashed' });
+          return makeReport({ devices: [desk] });
+        }),
+    });
+
+    (await screen.findByRole('button', { name: '다시 시도' })).focus();
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { level: 3, name: 'Desk iMac' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
   it('hints at HTTPS certificates and opens the DNS settings through open_external', async () => {
     const { backend, user } = renderApp({
       report: makeReport({ devices: [desk], tailnet: { ...TAILNET_OK, httpsEnabled: false } }),

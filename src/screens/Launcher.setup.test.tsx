@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { BACK_HOOK_NAME } from '../lib/backButton';
 import { COMMANDS } from '../lib/backend';
 import type { CommandName } from '../lib/backend';
 import type { DiscoveryReport, LanDiscovery, SetupItem, SetupState, SetupStatus } from '../lib/types';
@@ -125,6 +126,25 @@ describe('first run', () => {
     expect(backend.callsTo(COMMANDS.markOnboardingSeen)).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Desk iMac 연결' }));
     expect(backend.callsTo(COMMANDS.openViewer)).toEqual([{ command: 'open_viewer', args: { id: desk.id } }]);
+  });
+
+  it('closes on Android Back like any other way of closing, and only then lets Back leave the app', async () => {
+    // Android 쪽(LauncherBack)이 뒤로 가기를 받았을 때 하는 것과 같은 호출. 화면이 받았으면 참이다.
+    const pressBack = (): boolean => {
+      let isHandled = false;
+      act(() => {
+        isHandled = window[BACK_HOOK_NAME]?.() === true;
+      });
+      return isHandled;
+    };
+    const { backend } = renderSetup(ANDROID_FIRST_RUN);
+    await firstRunDialog();
+
+    expect(pressBack()).toBe(true);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(backend.callsTo(COMMANDS.markOnboardingSeen)).toHaveLength(1);
+    expect(pressBack()).toBe(false);
   });
 
   it('does not show the guide by itself once it has been seen', async () => {

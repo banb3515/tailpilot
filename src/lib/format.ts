@@ -41,6 +41,28 @@ export function streamSummary(viewer: ViewerState): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** 남이 정한 이름을 확인 창의 문장에 넣을 때의 최대 글자 수. 직접 붙이는 별칭의 한도와 같다. */
+export const DISPLAY_NAME_MAX_CHARS = 64;
+const ELLIPSIS = '…';
+/** 줄을 바꾸거나 화면에 보이지 않는 제어 문자(C0, C1, 줄·문단 구분). 빈칸 하나로 바꾼다. */
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
+/** 글자의 읽는 방향을 바꾸는 문자. 이름 뒤에 오는 문장까지 뒤집어 보이게 할 수 있어서 뺀다. */
+const DIRECTION_CHARACTERS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const SPACE_RUNS = /\s+/g;
+
+/**
+ * 다른 기기가 스스로 정한 이름을 확인 창의 문장에 넣을 수 있게 다듬는다.
+ * 방향을 바꾸는 문자와 제어 문자를 빼고, 한도보다 길면 잘라 말줄임표를 붙인다.
+ * 줄이지 않으면 아주 긴 이름이 같이 확인해야 할 주소를 화면 밖으로 밀어낸다.
+ */
+export function shortName(name: string, maxChars: number = DISPLAY_NAME_MAX_CHARS): string {
+  const plain = name.replace(DIRECTION_CHARACTERS, '').replace(CONTROL_CHARACTERS, ' ').replace(SPACE_RUNS, ' ').trim();
+  // 문자열 길이가 아니라 글자(코드 포인트)로 센다. 그래야 이모지를 반으로 자르지 않는다.
+  const characters = Array.from(plain);
+  if (characters.length <= maxChars) return plain;
+  return `${characters.slice(0, maxChars).join('')}${ELLIPSIS}`;
+}
+
 const SECOND_MS = 1000;
 const RELATIVE_STEPS: ReadonlyArray<{ unit: Intl.RelativeTimeFormatUnit; ms: number; max: number }> = [
   { unit: 'minute', ms: 60 * SECOND_MS, max: 60 },

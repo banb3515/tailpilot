@@ -16,7 +16,7 @@ type Props = {
   onRenamed: (device: Device, alias: string | null) => void;
 };
 
-const ALIAS_MAX_LENGTH = 64;
+const ALIAS_MAX_LENGTH = 60;
 
 export function RenameDialog({ device, onClose, onRenamed }: Props) {
   const { t } = useI18n();

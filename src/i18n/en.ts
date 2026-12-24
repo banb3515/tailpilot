@@ -46,6 +46,7 @@ export const en = {
   'tailscale.action.download': 'Get Tailscale',
   'tailscale.action.recheck': 'Check again',
   'tailscale.failed.connect': 'Could not connect Tailscale.',
+  'tailscale.failed.connectVpn': 'Tailscale VPN did not turn on. Open the Tailscale app to check.',
   'tailscale.failed.openApp': 'Could not open the Tailscale app.',
   'tailscale.failed.switch': 'Could not switch the Tailscale account.',
   'tailscale.detail.toggle': 'Details',

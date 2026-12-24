@@ -47,6 +47,7 @@ export const ko: Messages = {
   'tailscale.action.download': 'Tailscale 내려받기',
   'tailscale.action.recheck': '다시 확인',
   'tailscale.failed.connect': 'Tailscale 에 연결하지 못했습니다.',
+  'tailscale.failed.connectVpn': 'Tailscale VPN 이 켜지지 않았습니다. Tailscale 앱을 열어 확인하세요.',
   'tailscale.failed.openApp': 'Tailscale 앱을 열지 못했습니다.',
   'tailscale.failed.switch': 'Tailscale 계정을 바꾸지 못했습니다.',
   'tailscale.detail.toggle': '자세히',

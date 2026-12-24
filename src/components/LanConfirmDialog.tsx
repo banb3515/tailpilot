@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useI18n } from '../i18n';
+import { shortName } from '../lib/format';
 import type { Device } from '../lib/types';
 import { Dialog } from './Dialog';
 
@@ -17,14 +18,16 @@ type Props = {
 export function LanConfirmDialog({ device, onClose, onConfirm }: Props) {
   const { t } = useI18n();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // 이 이름은 그 장치가 스스로 정한 것이다. 길게 지어 아래의 주소를 화면 밖으로 밀어내지 못하게 줄여서 보여 준다.
+  const name = shortName(device.name);
 
   return (
     <Dialog title={t('lanConfirm.title')} onClose={onClose} initialFocusRef={cancelRef}>
       <div className="dialog__body">
-        <p className="dialog__text">{t('lanConfirm.body', { name: device.name })}</p>
+        <p className="dialog__text">{t('lanConfirm.body', { name })}</p>
         <dl className="fact-list">
           <dt>{t('lanConfirm.name')}</dt>
-          <dd>{device.name}</dd>
+          <dd>{name}</dd>
           <dt>{t('lanConfirm.address')}</dt>
           <dd className="fact-list__mono">{device.origin}</dd>
         </dl>

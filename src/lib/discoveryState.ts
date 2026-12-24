@@ -28,7 +28,11 @@ export interface DiscoveryState {
 }
 
 export type DiscoveryAction =
-  | { type: 'report'; report: DiscoveryReport }
+  /**
+   * `isLatest` 는 방금 기다린 `refresh_devices` 의 답일 때 참이다. 탐색은 한 번에 하나만 돌므로 그 답보다 새로운 결과는 없다.
+   * 이벤트(`discovery://update`)나 `get_devices` 로 온 것은 순서가 뒤바뀔 수 있어서 시작 시각으로 가린다.
+   */
+  | { type: 'report'; report: DiscoveryReport; isLatest?: boolean }
   | { type: 'refreshStarted' }
   | { type: 'refreshSettled' }
   | { type: 'failed'; error: CommandError }
@@ -48,14 +52,16 @@ export const INITIAL_DISCOVERY_STATE: DiscoveryState = {
   edits: [],
 };
 
-function isOutdated(state: DiscoveryState, report: DiscoveryReport): boolean {
-  if (report.startedAt < state.startedAt) return true;
+function isOutdated(state: DiscoveryState, report: DiscoveryReport, isLatest: boolean): boolean {
+  // 시작 시각은 셸의 벽시계 값이다. 시계가 뒤로 맞춰지면 새 탐색의 시각이 더 작아지므로,
+  // 방금 기다린 답은 시각이 작아도 받는다. 버리면 시계가 따라잡을 때까지 목록이 멈춘다.
+  if (!isLatest && report.startedAt < state.startedAt) return true;
   // 같은 탐색의 끝난 결과를 이미 반영했다면 뒤늦은 중간 결과와 중복 결과는 버린다.
   return report.startedAt === state.completedStartedAt;
 }
 
-function applyReport(state: DiscoveryState, report: DiscoveryReport): DiscoveryState {
-  if (isOutdated(state, report)) return state;
+function applyReport(state: DiscoveryState, report: DiscoveryReport, isLatest: boolean): DiscoveryState {
+  if (isOutdated(state, report, isLatest)) return state;
 
   const base = report.complete ? report.devices : mergePartial(state.devices, report.devices);
   const pendingEdits = state.edits.filter((edit) => edit.at > report.startedAt);
@@ -80,7 +86,7 @@ function applyReport(state: DiscoveryState, report: DiscoveryReport): DiscoveryS
 export function discoveryReducer(state: DiscoveryState, action: DiscoveryAction): DiscoveryState {
   switch (action.type) {
     case 'report':
-      return applyReport(state, action.report);
+      return applyReport(state, action.report, action.isLatest === true);
     case 'refreshStarted':
       return { ...state, refreshing: true };
     case 'refreshSettled':

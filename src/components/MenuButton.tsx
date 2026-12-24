@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { useBackButton } from '../hooks/useBackButton';
 import { CheckIcon, MoreIcon } from './icons';
 
 export interface MenuItem {
@@ -32,14 +33,19 @@ const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 /**
  * 버튼의 오른쪽 끝에 맞춰 놓되 화면 왼쪽으로 넘치지 않게 한다. 버튼 아래에 공간이 모자라면 위로 연다.
  * 스크롤 영역에 잘리지 않게 화면 기준(fixed)으로 놓는다.
+ * 위아래 어디에도 다 들어가지 않으면(낮은 창, 가로로 눕힌 휴대폰, 계정이 많을 때) 더 넓은 쪽에 놓고
+ * 높이를 그 자리만큼으로 막는다. 넘치는 항목은 메뉴 안에서 스크롤한다. 막지 않으면 화면 밖의 항목을 누를 수 없다.
  */
 function placeMenu(trigger: DOMRect, menu: { width: number; height: number }): CSSProperties {
   const widestRight = window.innerWidth - menu.width - VIEWPORT_MARGIN_PX;
   const right = Math.max(VIEWPORT_MARGIN_PX, Math.min(window.innerWidth - trigger.right, widestRight));
-  const fitsBelow = trigger.bottom + MENU_GAP_PX + menu.height + VIEWPORT_MARGIN_PX <= window.innerHeight;
-  const fitsAbove = trigger.top - MENU_GAP_PX - menu.height >= VIEWPORT_MARGIN_PX;
-  if (fitsBelow || !fitsAbove) return { top: trigger.bottom + MENU_GAP_PX, right };
-  return { bottom: window.innerHeight - trigger.top + MENU_GAP_PX, right };
+  const roomBelow = window.innerHeight - trigger.bottom - MENU_GAP_PX - VIEWPORT_MARGIN_PX;
+  const roomAbove = trigger.top - MENU_GAP_PX - VIEWPORT_MARGIN_PX;
+  const below: CSSProperties = { top: trigger.bottom + MENU_GAP_PX, right };
+  const above: CSSProperties = { bottom: window.innerHeight - trigger.top + MENU_GAP_PX, right };
+  if (menu.height <= roomBelow) return below;
+  if (menu.height <= roomAbove) return above;
+  return roomBelow >= roomAbove ? { ...below, maxHeight: roomBelow } : { ...above, maxHeight: roomAbove };
 }
 
 function itemClass(item: MenuItem): string {
@@ -63,6 +69,9 @@ export function MenuButton({ label, items, children, buttonClassName = 'icon-but
     if (returnFocus) triggerRef.current?.focus();
   };
 
+  // Android 의 뒤로 가기는 Escape 처럼 메뉴만 닫는다. 대화상자 안의 메뉴면 대화상자는 남는다.
+  useBackButton(() => close(true), isOpen);
+
   // 먼저 보이지 않게 그려 높이를 잰 뒤 자리를 정한다. 같은 프레임 안에서 끝나므로 깜빡이지 않는다.
   useLayoutEffect(() => {
     if (!isOpen || !triggerRef.current || !menuRef.current) return;
@@ -76,26 +85,41 @@ export function MenuButton({ label, items, children, buttonClassName = 'icon-but
 
   useEffect(() => {
     if (!isOpen) return;
+    const isInMenu = (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false);
+    const isInTrigger = (target: EventTarget | null) =>
+      target instanceof Node && (triggerRef.current?.contains(target) ?? false);
     const hide = () => {
       setIsOpen(false);
       setPosition(null);
     };
-    const hideIfOutside = (event: Event) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+    // 메뉴가 닫히면 포커스를 갖고 있던 항목이 사라진다. 사용자가 포커스를 다른 곳으로 옮긴 것이 아니면 버튼으로 돌려준다.
+    // 돌려주지 않으면 포커스가 문서 바탕에 떨어진다.
+    const hideAndKeepFocus = () => {
+      const hadFocus = isInMenu(document.activeElement);
       hide();
+      if (hadFocus) triggerRef.current?.focus({ preventScroll: true });
     };
-    document.addEventListener('mousedown', hideIfOutside);
-    document.addEventListener('focusin', hideIfOutside);
-    // 목록이 스크롤되면 메뉴가 버튼에서 떨어지므로 닫는다.
-    window.addEventListener('scroll', hide, true);
-    window.addEventListener('resize', hide);
+    // 바깥을 눌렀다. 누른 곳이 포커스를 받는 요소면 이어서 포커스가 그리로 간다.
+    const handleMouseDown = (event: MouseEvent) => {
+      if (!isInMenu(event.target) && !isInTrigger(event.target)) hideAndKeepFocus();
+    };
+    // 포커스가 이미 다른 곳으로 갔다. 그대로 둔다.
+    const handleFocusIn = (event: FocusEvent) => {
+      if (!isInMenu(event.target) && !isInTrigger(event.target)) hide();
+    };
+    // 목록이 스크롤되면 메뉴가 버튼에서 떨어지므로 닫는다. 높이가 막힌 메뉴가 자기 안에서 스크롤되는 것은 예외다.
+    const handleScroll = (event: Event) => {
+      if (!isInMenu(event.target)) hideAndKeepFocus();
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', hideAndKeepFocus);
     return () => {
-      document.removeEventListener('mousedown', hideIfOutside);
-      document.removeEventListener('focusin', hideIfOutside);
-      window.removeEventListener('scroll', hide, true);
-      window.removeEventListener('resize', hide);
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', hideAndKeepFocus);
     };
   }, [isOpen]);
 

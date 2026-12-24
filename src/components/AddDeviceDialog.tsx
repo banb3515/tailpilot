@@ -17,7 +17,7 @@ type Props = {
 
 type FieldError = { kind: 'empty' } | { kind: 'command'; error: CommandError };
 
-const ALIAS_MAX_LENGTH = 64;
+const ALIAS_MAX_LENGTH = 60;
 
 /** 장치 이름·주소·공유 URL 중 하나를 받아 `add_host` 로 넘긴다. 해석은 전부 셸이 한다. */
 export function AddDeviceDialog({ onClose, onAdded }: Props) {

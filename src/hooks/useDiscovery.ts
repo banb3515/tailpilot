@@ -42,7 +42,8 @@ export function useDiscovery(): Discovery {
         run: async () => {
           setCycle((count) => count + 1);
           try {
-            dispatch({ type: 'report', report: await refreshDevices() });
+            // 탐색은 한 번에 하나만 돈다. 그래서 방금 기다린 답이 가장 새로운 결과다.
+            dispatch({ type: 'report', report: await refreshDevices(), isLatest: true });
           } catch (error: unknown) {
             dispatch({ type: 'failed', error: toCommandError(error) });
           }
