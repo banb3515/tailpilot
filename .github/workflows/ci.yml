@@ -1,5 +1,6 @@
-# 테스트와 정적 검사. Tauri 앱은 여기서 빌드하지 않는다(Linux 에서 WebKit 시스템 패키지가 필요하다).
-# 앱 빌드는 build.yml 이 맡는다.
+# 테스트와 정적 검사. 배포용 앱 빌드는 build.yml 이 맡는다.
+# Linux 에서는 공용 로직과 웹만 검사하고(앱 셸은 WebKit 시스템 패키지가 필요하다),
+# 앱 셸은 실제 대상인 macOS 와 Windows 러너에서 컴파일하고 테스트한다.
 name: CI
 
 on:
@@ -44,7 +45,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: 형식 검사
-        run: cargo fmt -p tailpilot-core --check
+        run: cargo fmt --all --check
 
       # --locked: Cargo.lock 이 커밋돼 있고 최신이어야 한다.
       - name: clippy
@@ -52,6 +53,41 @@ jobs:
 
       - name: 테스트
         run: cargo test -p tailpilot-core --locked
+
+  # 플랫폼별 코드(cfg(windows), cfg(target_os = "macos"))는 그 OS 에서만 컴파일된다.
+  # 로컬 개발이 macOS 라서 Windows 쪽은 여기서 처음 컴파일된다.
+  shell:
+    name: 앱 셸 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Rust 도구 준비
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+
+      - name: cargo 캐시
+        uses: Swatinem/rust-cache@v2
+
+      # 앱 셸은 컴파일할 때 프런트엔드 산출물 폴더(dist)가 있어야 한다. 내용은 이 검사와 무관하다.
+      - name: 빈 프런트엔드 폴더 만들기
+        run: |
+          mkdir -p dist
+          echo '<!doctype html><title>TailPilot</title>' > dist/index.html
+
+      - name: clippy (전체)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: 테스트 (전체)
+        run: cargo test --workspace --locked
 
   web:
     name: Web (타입 검사, 테스트)

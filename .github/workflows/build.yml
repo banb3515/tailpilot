@@ -1,6 +1,6 @@
-# 앱 빌드. 직접 실행하거나 v* 태그를 올리면 돈다. 결과물은 워크플로 실행 화면의 Artifacts 에 올라간다.
-# 비공개 저장소에서는 Actions 사용 시간이 든다. macOS 러너는 Linux 의 10배, Windows 러너는 2배로 계산된다.
-# 서명·공증은 하지 않는다. 내려받은 앱은 OS 가 「확인되지 않은 개발자」로 막을 수 있다.
+# 앱 빌드. 직접 실행하거나 v* 태그를 올리면 돈다. 결과물은 워크플로 실행 화면의 Artifacts 에 올라가고,
+# 태그로 돌았을 때는 초안(draft) 릴리스에도 붙는다. 초안은 확인한 뒤 직접 공개한다.
+# 개발자 서명·공증은 하지 않는다. 내려받은 앱은 OS 가 「확인되지 않은 개발자」로 막을 수 있다(README 참고).
 name: Build
 
 on:
@@ -31,7 +31,7 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  # 결과물을 보관하는 날 수(기본값은 90일). 비공개 저장소는 보관 용량이 요금제에 포함된 양으로 제한되므로 줄여 둔다.
+  # 결과물을 보관하는 날 수(기본값은 90일). 오래 둘 것은 릴리스에 붙으므로 줄여 둔다.
   ARTIFACT_RETENTION_DAYS: 30
 
 # 빌드는 의존성의 빌드 스크립트를 실행한다. checkout 뒤에는 저장소 토큰이 필요 없으므로
@@ -131,10 +131,36 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
+  # 태그로 돌았을 때만: macOS 와 Windows 결과물을 초안 릴리스에 붙인다.
+  # Android APK 는 붙이지 않는다. 러너마다 서명 키가 달라 다음 버전이 덮어 설치되지 않기 때문이다.
+  release:
+    name: 초안 릴리스
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 결과물 받기
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 초안 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.tar.gz' \) -print0 \
+            | xargs -0 gh release create "$TAG" --repo "$REPO" --draft --generate-notes --title "$TAG"
+
   # 직접 실행하면서 android 를 켰을 때만 돈다. 태그로는 돌지 않는다.
   # 전제: `pnpm tauri android init` 으로 만든 src-tauri/gen/android 가 저장소에 커밋돼 있어야 한다.
-  # 릴리스 빌드는 gen/android 에 서명 설정을 넣기 전까지 서명 없는 APK 가 나온다(설치할 수 없다).
-  # 설치해 볼 APK 가 필요하면 android_debug 를 같이 켠다.
+  # 릴리스 빌드도 그 러너의 디버그 키로 서명한다(gen/android/app/build.gradle.kts). 설치는 되지만
+  # 다른 컴퓨터에서 만든 APK 와는 키가 달라 덮어 설치되지 않는다.
   android:
     name: Android (aarch64 APK)
     if: github.event_name == 'workflow_dispatch' && inputs.android
