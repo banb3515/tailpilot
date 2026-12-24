@@ -1,0 +1,343 @@
+/* 화면 위에 뜨는 것: 대화상자, 줄 메뉴, 잠깐 뜨는 알림. */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  /* 위쪽에 붙여 둔다. 오류 문구가 나타나 키가 커져도 대화상자가 위아래로 움직이지 않는다. */
+  place-items: start center;
+  padding: clamp(24px, 18vh, 150px) 16px 16px;
+  background: var(--backdrop);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 100%;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+
+.dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 10px 4px 18px;
+}
+
+.dialog__titles {
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.dialog__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.dialog__subtitle {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* form 은 묶는 역할만 하고, 본문과 버튼 줄이 대화상자의 세로 배치에 직접 참여한다. */
+.dialog__form {
+  display: contents;
+}
+
+.dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 10px 18px 4px;
+  overflow-y: auto;
+}
+
+.dialog__text {
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.dialog__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--text-muted);
+}
+
+.dialog__footnote {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 18px 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.field__input {
+  width: 100%;
+  height: var(--input-height);
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--input-text);
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field__input--mono {
+  font-family: var(--font-mono);
+}
+
+.field__input::placeholder {
+  color: var(--text-faint);
+}
+
+.field__input:focus-visible {
+  border-color: var(--focus);
+  outline-offset: 0;
+}
+
+.field__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field__hint {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.field__error > .icon {
+  margin-top: 2px;
+}
+
+.field__error-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.display-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.display-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+}
+
+.display-option:active {
+  background: var(--surface-sunken);
+}
+
+.display-option__name,
+.display-option__specs {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.display-option__name {
+  font-weight: 600;
+}
+
+.display-option__specs {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.display-option__badges {
+  display: flex;
+  gap: 4px;
+}
+
+.menu-anchor {
+  display: inline-flex;
+}
+
+.menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 176px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.menu__item--danger {
+  color: var(--danger);
+}
+
+/* 메뉴에서는 포커스 테두리 대신 줄 전체를 강조색으로 채운다. */
+.menu__item:focus-visible {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline: none;
+}
+
+.menu__item--danger:focus-visible {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.toast-region {
+  position: fixed;
+  right: 0;
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, 100%);
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: var(--inverse-bg);
+  box-shadow: var(--shadow);
+  color: var(--inverse-text);
+  font-size: var(--text-sm);
+  pointer-events: auto;
+}
+
+.toast > .icon {
+  color: var(--inverse-success);
+}
+
+.toast--danger > .icon {
+  color: var(--inverse-danger);
+}
+
+.toast__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@media (hover: hover) {
+  .display-option:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .menu__item:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .menu__item--danger:hover {
+    background: var(--danger);
+    color: var(--on-danger);
+  }
+}
+
+/* 좁은 화면: 화면 키보드가 올라와도 입력란이 가려지지 않게 대화상자를 위쪽에 둔다. */
+@media (max-width: 520px) {
+  .dialog-backdrop {
+    padding: max(20px, 8vh) 12px 12px;
+  }
+}
+
+/*
+ * 고대비(강제 색) 모드: 그림자와 바탕색이 사라진다.
+ * 떠 있는 상자는 테두리로, 메뉴의 포커스는 외곽선으로 다시 보이게 한다.
+ */
+@media (forced-colors: active) {
+  .dialog,
+  .menu,
+  .toast {
+    border: 1px solid CanvasText;
+  }
+
+  .menu__item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

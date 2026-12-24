@@ -1,0 +1,131 @@
+/* 색·글자·크기 값. 밝은 화면이 기본이고 OS 가 어두운 화면이면 아래에서 바꾼다. */
+:root {
+  color-scheme: light dark;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto,
+    'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Roboto Mono', monospace;
+
+  --text-lg: 15px;
+  --text-base: 13px;
+  --text-sm: 12px;
+  --text-xs: 11.5px;
+
+  --bg: #f3f3f5;
+  --surface: #ffffff;
+  --surface-hover: #f6f6f8;
+  --surface-sunken: #ececf0;
+  --surface-raised: #ffffff;
+  --border: #dddde2;
+  --border-strong: #c3c3cb;
+
+  --text: #1c1c1f;
+  --text-muted: #5c5c68;
+  --text-faint: #696974;
+
+  /* 강조색은 하나만 쓴다. */
+  --accent: #2563d9;
+  --accent-hover: #1d53bd;
+  --on-accent: #ffffff;
+  --accent-tint: rgba(37, 99, 217, 0.1);
+  --accent-tint-hover: rgba(37, 99, 217, 0.17);
+  --focus: #2563d9;
+
+  /* 상태색. 항상 아이콘·글자와 같이 쓴다. */
+  --success: #1a7f43;
+  --warning: #855600;
+  --warning-bg: #fff6df;
+  --warning-border: #ecd9a4;
+  --danger: #bd3329;
+  --on-danger: #ffffff;
+  --danger-bg: #fdecea;
+  --danger-border: #f1c3be;
+  --info-bg: #eef3fd;
+  --info-border: #cddbf6;
+
+  --inverse-bg: #2a2a2e;
+  --inverse-text: #f4f4f6;
+  --inverse-danger: #ff938a;
+  --inverse-success: #7fd9a4;
+
+  --backdrop: rgba(0, 0, 0, 0.32);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.07);
+
+  --radius: 10px;
+  --radius-control: 7px;
+  --control-height: 30px;
+  --hit: 30px;
+  --input-height: 32px;
+  --input-text: var(--text-base);
+  --page-padding: 16px;
+  /* 창이 이보다 넓어지면 내용은 가운데에 머문다. 그 안에서는 머리·목록·꼬리의 왼쪽 끝이 같다. */
+  --content-max: 1100px;
+  --gutter-left: max(
+    var(--page-padding),
+    env(safe-area-inset-left),
+    calc((100% - var(--content-max)) / 2 + var(--page-padding))
+  );
+  --gutter-right: max(
+    var(--page-padding),
+    env(safe-area-inset-right),
+    calc((100% - var(--content-max)) / 2 + var(--page-padding))
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1d;
+    --surface: #252528;
+    --surface-hover: #2b2b2f;
+    --surface-sunken: #1f1f22;
+    --surface-raised: #2e2e32;
+    --border: #38383d;
+    --border-strong: #4b4b52;
+
+    --text: #ececef;
+    --text-muted: #a8a8b3;
+    --text-faint: #9797a3;
+
+    --accent: #6ea4ff;
+    --accent-hover: #8ab6ff;
+    --on-accent: #0b1a33;
+    --accent-tint: rgba(110, 164, 255, 0.16);
+    --accent-tint-hover: rgba(110, 164, 255, 0.2);
+    --focus: #8ab6ff;
+
+    --success: #5bc98a;
+    --warning: #e0b252;
+    --warning-bg: #2f2713;
+    --warning-border: #57471f;
+    --danger: #ff8479;
+    --on-danger: #2a0d0a;
+    --danger-bg: #351c1a;
+    --danger-border: #63302c;
+    --info-bg: #1e2636;
+    --info-border: #2f3f5e;
+
+    --inverse-bg: #e9e9ec;
+    --inverse-text: #1c1c1f;
+    --inverse-danger: #b3261e;
+    --inverse-success: #1a7f43;
+
+    --backdrop: rgba(0, 0, 0, 0.55);
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  }
+}
+
+/* 손가락으로 쓰는 화면: 글자와 누르는 자리를 키운다. */
+@media (pointer: coarse) {
+  :root {
+    --text-lg: 17px;
+    --text-base: 15px;
+    --text-sm: 13px;
+    --text-xs: 12px;
+    --control-height: 44px;
+    --hit: 44px;
+    --input-height: 46px;
+    /* 16px 보다 작으면 일부 모바일 브라우저가 입력할 때 화면을 확대한다. */
+    --input-text: 16px;
+    --page-padding: 12px;
+  }
+}

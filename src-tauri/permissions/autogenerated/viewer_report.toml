@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-viewer-report"
+description = "Enables the viewer_report command without any pre-configured scope."
+commands.allow = ["viewer_report"]
+
+[[permission]]
+identifier = "deny-viewer-report"
+description = "Denies the viewer_report command without any pre-configured scope."
+commands.deny = ["viewer_report"]

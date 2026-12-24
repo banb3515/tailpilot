@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "첫 화면(main 창, 앱 자체 출처)에 허용하는 명령. Viewer 창의 권한은 실행 중에 창마다 따로 만든다.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-app-info",
+    "allow-get-devices",
+    "allow-refresh-devices",
+    "allow-add-host",
+    "allow-remove-host",
+    "allow-rename-host",
+    "allow-host-details",
+    "allow-open-viewer",
+    "allow-close-viewer",
+    "allow-list-viewers",
+    "allow-open-external"
+  ]
+}

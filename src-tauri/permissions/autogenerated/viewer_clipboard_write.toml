@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-viewer-clipboard-write"
+description = "Enables the viewer_clipboard_write command without any pre-configured scope."
+commands.allow = ["viewer_clipboard_write"]
+
+[[permission]]
+identifier = "deny-viewer-clipboard-write"
+description = "Denies the viewer_clipboard_write command without any pre-configured scope."
+commands.deny = ["viewer_clipboard_write"]

@@ -1,0 +1,116 @@
+# 테스트와 정적 검사. Tauri 앱은 여기서 빌드하지 않는다(Linux 에서 WebKit 시스템 패키지가 필요하다).
+# 앱 빌드는 build.yml 이 맡는다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # bash 를 명시하면 파이프 중간의 실패도 단계 실패로 잡힌다(-o pipefail).
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+# 모든 작업은 checkout 뒤에 저장소 토큰이 필요 없다. 의존성의 빌드 스크립트나 원본과의 통신에
+# 토큰이 따라가지 않게 git 설정에 남기지 않는다(persist-credentials: false).
+jobs:
+  rust:
+    name: Rust (tailpilot-core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Rust 도구 준비
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default stable
+
+      - name: cargo 캐시
+        uses: Swatinem/rust-cache@v2
+
+      - name: 형식 검사
+        run: cargo fmt -p tailpilot-core --check
+
+      # --locked: Cargo.lock 이 커밋돼 있고 최신이어야 한다.
+      - name: clippy
+        run: cargo clippy -p tailpilot-core --all-targets --locked -- -D warnings
+
+      - name: 테스트
+        run: cargo test -p tailpilot-core --locked
+
+  web:
+    name: Web (타입 검사, 테스트)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # package.json 에 packageManager 가 없어서 버전을 여기에 적는다.
+      - name: pnpm 준비
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Node 준비 (pnpm 캐시)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: 타입 검사
+        run: pnpm exec tsc --noEmit
+
+      # src, shim, scripts 의 테스트를 모두 돌린다(vitest.config.ts).
+      - name: 테스트
+        run: pnpm test
+
+  upstream-contract:
+    name: 원본 계약 검사
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Node 준비
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # upstream/contract.json 의 repo 와 testedTag 를 읽는다. 형식이 틀리면 여기서 멈춘다.
+      - name: 검증한 원본 읽기
+        id: tested
+        run: node scripts/upstream-watch.mjs tested >> "$GITHUB_OUTPUT"
+
+      # 원본은 읽기만 한다. 작업 폴더 밖에 받고, 그 안의 코드는 실행하지 않는다.
+      - name: 원본 받기 (얕은 복제)
+        env:
+          UPSTREAM_REPO: ${{ steps.tested.outputs.repo }}
+          UPSTREAM_TAG: ${{ steps.tested.outputs.tag }}
+        run: |
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$UPSTREAM_TAG" \
+            "https://github.com/${UPSTREAM_REPO}.git" "$RUNNER_TEMP/upstream"
+
+      - name: 계약 검사
+        run: node scripts/check-upstream-contract.mjs "$RUNNER_TEMP/upstream"

@@ -1,0 +1,115 @@
+/* 목록 위의 알림과, 장치가 없을 때 목록 자리를 채우는 안내. */
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius);
+  background: var(--info-bg);
+}
+
+.notice--warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.notice--danger {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.notice__icon {
+  padding-top: 1px;
+  color: var(--accent);
+}
+
+.notice--warning .notice__icon {
+  color: var(--warning);
+}
+
+.notice--danger .notice__icon {
+  color: var(--danger);
+}
+
+.notice__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.notice__body {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.notice__detail,
+.empty__detail {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 440px;
+  margin: auto;
+  padding: 24px 8px 40px;
+  text-align: center;
+}
+
+.empty__icon {
+  margin-bottom: 4px;
+  color: var(--text-faint);
+}
+
+.empty--warning .empty__icon {
+  color: var(--warning);
+}
+
+.empty--danger .empty__icon {
+  color: var(--danger);
+}
+
+.empty__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  /* 마지막 낱말만 다음 줄로 떨어지지 않게 줄 길이를 고르게 한다. */
+  text-wrap: balance;
+}
+
+.empty__body {
+  color: var(--text-muted);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.empty .notice__actions {
+  justify-content: center;
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .notice {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .notice__actions {
+    grid-column: 2;
+    margin-top: 6px;
+  }
+}

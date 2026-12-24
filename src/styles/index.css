@@ -1,0 +1,7 @@
+/* 첫 화면 스타일의 입구. 순서대로 쌓인다: 값 → 기본 → 배치 → 부품. */
+@import './tokens.css';
+@import './base.css';
+@import './layout.css';
+@import './devices.css';
+@import './notices.css';
+@import './overlays.css';

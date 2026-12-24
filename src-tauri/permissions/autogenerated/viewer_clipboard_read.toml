@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-viewer-clipboard-read"
+description = "Enables the viewer_clipboard_read command without any pre-configured scope."
+commands.allow = ["viewer_clipboard_read"]
+
+[[permission]]
+identifier = "deny-viewer-clipboard-read"
+description = "Denies the viewer_clipboard_read command without any pre-configured scope."
+commands.deny = ["viewer_clipboard_read"]

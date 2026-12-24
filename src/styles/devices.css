@@ -1,0 +1,295 @@
+/* 장치 목록. 묶음마다 하나의 둥근 상자 안에 줄이 쌓인다. */
+.device-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.device-group__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px 2px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.device-group__count {
+  color: var(--text-faint);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-group--online .device-group__icon {
+  color: var(--success);
+}
+
+.device-group--needsPairing .device-group__icon {
+  color: var(--warning);
+}
+
+.device-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  list-style: none;
+}
+
+/*
+ * 한 줄. 상태가 바뀌어도 높이가 변하지 않게 최소 높이를 두고,
+ * 오른쪽 상태 칸은 두 줄(닿는 길 / 연결 상태)까지 그 안에 들어가게 한다.
+ */
+.device {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  grid-template-areas: 'icon identity meta actions';
+  align-items: center;
+  column-gap: 12px;
+  min-height: 58px;
+  padding: 8px 8px 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.device:first-child {
+  border-top: 0;
+  border-top-left-radius: calc(var(--radius) - 1px);
+  border-top-right-radius: calc(var(--radius) - 1px);
+}
+
+.device:last-child {
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+}
+
+.device:focus-visible {
+  outline-offset: -2px;
+}
+
+.device__icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.device__identity {
+  grid-area: identity;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
+  grid-template-areas:
+    'name os .'
+    'host host host';
+  align-items: baseline;
+  row-gap: 1px;
+  min-width: 0;
+}
+
+.device__name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device__os {
+  grid-area: os;
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.device__host {
+  grid-area: host;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device__meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.device__presence,
+.device__session {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.meta-item__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta-item strong {
+  font-weight: 600;
+}
+
+.meta-item--connected {
+  color: var(--success);
+}
+
+.meta-item--connected .meta-item__detail {
+  color: var(--text-muted);
+}
+
+.meta-item--attention {
+  color: var(--warning);
+}
+
+.meta-item--danger {
+  color: var(--danger);
+}
+
+.device__actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 「연결」과 「창 보기」의 폭이 같아야 오른쪽 상태 칸의 끝이 줄마다 맞는다. */
+.device__actions .button {
+  min-width: 78px;
+}
+
+/* 닿지 않는 장치는 한 단계 흐리게. 구분은 묶음 제목과 「오프라인」 글자가 한다. */
+.device--offline .device__icon,
+.device--probing .device__icon {
+  color: var(--text-faint);
+}
+
+.device--offline .device__name {
+  color: var(--text-muted);
+}
+
+.device--highlighted {
+  animation: device-reveal 1.8s ease-out;
+}
+
+@keyframes device-reveal {
+  from {
+    background: var(--accent-tint-hover);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+@media (hover: hover) {
+  .device:hover {
+    background: var(--surface-hover);
+  }
+}
+
+/*
+ * 좁은 화면: 첫 줄에 이름과 버튼, 그 아래에 주소가 줄 폭을 다 쓰고, 이어서 「OS · 닿는 길」, 「연결 상태」가 한 줄씩 온다.
+ * 주소는 같은 이름의 장치를 가르는 유일한 단서라서 버튼 옆에 가두지 않는다(가두면 보통 길이의 MagicDNS 이름도 잘린다).
+ * 이름·OS·주소·상태를 줄의 격자에 직접 놓으려고 묶음 상자를 푼다(display: contents).
+ * OS 칸은 내용만큼만 차지해서, OS 를 모르는 장치에서는 닿는 길이 왼쪽 끝에서 시작한다.
+ */
+@media (max-width: 640px) {
+  .device {
+    grid-template-columns: 46px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon name name actions'
+      'icon host host host'
+      'icon os presence presence'
+      'icon session session session';
+    align-items: start;
+    column-gap: 0;
+    padding: 10px 6px 10px 10px;
+  }
+
+  .device__identity,
+  .device__meta {
+    display: contents;
+  }
+
+  /* 아이콘을 첫 줄(버튼 높이)의 세로 가운데에 맞춘다. */
+  .device__icon {
+    margin-top: max(0px, calc((var(--control-height) - 36px) / 2));
+  }
+
+  .device__name {
+    align-self: center;
+  }
+
+  .device__host {
+    margin-top: 2px;
+    padding-right: 6px;
+  }
+
+  .device__os {
+    margin: 4px 10px 0 0;
+  }
+
+  .device__presence {
+    grid-area: presence;
+    margin-top: 4px;
+  }
+
+  .device__session {
+    grid-area: session;
+  }
+
+  /* 상태 글자는 묶음 상자에서 물려받던 크기와 색을 직접 받는다. */
+  .device__presence,
+  .device__session {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .device__session:not(:empty) {
+    margin-top: 2px;
+  }
+
+  .device__actions {
+    align-self: center;
+    margin-left: 8px;
+  }
+
+  .device__actions .button {
+    min-width: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 색이 번졌다 사라지는 대신, 강조하는 동안 테두리를 보여 준다. */
+  .device--highlighted {
+    animation: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+}

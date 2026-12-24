@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["src-tauri", "crates/tailpilot-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+repository = "https://github.com/banb3515/tailpilot"
+
+# https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

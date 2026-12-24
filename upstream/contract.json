@@ -1,0 +1,522 @@
+{
+  "schemaVersion": 1,
+  "description": "TailPilot 이 원본 TailRemote 에 기대는 항목 전부. 설명은 upstream/CONTRACT.md, 검사는 scripts/check-upstream-contract.mjs 가 한다.",
+  "repo": "LewisOrton/tailremote",
+  "testedTag": "v2.4.0",
+
+  "ports": {
+    "tailnetHttps": {
+      "value": 7443,
+      "purpose": "Tailscale 모드 호스트 주소의 포트. 주소 입력의 기본값과 탐색 후보 주소에 쓴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "remotePort\\s*=\\s*7443", "note": "macOS: tailscale serve 포트 상수" },
+        { "dir": "windows/host", "literal": "--https=7443", "note": "Windows: tailscale serve 명령" },
+        { "dir": "linux/src", "pattern": "TR_TS_DEFAULT_HTTPS_PORT\\s+7443", "note": "Linux: 기본 HTTPS 포트" }
+      ]
+    },
+    "directHttpDefault": {
+      "value": 7444,
+      "purpose": "LAN / VPN 모드 호스트의 기본 포트. 스킴이나 포트 없이 IP 만 입력했을 때 쓴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "defaultPort\\s*:\\s*UInt16\\s*=\\s*7444", "note": "macOS: Direct 기본 포트" },
+        { "dir": "windows/host", "pattern": "kDefaultPort\\s*=\\s*7444", "note": "Windows: Direct 기본 포트" },
+        { "dir": "linux/src", "pattern": "\"port\"\\),\\s*7444\\)", "note": "Linux: 설정에 포트가 없을 때의 기본값" }
+      ]
+    }
+  },
+
+  "addresses": {
+    "tailnet": {
+      "value": "https://<MagicDNS 전체 이름>:7443",
+      "purpose": "Tailscale 모드 주소 형태. 호스트끼리도 서로를 이 주소로 찾는다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"https://\\\\\\(\\w+\\):\\\\\\(TSAccess\\.remotePort\\)\"", "note": "macOS: 호스트·피어 주소 만들기" },
+        { "dir": "windows/host", "literal": "\"https://\" + peer.dns + \":7443\"", "note": "Windows: 피어 주소 만들기" },
+        { "dir": "linux/src", "literal": "\"https://%s:%u/api/device\"", "note": "Linux: 피어 프로브 주소" }
+      ]
+    },
+    "direct": {
+      "value": "http://<IP>:<포트>",
+      "purpose": "LAN / VPN 모드 주소 형태. 평문 HTTP 이고 IP 와 포트로 접속한다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "\"http://\\(ip):\\(port)", "note": "macOS: Direct 주소 만들기" },
+        { "dir": "windows/host", "literal": "\"http://\" + ip + \":\" + std::to_string(port)", "note": "Windows: Direct 주소 만들기" },
+        { "dir": "linux/src", "literal": "\"http://%s:%u/", "note": "Linux: Direct 주소 만들기" }
+      ]
+    }
+  },
+
+  "apiPaths": {
+    "device": {
+      "value": "/api/device",
+      "purpose": "장치 확인(프로브). 응답의 service 값으로 TailRemote 호스트인지 가린다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"GET\",\\s*\"/api/device\"", "note": "macOS: 라우트" },
+        { "dir": "windows/host", "pattern": "Get\\(\"/api/device\"", "note": "Windows: 라우트" },
+        { "dir": "linux/src", "pattern": "strcmp\\(req->path,\\s*\"/api/device\"\\)", "note": "Linux: 라우트" }
+      ]
+    },
+    "status": {
+      "value": "/api/status",
+      "purpose": "장치 상세(모니터 목록, 버전, 연결 수).",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"GET\",\\s*\"/api/status\"", "note": "macOS: 라우트" },
+        { "dir": "windows/host", "pattern": "Get\\(\"/api/status\"", "note": "Windows: 라우트" },
+        { "dir": "linux/src", "pattern": "strcmp\\(req->path,\\s*\"/api/status\"\\)", "note": "Linux: 라우트" }
+      ]
+    },
+    "peers": {
+      "value": "/api/peers",
+      "purpose": "호스트가 아는 다른 장치 목록. Tailscale CLI 를 쓸 수 없는 플랫폼(Android)의 장치 목록 출처다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"GET\",\\s*\"/api/peers\"", "note": "macOS: 라우트" },
+        { "dir": "windows/host", "pattern": "Get\\(\"/api/peers\"", "note": "Windows: 라우트" },
+        { "dir": "linux/src", "pattern": "strcmp\\(req->path,\\s*\"/api/peers\"\\)", "note": "Linux: 라우트" }
+      ]
+    },
+    "pairingPrefix": {
+      "value": "/t/",
+      "purpose": "LAN 모드 인증 경로. Viewer 창의 첫 주소를 /t/<토큰> 으로 열면 호스트가 쿠키를 심고 / 로 보낸다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "hasPrefix(\"/t/\")", "note": "macOS: 토큰 경로 처리" },
+        { "dir": "windows/host", "literal": "starts_with(\"/t/\")", "note": "Windows: 토큰 경로 처리" },
+        { "dir": "linux/src", "pattern": "strncmp\\(req->path,\\s*\"/t/\",\\s*3\\)", "note": "Linux: 토큰 경로 처리" }
+      ]
+    }
+  },
+
+  "deviceServiceId": {
+    "value": "tailremote",
+    "purpose": "GET /api/device 응답의 service 값. 이 값이 아니면 TailRemote 호스트가 아니라고 본다.",
+    "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+    "where": [
+      { "dir": "macos/Sources/TailRemote", "pattern": "\"service\"\\s*:\\s*\"tailremote\"", "note": "macOS: 장치 응답" },
+      { "dir": "windows/host", "pattern": "\"service\",\\s*\"tailremote\"", "note": "Windows: 장치 응답" },
+      { "dir": "linux/src", "pattern": "\"service\",\\s*\"tailremote\"", "note": "Linux: 장치 응답" }
+    ]
+  },
+
+  "responses": {
+    "deviceFields": {
+      "value": ["service", "name", "deviceType", "viewing"],
+      "purpose": "GET /api/device 응답에서 읽는 필드. service 표시 바로 뒤에 나머지 키가 이어지는지 본다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"service\"\\s*:\\s*\"tailremote\"[\\s\\S]{0,400}?\"name\"\\s*:", "note": "macOS: name" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"service\"\\s*:\\s*\"tailremote\"[\\s\\S]{0,400}?\"deviceType\"\\s*:", "note": "macOS: deviceType" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"service\"\\s*:\\s*\"tailremote\"[\\s\\S]{0,400}?\"viewing\"\\s*:", "note": "macOS: viewing" },
+        { "dir": "windows/host", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?set\\(\"name\"\\s*,", "note": "Windows: name" },
+        { "dir": "windows/host", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?set\\(\"deviceType\"\\s*,", "note": "Windows: deviceType" },
+        { "dir": "windows/host", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?set\\(\"viewing\"\\s*,", "note": "Windows: viewing" },
+        { "dir": "linux/src", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?\"name\"\\s*,", "note": "Linux: name" },
+        { "dir": "linux/src", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?\"deviceType\"\\s*,", "note": "Linux: deviceType" },
+        { "dir": "linux/src", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?\"viewing\"\\s*,", "note": "Linux: viewing" }
+      ]
+    },
+    "deviceTypeValues": {
+      "value": ["laptop", "desktop"],
+      "purpose": "deviceType 이 가질 수 있는 값. 장치 목록의 아이콘을 고른다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "return\\s+\"laptop\"", "note": "macOS: 노트북 판정" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "return\\s+\"desktop\"", "note": "macOS: 데스크톱 판정" },
+        { "dir": "windows/host", "pattern": "\"laptop\"\\s*:\\s*\"desktop\"", "note": "Windows: 노트북/데스크톱 판정" },
+        { "dir": "linux/src", "pattern": "=\\s*\"laptop\"\\s*;", "note": "Linux: 노트북 판정(값을 정하는 곳만. 패널이 값을 비교하는 곳은 세지 않는다)" },
+        { "dir": "linux/src", "pattern": "\"service\",\\s*\"tailremote\"\\)[\\s\\S]{0,400}?\"deviceType\",[^;]{0,120}\"desktop\"", "note": "Linux: 장치 응답의 기본값 desktop" }
+      ]
+    },
+    "status": {
+      "platform": {
+        "value": ["macos", "windows", "linux"],
+        "purpose": "GET /api/status 의 platform 값. 장치의 OS 표시에 쓴다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"platform\"\\s*:\\s*\"macos\"", "note": "macOS" },
+          { "dir": "windows/host", "pattern": "\"platform\",\\s*\"windows\"", "note": "Windows" },
+          { "dir": "linux/src", "pattern": "\"platform\",\\s*\"linux\"", "note": "Linux" }
+        ]
+      },
+      "displays": {
+        "value": "displays",
+        "purpose": "GET /api/status 의 모니터 목록. 모니터를 골라 /display/<id> 로 여는 데 쓴다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"displays\"\\s*:", "note": "macOS" },
+          { "dir": "windows/host", "literal": "addArr(\"displays\")", "note": "Windows" },
+          { "dir": "linux/src", "pattern": "tr_jb_kv_arr_begin\\(&jb,\\s*\"displays\"\\)", "note": "Linux" }
+        ]
+      },
+      "version": {
+        "value": "update.current",
+        "purpose": "GET /api/status 에서 호스트 버전이 들어 있는 곳. 장치 상세에 보여 준다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"connections\"\\s*:[\\s\\S]{0,400}?\"update\"\\s*:", "note": "macOS: 상태 응답의 update 객체" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"current\"\\s*:", "note": "macOS: 현재 버전" },
+          { "dir": "windows/host", "literal": "addObj(\"update\")", "note": "Windows: update 객체" },
+          { "dir": "windows/host", "pattern": "set\\(\"current\"\\s*,", "note": "Windows: 현재 버전" },
+          { "dir": "linux/src", "pattern": "\\(&jb,\\s*\"update\"\\)", "note": "Linux: update 객체" },
+          { "dir": "linux/src", "pattern": "\"current\",\\s*TAILREMOTE_VERSION", "note": "Linux: 현재 버전" }
+        ]
+      },
+      "connections": {
+        "value": "connections",
+        "purpose": "GET /api/status 의 현재 연결 수.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"connections\"\\s*:", "note": "macOS" },
+          { "dir": "windows/host", "pattern": "set\\(\"connections\"\\s*,", "note": "Windows" },
+          { "dir": "linux/src", "pattern": "\"connections\"\\s*,", "note": "Linux" }
+        ]
+      },
+      "sameDevice": {
+        "value": "sameDevice",
+        "purpose": "GET /api/status 의 「요청한 기기가 호스트 자신인가」. 자기 자신에게는 연결할 수 없다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"sameDevice\"\\s*:", "note": "macOS" },
+          { "dir": "windows/host", "pattern": "set\\(\"sameDevice\"\\s*,", "note": "Windows" },
+          { "dir": "linux/src", "pattern": "\"sameDevice\"\\s*,", "note": "Linux" }
+        ]
+      }
+    },
+    "displayFields": {
+      "value": ["id", "name", "width", "height", "refreshRate", "primary", "isVirtual"],
+      "purpose": "displays[] 한 줄의 필드. id 는 /display/<id> 주소를 만드는 값이다. id, name, width, height 는 흔한 키라서 isVirtual 가까이에 있는지로 확인한다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"refreshRate\"\\s*:", "note": "macOS: refreshRate" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"primary\"\\s*:", "note": "macOS: primary" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"isVirtual\"\\s*:", "note": "macOS: isVirtual" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"id\"\\s*:[\\s\\S]{0,700}?\"isVirtual\"\\s*:", "note": "macOS: id (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"name\"\\s*:[\\s\\S]{0,700}?\"isVirtual\"\\s*:", "note": "macOS: name (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"width\"\\s*:[\\s\\S]{0,700}?\"isVirtual\"\\s*:", "note": "macOS: width (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"height\"\\s*:[\\s\\S]{0,700}?\"isVirtual\"\\s*:", "note": "macOS: height (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"refreshRate\"\\s*,", "note": "Windows: refreshRate" },
+        { "dir": "windows/host", "pattern": "set\\(\"primary\"\\s*,", "note": "Windows: primary" },
+        { "dir": "windows/host", "pattern": "set\\(\"isVirtual\"\\s*,", "note": "Windows: isVirtual" },
+        { "dir": "windows/host", "pattern": "set\\(\"id\"\\s*,[\\s\\S]{0,500}?set\\(\"isVirtual\"\\s*,", "note": "Windows: id (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"name\"\\s*,[\\s\\S]{0,500}?set\\(\"isVirtual\"\\s*,", "note": "Windows: name (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"width\"\\s*,[\\s\\S]{0,500}?set\\(\"isVirtual\"\\s*,", "note": "Windows: width (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"height\"\\s*,[\\s\\S]{0,500}?set\\(\"isVirtual\"\\s*,", "note": "Windows: height (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"refreshRate\"\\s*,", "note": "Linux: refreshRate" },
+        { "dir": "linux/src", "pattern": "\"primary\"\\s*,", "note": "Linux: primary" },
+        { "dir": "linux/src", "pattern": "\"isVirtual\"\\s*,", "note": "Linux: isVirtual" },
+        { "dir": "linux/src", "pattern": "\"id\"\\s*,[\\s\\S]{0,900}?\"isVirtual\"\\s*,", "note": "Linux: id (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"name\"\\s*,[\\s\\S]{0,900}?\"isVirtual\"\\s*,", "note": "Linux: name (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"width\"\\s*,[\\s\\S]{0,900}?\"isVirtual\"\\s*,", "note": "Linux: width (isVirtual 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"height\"\\s*,[\\s\\S]{0,900}?\"isVirtual\"\\s*,", "note": "Linux: height (isVirtual 과 같은 줄 묶음 안)" }
+      ]
+    },
+    "peerRowFields": {
+      "value": ["id", "name", "dns", "os", "url", "deviceType", "available", "viewing"],
+      "purpose": "GET /api/peers 한 줄의 필드. 이 응답에만 있는 available 을 기준으로, 나머지 키가 같은 줄 묶음 안에 있는지 본다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"id\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: id (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"name\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: name (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"dns\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: dns (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"os\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: os (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"url\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: url (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"deviceType\"\\s*:[\\s\\S]{0,500}?\"available\"\\s*:", "note": "macOS: deviceType (available 과 같은 줄 묶음 안)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"available\"\\s*:[\\s\\S]{0,200}?\"viewing\"\\s*:", "note": "macOS: available, viewing" },
+        { "dir": "windows/host", "pattern": "set\\(\"id\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: id (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"name\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: name (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"dns\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: dns (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"os\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: os (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"url\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: url (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"deviceType\"\\s*,[\\s\\S]{0,600}?set\\(\"available\"\\s*,", "note": "Windows: deviceType (available 과 같은 줄 묶음 안)" },
+        { "dir": "windows/host", "pattern": "set\\(\"available\"\\s*,[\\s\\S]{0,200}?set\\(\"viewing\"\\s*,", "note": "Windows: available, viewing" },
+        { "dir": "linux/src", "pattern": "\"id\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: id (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"name\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: name (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"dns\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: dns (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"os\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: os (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"url\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: url (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"deviceType\"\\s*,[\\s\\S]{0,500}?\"available\"\\s*,", "note": "Linux: deviceType (available 과 같은 줄 묶음 안)" },
+        { "dir": "linux/src", "pattern": "\"available\"\\s*,[\\s\\S]{0,200}?\"viewing\"\\s*,", "note": "Linux: available, viewing" }
+      ]
+    }
+  },
+
+  "directAuth": {
+    "cookieNames": {
+      "value": { "macos": "tr_direct", "windows": "tr_direct", "linux": "tr_auth" },
+      "purpose": "LAN 모드에서 /t/<토큰> 이 심는 HttpOnly 쿠키. TailPilot 은 토큰을 저장하지 않고 이 쿠키에 맡긴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "\"tr_direct\"", "note": "macOS: 쿠키 이름" },
+        { "dir": "windows/host", "literal": "\"tr_direct=\"", "note": "Windows: Set-Cookie" },
+        { "dir": "linux/src", "literal": "tr_auth=%s", "note": "Linux: Set-Cookie" }
+      ]
+    },
+    "cookieMaxAgeSeconds": {
+      "value": 31536000,
+      "purpose": "인증 쿠키 수명(1년). 그동안은 토큰을 다시 묻지 않는다는 전제의 근거다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "Max-Age=31536000", "note": "macOS" },
+        { "dir": "windows/host", "literal": "Max-Age=31536000", "note": "Windows" },
+        { "dir": "linux/src", "literal": "Max-Age=31536000", "note": "Linux" }
+      ]
+    },
+    "pairingRedirect": {
+      "value": "/",
+      "purpose": "/t/<토큰> 을 받은 호스트가 보내는 곳. Viewer 창의 첫 주소를 /t/<토큰> 으로 열면 Viewer(/)에 닿는다는 전제다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "hasPrefix\\(\"/t/\"\\)[\\s\\S]{0,2000}?\"location\"\\s*:\\s*\"/\"", "note": "macOS: 토큰 경로 처리 안의 리다이렉트" },
+        { "dir": "windows/host", "pattern": "starts_with\\(\"/t/\"\\)[\\s\\S]{0,2000}?set_header\\(\"Location\",\\s*\"/\"\\)", "note": "Windows: 토큰 경로 처리 안의 리다이렉트" },
+        { "dir": "linux/src", "pattern": "strncmp\\(req->path,\\s*\"/t/\",\\s*3\\)[\\s\\S]{0,2000}?\"Location: /\\\\r\\\\n\"", "note": "Linux: 토큰 경로 처리 안의 리다이렉트" }
+      ]
+    },
+    "tokenAlphabet": {
+      "value": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+      "purpose": "LAN 모드 토큰의 문자표(Crockford base32). 입력한 토큰을 정규화하고 검사하는 데 쓴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "0123456789ABCDEFGHJKMNPQRSTVWXYZ", "note": "macOS" },
+        { "dir": "windows/host", "literal": "0123456789ABCDEFGHJKMNPQRSTVWXYZ", "note": "Windows" },
+        { "dir": "linux/src", "literal": "0123456789ABCDEFGHJKMNPQRSTVWXYZ", "note": "Linux" }
+      ]
+    },
+    "tokenLength": {
+      "value": 6,
+      "purpose": "LAN 모드 토큰 길이. 6자일 때만 대문자화와 O/I/L 치환을 한다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "shortTokenLength\\s*=\\s*6\\b", "note": "macOS" },
+        { "dir": "windows/host", "pattern": "kShortDirectTokenLen\\s*=\\s*6\\b", "note": "Windows" },
+        { "dir": "linux/src", "pattern": "TR_SHORT_DIRECT_TOKEN_LEN\\s+6\\b", "note": "Linux" }
+      ]
+    },
+    "unauthorized": {
+      "value": { "status": 401, "marker": "authRequired" },
+      "purpose": "LAN 모드에서 인증 없이 /api/* 를 부르면 오는 응답. 프로브가 「페어링 필요」로 판단하는 근거다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"Authentication required\\.\",\\s*status:\\s*401,\\s*authRequired:\\s*true", "note": "macOS: 쿠키 없는 /api/* 의 401 응답(토큰이 틀렸을 때의 401 과 구분한다)" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "\\[\"authRequired\"\\]\\s*=\\s*true", "note": "macOS: JSON 필드" },
+        { "dir": "windows/host", "pattern": "replyAuthError\\(res,\\s*\"Authentication required\\.\",\\s*401\\)", "note": "Windows: 쿠키 없는 /api/* 의 401 응답(authRequired 를 싣지 않는 replyError 와 구분한다)" },
+        { "dir": "windows/host", "pattern": "\"authRequired\",\\s*true", "note": "Windows: JSON 필드" },
+        { "dir": "linux/src", "pattern": "tailhttp_send_error\\(conn,\\s*401,\\s*\"Authentication required\\.\",\\s*NULL,\\s*true\\)", "note": "Linux: 쿠키 없는 /api/* 의 401 응답(마지막 인자 true 가 authRequired 다)" },
+        { "dir": "linux/src", "pattern": "\"authRequired\",\\s*true", "note": "Linux: JSON 필드" }
+      ]
+    },
+    "qrUrlForm": {
+      "value": "HTTP://<IP>:<PORT>/T/<TOKEN>",
+      "purpose": "호스트가 QR 코드에 넣는 대문자 주소. 주소 입력이 대문자 스킴과 /T/ 경로를 받아야 하는 이유다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "HTTP://.{0,60}/T/", "note": "macOS: QR 주소 만들기" },
+        { "dir": "macos/Sources/TailRemote", "literal": "hasPrefix(\"/T/\")", "note": "macOS: 대문자 경로 처리" },
+        { "dir": "windows/host", "pattern": "HTTP://.{0,60}/T/", "note": "Windows: QR 주소 만들기" },
+        { "dir": "windows/host", "literal": "starts_with(\"/T/\")", "note": "Windows: 대문자 경로 처리" },
+        { "dir": "linux/src", "pattern": "HTTP://.{0,60}/T/", "note": "Linux: QR 주소 만들기" },
+        { "dir": "linux/src", "pattern": "strncmp\\(req->path,\\s*\"/T/\",\\s*3\\)", "note": "Linux: 대문자 경로 처리" }
+      ]
+    },
+    "tokenQueryKey": {
+      "value": "token",
+      "purpose": "옛 형식(긴) 토큰의 공유 링크는 /?token=<토큰> 이다. 주소 입력이 쿼리에서 토큰을 뽑는 근거다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "/?token=\\(token)", "note": "macOS: 긴 토큰 공유 링크" },
+        { "dir": "windows/host", "literal": "\"/?token=\" + token", "note": "Windows: 긴 토큰 공유 링크" },
+        { "dir": "linux/src", "literal": "/?token=%s", "note": "Linux: 긴 토큰 공유 링크" }
+      ]
+    }
+  },
+
+  "mdns": {
+    "serviceType": {
+      "value": "_tailremote._tcp.local.",
+      "purpose": "같은 LAN 의 호스트를 찾는 mDNS 서비스 이름.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "literal": "\"_tailremote._tcp.\"", "note": "macOS: 서비스 종류" },
+        { "dir": "macos/Sources/TailRemote", "literal": "\"local.\"", "note": "macOS: 도메인" },
+        { "dir": "windows/host", "literal": "_tailremote._tcp.local", "note": "Windows" },
+        { "dir": "linux/src", "literal": "_tailremote._tcp.local", "note": "Linux" }
+      ]
+    },
+    "txtKeys": {
+      "value": ["name", "os", "url", "scheme", "host", "port"],
+      "purpose": "mDNS TXT 레코드의 키. url 이 있으면 그것을, 없으면 scheme + host + port 를 주소로 쓴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\"name\"\\s*:", "note": "macOS" },
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\"os\"\\s*:", "note": "macOS" },
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\"url\"\\s*:", "note": "macOS" },
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\"scheme\"\\s*:", "note": "macOS" },
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\\[\"host\"\\]", "note": "macOS" },
+        { "file": "macos/Sources/TailRemote/DirectNetworkBonjour.swift", "pattern": "\"port\"\\s*:", "note": "macOS" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"name\"\\s*,", "note": "Windows" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"os\"\\s*,", "note": "Windows" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"url\"\\s*,", "note": "Windows" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"scheme\"\\s*,", "note": "Windows" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"host\"\\s*,", "note": "Windows" },
+        { "dir": "windows/host/mdns", "pattern": "\\(\"port\"\\s*,", "note": "Windows" },
+        { "dir": "linux/src/mdns", "pattern": "\"name\"\\s*,", "note": "Linux" },
+        { "dir": "linux/src/mdns", "pattern": "\"os\"\\s*,", "note": "Linux" },
+        { "dir": "linux/src/mdns", "pattern": "\"url\"\\s*,", "note": "Linux" },
+        { "dir": "linux/src/mdns", "pattern": "\"scheme\"\\s*,", "note": "Linux" },
+        { "dir": "linux/src/mdns", "pattern": "\"host\"\\s*,", "note": "Linux" },
+        { "dir": "linux/src/mdns", "pattern": "\"port\"\\s*,", "note": "Linux" }
+      ]
+    }
+  },
+
+  "viewer": {
+    "paths": {
+      "root": {
+        "value": "/",
+        "purpose": "Viewer 창이 여는 기본 주소.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "path\\s*==\\s*\"/\"", "note": "macOS: index.html 제공" },
+          { "dir": "windows/host", "pattern": "Get\\(\"/\"\\s*,", "note": "Windows: index.html 제공" },
+          { "dir": "linux/src", "pattern": "strcmp\\(req->path,\\s*\"/\"\\)\\s*==\\s*0", "note": "Linux: index.html 제공" }
+        ]
+      },
+      "display": {
+        "value": "/display/<displayId>",
+        "purpose": "모니터를 지정해 여는 주소. 새 창 요청(target=_blank)도 이 경로로 온다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs", "shim/viewer-shim.js"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "literal": "hasPrefix(\"/display/\")", "note": "macOS: index.html 제공" },
+          { "dir": "windows/host", "literal": "Get(\"/display/{id}\"", "note": "Windows: index.html 제공" },
+          { "dir": "linux/src", "pattern": "strncmp\\(req->path,\\s*\"/display/\",\\s*9\\)", "note": "Linux: index.html 제공" },
+          { "dir": "web", "literal": "'/display/' + encodeURIComponent(", "note": "Viewer: 모니터 주소 만들기" },
+          { "dir": "web", "pattern": "\\.target\\s*=\\s*'_blank'", "note": "Viewer: 모니터를 새 창으로 여는 링크" }
+        ]
+      }
+    },
+    "titleSuffix": {
+      "value": " · TailRemote",
+      "purpose": "document.title 의 꼬리. 창 제목은 「호스트 이름 · [모니터 · ]TailRemote」 형태다.",
+      "usedBy": ["shim/viewer-shim.js"],
+      "where": [
+        { "dir": "web", "literal": "' · TailRemote'", "note": "Viewer: 제목 꼬리" },
+        { "dir": "web", "pattern": "document\\.title\\s*=", "note": "Viewer: 제목 설정" }
+      ]
+    },
+    "domIds": {
+      "stage": {
+        "value": "stage",
+        "purpose": "원격 화면 영역. 키 주입이 KeyboardEvent 를 보내는 대상이다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "file": "web/index.html", "literal": "id=\"stage\"" }]
+      },
+      "connection": {
+        "value": "connection",
+        "purpose": "연결 상태 덮개. 숨김 여부와 failed 클래스로 연결 단계를 읽는다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "file": "web/index.html", "literal": "id=\"connection\"" }]
+      },
+      "authForm": {
+        "value": "authForm",
+        "purpose": "LAN 모드 토큰 입력 폼. 보이면 「인증 필요」 단계다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "file": "web/index.html", "literal": "id=\"authForm\"" }]
+      },
+      "softKeyboard": {
+        "value": "softKeyboard",
+        "purpose": "화면 키보드용 숨은 입력란. WebKit 보정(setSelectionRange 무시)의 대상이다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "file": "web/index.html", "literal": "id=\"softKeyboard\"" }]
+      },
+      "screen": {
+        "value": "screen",
+        "purpose": "원격 화면을 그리는 video 요소.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "file": "web/index.html", "pattern": "<video\\s[^>]*\\bid=\"screen\"" }]
+      }
+    },
+    "clientIdStorageKey": {
+      "value": "tailremote.clientId",
+      "purpose": "Viewer 가 「같은 기기」를 판단하는 localStorage 키. 모든 Viewer 창이 저장소 하나를 같이 써야 하는 이유다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [{ "dir": "web", "literal": "'tailremote.clientId'", "note": "Viewer: 클라이언트 id 저장" }]
+    },
+    "pageApis": {
+      "statusOverlay": {
+        "value": ["#connection.hidden", "#connection.failed", "#authForm.hidden"],
+        "purpose": "상태 보고가 읽는 신호. 덮개가 숨으면 연결됨, failed 면 실패, 폼이 보이면 인증 필요다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "pattern": "\\$\\('connection'\\)\\.hidden\\s*=", "note": "Viewer: 덮개 보이기/숨기기" },
+          { "dir": "web", "pattern": "\\$\\('connection'\\)\\.classList\\.toggle\\('failed'", "note": "Viewer: 실패 표시" },
+          { "dir": "web", "pattern": "\\$\\('authForm'\\)\\.hidden\\s*=", "note": "Viewer: 토큰 폼 보이기/숨기기" }
+        ]
+      },
+      "peerConnection": {
+        "value": "RTCPeerConnection",
+        "purpose": "Viewer 가 만드는 WebRTC 연결. 생성자를 감싸 connectionState 와 getStats() 를 읽는다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "dir": "web", "literal": "new RTCPeerConnection(", "note": "Viewer: 연결 만들기" }]
+      },
+      "clipboard": {
+        "value": ["navigator.clipboard.readText", "navigator.clipboard.writeText"],
+        "purpose": "Viewer 가 부르는 클립보드 API. shim 이 네이티브 클립보드로 바꿔 끼운다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "literal": "navigator.clipboard.readText(", "note": "Viewer: 붙여넣기" },
+          { "dir": "web", "literal": "navigator.clipboard.writeText(", "note": "Viewer: 원격에서 복사한 글자 받기" }
+        ]
+      },
+      "fullscreen": {
+        "value": ["requestFullscreen", "exitFullscreen", "fullscreenElement", "fullscreenchange"],
+        "purpose": "Viewer 가 쓰는 전체 화면 API. shim 이 네이티브 창 전체 화면으로 잇는다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "literal": ".requestFullscreen()", "note": "Viewer: 전체 화면 들어가기" },
+          { "dir": "web", "literal": "document.exitFullscreen()", "note": "Viewer: 전체 화면 나오기" },
+          { "dir": "web", "literal": "document.fullscreenElement", "note": "Viewer: 전체 화면 여부" },
+          { "dir": "web", "literal": "'fullscreenchange'", "note": "Viewer: 전체 화면 변화 듣기" }
+        ]
+      },
+      "createOffer": {
+        "value": "RTCPeerConnection.createOffer",
+        "purpose": "WebKit 보정이 감싸는 호출. 결과 SDP 에서 playout-delay 확장 줄을 지운다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "dir": "web", "literal": ".createOffer()", "note": "Viewer: SDP 만들기" }]
+      },
+      "softKeyboardSelection": {
+        "value": "#softKeyboard.setSelectionRange",
+        "purpose": "WebKit 보정이 감싸는 호출. 포커스가 없을 때는 무시한다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [{ "dir": "web", "literal": "softKeyboard.setSelectionRange(", "note": "Viewer: 입력란 커서 옮기기" }]
+      },
+      "hevcDecodingInfo": {
+        "value": "navigator.mediaCapabilities.decodingInfo({ type: 'webrtc' })",
+        "purpose": "HEVC 보정이 감싸는 호출. Viewer 는 supported 와 smooth 가 모두 참일 때만 H.265 를 고른다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "pattern": "mediaCapabilities\\.decodingInfo\\(\\s*\\{\\s*type:\\s*'webrtc'", "note": "Viewer: 디코딩 능력 묻기" },
+          { "dir": "web", "pattern": "info\\.supported\\s*&&\\s*info\\.smooth", "note": "Viewer: H.265 선택 조건" },
+          { "dir": "web", "literal": "video/H265", "note": "Viewer: 묻는 코덱" }
+        ]
+      },
+      "stageKeyEvents": {
+        "value": ["keydown", "keyup", "KeyboardEvent.code", "getModifierState('CapsLock')"],
+        "purpose": "키 주입의 전제. Viewer 가 #stage 의 키 이벤트를 code 값으로 읽고, 합성 이벤트를 거르지 않아야 한다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "literal": "stage.addEventListener('keydown'", "note": "Viewer: 키 누름 듣기" },
+          { "dir": "web", "literal": "stage.addEventListener('keyup'", "note": "Viewer: 키 뗌 듣기" },
+          { "dir": "web", "pattern": "\\bevent\\.code\\b", "note": "Viewer: 물리 키 코드 읽기(event.codec 같은 다른 이름은 세지 않는다)" },
+          { "dir": "web", "pattern": "getModifierState\\?*\\.*\\('CapsLock'\\)", "note": "Viewer: Caps Lock 상태 읽기" },
+          { "dir": "web", "literal": "isTrusted", "absent": true, "note": "Viewer: 합성 이벤트를 거르는 검사가 없어야 한다" }
+        ]
+      }
+    }
+  }
+}

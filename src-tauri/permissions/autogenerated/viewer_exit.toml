@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-viewer-exit"
+description = "Enables the viewer_exit command without any pre-configured scope."
+commands.allow = ["viewer_exit"]
+
+[[permission]]
+identifier = "deny-viewer-exit"
+description = "Denies the viewer_exit command without any pre-configured scope."
+commands.deny = ["viewer_exit"]

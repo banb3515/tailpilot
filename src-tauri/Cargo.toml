@@ -1,0 +1,32 @@
+[package]
+name = "tailpilot"
+description = "TailRemote 호스트에 접속하는 데스크톱·모바일 클라이언트"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# `_lib` 접미사는 Windows 에서 bin 이름과 겹치지 않게 하려는 것이다.
+# https://github.com/rust-lang/cargo/issues/8519
+name = "tailpilot_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tailpilot-core = { path = "../crates/tailpilot-core" }
+tauri = { version = "2.13", features = ["dynamic-acl"] }
+tauri-plugin-opener = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-log = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+log = "0.4"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"

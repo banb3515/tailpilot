@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- LAN / VPN 모드 호스트는 평문 HTTP(http://<IP>:7444)로 Viewer 를 내려준다. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+	<!-- 같은 네트워크의 호스트를 mDNS(_tailremote._tcp)로 찾고 접속할 때 macOS 가 묻는 문구. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>같은 네트워크에 있는 TailRemote 장치를 찾고 연결합니다.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_tailremote._tcp</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-viewers"
+description = "Enables the list_viewers command without any pre-configured scope."
+commands.allow = ["list_viewers"]
+
+[[permission]]
+identifier = "deny-list-viewers"
+description = "Denies the list_viewers command without any pre-configured scope."
+commands.deny = ["list_viewers"]

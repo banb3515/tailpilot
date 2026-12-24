@@ -1,0 +1,102 @@
+// 테스트용 값 만들기. 주소는 전부 자리표시 값이다.
+
+import type {
+  AppInfo,
+  Device,
+  DiscoveryReport,
+  HostDetails,
+  TailnetInfo,
+  ViewerState,
+} from '../lib/types';
+
+export const TEST_SUFFIX = 'tail1234.ts.net';
+
+export function makeDevice(overrides: Partial<Device> = {}): Device {
+  const origin = overrides.origin ?? overrides.id ?? `https://desk.${TEST_SUFFIX}:7443`;
+  return {
+    id: origin,
+    origin,
+    kind: 'tailnet',
+    name: 'Desk iMac',
+    alias: null,
+    hostLabel: `desk.${TEST_SUFFIX}`,
+    os: 'macos',
+    deviceType: 'desktop',
+    status: 'online',
+    latencyMs: 39,
+    networkPath: 'direct',
+    viewing: false,
+    lastSeen: null,
+    sources: ['tailscale'],
+    saved: false,
+    ...overrides,
+  };
+}
+
+export function makeLanDevice(overrides: Partial<Device> = {}): Device {
+  return makeDevice({
+    origin: 'http://192.168.0.10:7444',
+    kind: 'direct',
+    name: 'Living room PC',
+    hostLabel: '192.168.0.10:7444',
+    os: 'windows',
+    latencyMs: 4,
+    networkPath: null,
+    sources: ['mdns', 'saved'],
+    saved: true,
+    ...overrides,
+  });
+}
+
+export const TAILNET_OK: TailnetInfo = {
+  provider: { state: 'ok' },
+  suffix: TEST_SUFFIX,
+  selfName: `my-laptop.${TEST_SUFFIX}`,
+  httpsEnabled: true,
+};
+
+export function makeReport(overrides: Partial<DiscoveryReport> = {}): DiscoveryReport {
+  return {
+    devices: [],
+    tailnet: TAILNET_OK,
+    mdns: { state: 'ok' },
+    complete: true,
+    startedAt: 1_000,
+    ...overrides,
+  };
+}
+
+export function makeViewer(overrides: Partial<ViewerState> = {}): ViewerState {
+  return {
+    id: `https://desk.${TEST_SUFFIX}:7443`,
+    phase: 'connected',
+    title: 'Desk iMac · TailRemote',
+    codec: 'H265',
+    width: 2560,
+    height: 1440,
+    fps: 60,
+    ...overrides,
+  };
+}
+
+export function makeHostDetails(overrides: Partial<HostDetails> = {}): HostDetails {
+  return {
+    name: 'Desk iMac',
+    platform: 'macos',
+    version: '2.4.0',
+    displays: [
+      { id: '1', name: 'Studio Display', width: 5120, height: 2880, refreshRate: 60, primary: true, isVirtual: false },
+      { id: '2', name: 'Side Monitor', width: 1920, height: 1080, refreshRate: null, primary: false, isVirtual: false },
+    ],
+    connections: 0,
+    sameDevice: false,
+    ...overrides,
+  };
+}
+
+export const TEST_APP_INFO: AppInfo = {
+  version: '0.1.0',
+  platform: 'macos',
+  mobile: false,
+  testedUpstream: 'v2.4.0',
+};

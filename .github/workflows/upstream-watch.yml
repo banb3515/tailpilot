@@ -1,0 +1,109 @@
+# 원본(TailRemote)에 새 릴리스가 나왔는지 매일 확인한다.
+# 새 태그가 있으면 그 태그로 계약 검사를 돌리고 결과를 이 저장소의 이슈로 남긴다.
+# 비공개 저장소에서는 실행할 때마다 Actions 사용 시간이 든다(보통 1분 안쪽).
+name: Upstream watch
+
+on:
+  schedule:
+    # 매일 21:17 UTC (한국 시간 06:17). 정각은 대기열이 밀려서 피한다.
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+
+# GITHUB_TOKEN 말고는 비밀 값을 쓰지 않는다.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    name: 새 릴리스 확인
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 이 작업은 남의 저장소(원본)와 통신한다. 저장소 토큰을 git 설정에 남기지 않는다(gh 는 GH_TOKEN 을 따로 받는다).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Node 준비
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 검증한 원본 읽기
+        id: tested
+        run: node scripts/upstream-watch.mjs tested >> "$GITHUB_OUTPUT"
+
+      # 태그를 버전 순으로 줄 세우고 시험판(v1.2.3-rc1 등)은 뺀다. 출력: tested, latest, newer.
+      - name: 원본의 최신 정식 릴리스 찾기
+        id: plan
+        env:
+          UPSTREAM_REPO: ${{ steps.tested.outputs.repo }}
+        run: |
+          git ls-remote --tags --refs "https://github.com/${UPSTREAM_REPO}.git" > "$RUNNER_TEMP/tags.txt"
+          node scripts/upstream-watch.mjs plan < "$RUNNER_TEMP/tags.txt" > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+
+      - name: 새 릴리스 없음
+        if: steps.plan.outputs.newer != 'true'
+        env:
+          TESTED_TAG: ${{ steps.plan.outputs.tested }}
+          LATEST_TAG: ${{ steps.plan.outputs.latest }}
+        run: echo "새 릴리스가 없다. 검증한 태그 ${TESTED_TAG}, 원본 최신 ${LATEST_TAG}." >> "$GITHUB_STEP_SUMMARY"
+
+      # 원본은 읽기만 한다. 작업 폴더 밖에 받고, 그 안의 코드는 실행하지 않는다.
+      - name: 새 태그 받기 (얕은 복제)
+        if: steps.plan.outputs.newer == 'true'
+        env:
+          UPSTREAM_REPO: ${{ steps.tested.outputs.repo }}
+          UPSTREAM_TAG: ${{ steps.plan.outputs.latest }}
+        run: |
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$UPSTREAM_TAG" \
+            "https://github.com/${UPSTREAM_REPO}.git" "$RUNNER_TEMP/upstream"
+
+      # 종료 코드 0(통과)과 1(계약에서 벗어남)은 둘 다 이슈로 남긴다. 2(실행 오류)면 작업을 실패시킨다.
+      - name: 계약 검사
+        if: steps.plan.outputs.newer == 'true'
+        run: |
+          code=0
+          node scripts/check-upstream-contract.mjs "$RUNNER_TEMP/upstream" --json > "$RUNNER_TEMP/result.json" || code=$?
+          if [ "$code" -gt 1 ]; then
+            echo "::error::계약 검사를 돌리지 못했다 (종료 코드 ${code})"
+            exit "$code"
+          fi
+
+      - name: 이슈 제목과 본문 만들기
+        if: steps.plan.outputs.newer == 'true'
+        env:
+          UPSTREAM_TAG: ${{ steps.plan.outputs.latest }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/upstream-watch.mjs issue "$RUNNER_TEMP/result.json" "$UPSTREAM_TAG" "$RUNNER_TEMP/issue" --run-url "$RUN_URL"
+          cat "$RUNNER_TEMP/issue/body.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # 제목은 「원본 <태그> 계약 검사: 통과|실패」. 같은 제목의 이슈가 이미 있으면 새로 만들지 않는다.
+      # 닫힌 이슈도 센다. 열린 것만 세면, testedTag 를 올리기 전에 이슈를 닫았을 때 같은 이슈가 날마다 다시 생긴다.
+      # 이슈 검색은 색인이 늦고 한글 제목을 정확히 맞추지 못할 수 있어, 목록을 받아 제목을 그대로 비교한다.
+      - name: 이슈 남기기
+        if: steps.plan.outputs.newer == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_LIST_LIMIT: 1000
+        run: |
+          title="$(cat "$RUNNER_TEMP/issue/title.txt")"
+          gh issue list --state all --limit "$ISSUE_LIST_LIMIT" --json title --jq '.[].title' > "$RUNNER_TEMP/issue-titles.txt"
+          if grep -Fxq -- "$title" "$RUNNER_TEMP/issue-titles.txt"; then
+            echo "같은 제목의 이슈가 이미 있다(닫힌 것 포함): ${title}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue/body.md"

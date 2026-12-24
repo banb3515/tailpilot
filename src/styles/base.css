@@ -1,0 +1,280 @@
+/* 바탕 규칙과 여러 곳에서 쓰는 작은 부품(버튼, 칩, 아이콘). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  /* 한글은 낱말 중간에서 끊지 않는다. 주소처럼 긴 글자는 넘치기 전에 끊는다. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  /* 웹 페이지가 아니라 앱 창처럼: 글자를 끌어 선택하지 않고 화살표 커서를 쓴다. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  overscroll-behavior: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.button:active {
+  background: var(--surface-sunken);
+}
+
+.button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.button--primary:active {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.button--tinted {
+  border-color: transparent;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.button--tinted:active {
+  background: var(--accent-tint-hover);
+  color: var(--accent-hover);
+}
+
+.button--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+  font-weight: 600;
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+
+/* 진행 중인 버튼은 「확인 중…」 같은 상태 글자를 읽어야 하므로 흐리게 하지 않는다. 도는 아이콘이 진행 중임을 알린다. */
+.button[aria-busy='true'] {
+  opacity: 1;
+}
+
+.icon-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.icon-button:active,
+.icon-button[aria-expanded='true'] {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.45;
+}
+
+.icon-button--small {
+  width: 26px;
+  height: 26px;
+  color: inherit;
+}
+
+/* 손가락으로는 26px 을 맞히기 어렵다. */
+@media (pointer: coarse) {
+  .icon-button--small {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--control-height);
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chip__label {
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip__detail {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip--ok .icon {
+  color: var(--success);
+}
+
+.chip--warning .icon {
+  color: var(--warning);
+}
+
+.chip--danger .icon {
+  color: var(--danger);
+}
+
+.badge {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: var(--surface-hover);
+  }
+
+  .button--primary:hover {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
+
+  /* 바탕이 짙어지는 만큼 글자도 한 단계 진하게 해서 대비를 지킨다. */
+  .button--tinted:hover {
+    background: var(--accent-tint-hover);
+    color: var(--accent-hover);
+  }
+
+  .button--danger:hover {
+    background: var(--danger);
+    filter: brightness(0.94);
+  }
+
+  .button:disabled:hover,
+  .button[aria-disabled='true']:hover {
+    filter: none;
+  }
+
+  .icon-button:hover {
+    background: var(--surface-sunken);
+    color: var(--text);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  * {
+    scroll-behavior: auto !important;
+  }
+}

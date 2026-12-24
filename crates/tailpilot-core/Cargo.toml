@@ -1,0 +1,25 @@
+[package]
+name = "tailpilot-core"
+description = "TailPilot 의 플랫폼 독립 로직: 주소 해석, 장치 탐색, 저장소"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["process", "time", "sync", "macros", "rt", "io-util", "fs"] }
+# 0.12 + ring: Android(NDK)·Windows(MSVC) 교차 빌드가 단순하다.
+# 0.13 의 rustls 기능은 rustls-platform-verifier 를 끌어와 Android 에서 JNI 초기화가 필요하다.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
+futures = "0.3"
+log = "0.4"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+mdns-sd = "0.23"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "test-util", "net"] }
+tempfile = "3"
