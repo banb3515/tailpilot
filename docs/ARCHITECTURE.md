@@ -2,6 +2,8 @@
 
 TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote) 호스트에 접속하는 클라이언트 앱이다. 첫 화면에서 연결 가능한 장치를 보여 주고, 장치를 고르면 그 호스트의 Viewer 를 브라우저가 아니라 앱 자체 창에 띄운다. 대상은 macOS(주 사용), Windows 11, Android 다.
 
+이 문서는 모듈 사이의 형식과 동작을 정한다. 코드가 이 문서와 다르면 둘 중 하나를 고친다.
+
 ## 1. 핵심 결정: fork 하지 않고 감싼다
 
 TailRemote 의 Viewer 는 각 호스트가 자기 버전에 맞는 것을 직접 내려주는 웹 페이지다. TailPilot 은 그 페이지를 앱 창의 최상위 문서로 그대로 연다. 원본 소스는 저장소에 넣지 않는다.
@@ -19,13 +21,15 @@ TailRemote 의 Viewer 는 각 호스트가 자기 버전에 맞는 것을 직접
 
 | 경로 | 역할 | 언어 |
 | --- | --- | --- |
-| `crates/tailpilot-core/` | 주소 해석, 장치 탐색, 저장소. Tauri 에 의존하지 않는다 | Rust |
+| `crates/tailpilot-core/` | 주소 해석, 장치 탐색, 저장소, Tailscale 읽기와 조작, 이 기기의 호스트 살피기, 설정 안내 규칙. Tauri 에 의존하지 않는다 | Rust |
 | `src-tauri/` | 앱 셸. 명령, Viewer 창, 권한 설정 | Rust (Tauri v2) |
+| `src-tauri/gen/android/` | Android 프로젝트. 액티비티, 뒤로 가기, 다운로드, Tailscale 앱과 설정 화면을 다루는 플러그인 | Kotlin, Gradle |
 | `src/` | 첫 화면(장치 목록) UI | React + TypeScript |
 | `shim/viewer-shim.js` | 호스트가 내려준 Viewer 에 주입하는 스크립트 | JavaScript (빌드 없음) |
 | `upstream/` | 원본 계약 목록과 검증 대상 버전 | Markdown, JSON |
 | `scripts/` | 원본 계약 검사 스크립트 | Node (의존성 없음) |
 | `.github/workflows/` | 테스트, 빌드, 원본 릴리스 감시 | YAML |
+| `docs/` | 이 문서와 README 에 쓰는 화면 그림 | Markdown, PNG |
 
 모듈 사이 경계는 아래 5~8절의 형식으로 고정한다. 한 모듈을 고칠 때 다른 모듈의 파일은 건드리지 않는다.
 
@@ -37,7 +41,7 @@ TailRemote 의 Viewer 는 각 호스트가 자기 버전에 맞는 것을 직접
 │    src/ 의 장치 목록 UI  ── 명령 ──▶ src-tauri │
 │                                      │        │
 │                              tailpilot-core   │
-│                         (Tailscale CLI, 프로브, mDNS, 저장소)
+│        (Tailscale CLI, 프로브, mDNS, 저장소, 이 기기의 호스트)
 │                                      │        │
 │  viewer 창 (호스트 출처, 장치마다 하나)        │
 │    호스트가 내려준 Viewer + shim  ◀─ 주입 ────┘
@@ -47,13 +51,15 @@ TailRemote 의 Viewer 는 각 호스트가 자기 버전에 맞는 것을 직접
    TailRemote 호스트 (macOS / Windows / Linux)
 ```
 
-- 데스크톱: 장치마다 별도 창을 연다. 같은 장치를 다시 열면 기존 창을 앞으로 가져온다.
-- Android: 창이 하나라서 같은 WebView 를 목록 화면과 Viewer 사이에서 오가게 한다. 뒤로 가기가 목록으로 돌아온다.
+- 데스크톱: 장치마다 별도 창을 연다. 같은 장치를 다시 열면 기존 창을 앞으로 가져온다. 앱은 하나만 뜬다. 두 번째로 실행하면 이미 떠 있는 쪽의 목록 창이 앞으로 온다(닫혀 있었으면 다시 만든다). `hosts.json` 을 두 프로세스가 따로 쓰는 일도 이것으로 막는다.
+- Android: 창이 하나라서 같은 WebView 를 목록 화면과 Viewer 사이에서 오가게 한다. 뒤로 가기는 Viewer 가 쌓은 기록이 있으면 그것부터 되짚고, 그다음에 목록으로 돌아온다. 목록 화면은 늘 기록의 처음이다(8절).
 - 모든 Viewer 창은 하나의 영구 저장소(쿠키, localStorage)를 같이 쓴다. Viewer 가 `localStorage` 의 `tailremote.clientId` 로 「같은 기기」를 판단하므로, 저장소가 창마다 다르면 우리 창끼리 서로를 끊는다.
+- 앱이 스스로 내보내는 네트워크 요청은 호스트 프로브(`/api/device`, `/api/status`, `/api/peers`), 같은 네트워크 검색(mDNS, 켰을 때만), 이 기기 안의 포트 확인(11절)뿐이다. TailPilot 의 서버는 없다.
+- 디스크에 남기는 것은 앱 데이터 폴더의 `hosts.json`(5절 `store`)과 `settings.json`(12절), WebView 저장소, 그리고 진단 로그 파일 하나다. 로그는 Tauri 의 log 플러그인 기본값대로 OS 의 로그 폴더(macOS `~/Library/Logs/app.tailpilot`, Windows `%LOCALAPPDATA%\app.tailpilot\logs`)에 쓰고, 약 40 KB 를 넘으면 지우고 새로 쓴다. 어디로도 보내지 않는다. TailPilot 의 코드는 로그에 경고와 오류, 단계 이름만 적고 장치 이름, 계정, 토큰은 적지 않는다. 다만 `hosts.json` 에서 겹치거나 읽지 못한 항목을 건너뛸 때는 그 항목의 주소가 들어가고, 오류 문구에 파일 경로가 들어갈 수 있다. 라이브러리(mDNS, HTTP 등)가 내는 기록은 `info` 이상만 남긴다.
 
 ## 4. 원본 계약
 
-TailPilot 이 원본에 기대는 전부다. 값은 `crates/tailpilot-core/src/contract.rs` 와 `upstream/contract.json` 에만 둔다.
+TailPilot 이 원본에 기대는 것을 묶어 둔 표다. 값은 `crates/tailpilot-core/src/contract.rs` 와 `upstream/contract.json` 에 두고, Viewer 페이지의 DOM id 와 브라우저 API 는 `shim/viewer-shim.js` 가 쓴다. 항목 전체와 항목마다 원본의 어디를 보면 되는지는 `upstream/contract.json` 과 [upstream/CONTRACT.md](../upstream/CONTRACT.md) 에 있다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -61,23 +67,31 @@ TailPilot 이 원본에 기대는 전부다. 값은 `crates/tailpilot-core/src/c
 | LAN / VPN 모드 주소 | `http://<IP>:<포트>` (기본 7444, 평문 HTTP) |
 | 장치 확인 | `GET /api/device` → `{"service":"tailremote","name","deviceType","viewing","lan"?}` |
 | 장치 상세 | `GET /api/status` → `name, platform, displays[], update.current, connections, sameDevice, …` |
+| 준비 상태 | 같은 `/api/status` 의 `screenRecording`, `accessibility`, `networkError`, `displays` (이 기기의 호스트를 살필 때, 11절) |
 | 다른 장치 목록 | `GET /api/peers` → `[{id,name,dns,os,url,deviceType,available,viewing,…}]` (Tailscale 모드만, v2.4.0 이상) |
 | LAN 모드 인증 | `GET /t/<토큰>` 이 쿠키를 심고 `/` 로 보낸다. 미인증 `/api/*` 는 `401 {"authRequired":true}` |
+| LAN 모드 쿠키 | macOS·Windows 호스트는 `tr_direct`, Linux 호스트는 `tr_auth`. 수명 1년 |
 | LAN 모드 토큰 | Crockford base32 6자. QR 은 대문자 `HTTP://IP:PORT/T/TOKEN` |
 | mDNS | `_tailremote._tcp.local.` TXT: `name`, `os`, 그리고 `url` 또는 `scheme`+`host`+`port` |
 | Viewer 경로 | `/`, `/display/<displayId>` |
 | Viewer 창 제목 | `<호스트 이름> · [<모니터> · ]TailRemote` |
 | shim 이 보는 DOM id | `stage`, `connection`, `authForm`, `softKeyboard`, `screen` |
+| 이 기기의 호스트: 떠 있는지 | `127.0.0.1:17581` (macOS·Windows. Linux 호스트는 포트가 달라 다루지 않는다) |
+| 이 기기의 호스트: macOS | `TailRemote.app`(`/Applications`, 다음으로 `~/Applications`), 번들 id `com.reddawn.tailremote`, 실행 파일 `Contents/MacOS/TailRemote`, XML 형식의 `Contents/Info.plist` |
+| 이 기기의 호스트: Windows | `%ProgramFiles%\TailRemote\TailRemote.exe`, 레지스트리 `Software\TailRemote` 의 `InstallLocation`·`Version`, 서비스 이름 `TailRemote` |
+| 이 기기의 호스트: CLI | 켜는 동사 `start`, 실패 이유 앞의 `Error:`, 관리자 승인 취소 문구 `Administrator approval was cancelled` |
 
 원본의 다른 모든 것(시그널링, 데이터 채널, 입력 프레임, 패널 UI)은 Viewer 가 알아서 하므로 TailPilot 은 관여하지 않는다.
 
 ## 5. core 크레이트 (`crates/tailpilot-core`)
 
-UI 로 넘어가는 타입은 모두 `#[serde(rename_all = "camelCase")]` 이고 6절의 TypeScript 형식과 일치해야 한다.
+UI 로 넘어가는 타입은 모두 `#[serde(rename_all = "camelCase")]` 이고 6절, 10~12절의 TypeScript 형식과 일치해야 한다.
+
+다른 프로그램(Tailscale CLI, TailRemote 호스트, `open`, `reg.exe`, `sc.exe`, `tasklist.exe`)은 모두 크레이트 안의 실행기 하나를 거쳐 실행한다. 표준 입력은 닫고, Windows 에서는 콘솔 창이 뜨지 않게 하고, 제한 시간을 넘기면 프로세스를 끝낸다. 시스템 상태를 바꾸는 명령(`tailscale up`, `tailscale switch <id>`, 호스트 `start`)은 테스트에서 가짜 실행기로 바꿔 끼운다.
 
 ### `contract`
 
-4절의 상수. 포트, 경로, 서비스 이름, 검증한 원본 버전(`TESTED_UPSTREAM = "v2.4.0"`).
+4절의 상수. 포트, 경로, 서비스 이름, 검증한 원본 버전(`TESTED_UPSTREAM = "v2.4.0"`), 그리고 이 기기의 호스트를 찾고 켜는 데 쓰는 값(`contract::local_host`).
 
 ### `address`
 
@@ -112,6 +126,20 @@ pub fn pairing_path(token: &str) -> String;      // "/t/<TOKEN>"
 
 `Device`, `DeviceStatus`, `DeviceSource`, `ProviderState`, `TailnetInfo`, `DiscoveryReport`, `DisplayInfo`, `HostDetails`. 필드는 6절과 같다.
 
+`DiscoveryReport::heard_from_tailscale()` 은 그 보고서가 Tailscale 의 답을 담고 있는지 알려 준다. 탐색은 Tailscale 결과를 받기 전에도 보고서를 내보내고 그때는 tailnet 칸이 비어 있다. 끝난 탐색이거나, Tailscale 이 「안 된다」고 답했거나, 이름·접미사·HTTPS 여부 가운데 하나라도 채워져 있으면 답을 들은 것이다.
+
+### `platform`
+
+```rust
+pub enum Platform { Macos, Windows, Linux, Android, Ios }   // serde: "macos" | "windows" | "linux" | "android" | "ios"
+impl Platform {
+    pub const fn current() -> Self;      // 목록에 없는 운영체제는 Linux 로 본다
+    pub const fn is_mobile(self) -> bool;
+}
+```
+
+다른 프로그램을 실행하는 기능은 데스크톱 운영체제일 때만 쓴다. 그 분기는 컴파일 조건이 아니라 실행 중에 고르므로 모든 대상에서 같은 코드가 컴파일된다.
+
 ### `tailscale`
 
 ```rust
@@ -133,13 +161,37 @@ pub enum TailscaleError { Unsupported, NotInstalled, NotRunning(String), Timeout
 pub fn parse_status(json: &[u8]) -> Result<TailnetSnapshot, TailscaleError>;
 pub fn candidate_paths() -> Vec<PathBuf>;
 pub async fn snapshot() -> Result<TailnetSnapshot, TailscaleError>;
+
+// 10절: 상태, 연결, 계정 전환, 앱 열기
+pub async fn status() -> TailscaleStatus;
+pub async fn connect() -> TailscaleStatus;
+pub async fn switch_account(id: &str) -> Result<TailscaleStatus, TailscaleControlError>;
+pub async fn open_app() -> Result<(), TailscaleControlError>;
+pub enum TailscaleControlError { Unsupported, NotInstalled, InvalidAccountId, OpenFailed(String) }
+pub struct AndroidVpnFacts { pub installed: bool, pub vpn_active: bool, pub vpn_looks_like_tailscale: bool }
+pub fn android_status(facts: AndroidVpnFacts) -> TailscaleStatus;
+pub fn download_url(platform: Platform) -> &'static str;
+
+// 주기적인 읽기의 문지기 (10절의 「Windows 에서 트레이 앱이 꺼져 있을 때」)
+pub struct PollGate { /* 앱에 하나만 둔다 */ }
+impl PollGate {
+    pub fn new(platform: Platform) -> Self;      // Windows 가 아니면 아무것도 줄이지 않는다
+    pub fn reset(&self);                         // 연결, 계정 전환, 앱 열기가 끝난 뒤에 부른다
+    pub async fn status(&self) -> TailscaleStatus;
+    pub async fn snapshot(&self) -> Result<TailnetSnapshot, TailscaleError>;
+}
+pub trait PollSource { /* 문지기가 쓰는 입출력. 테스트는 가짜를 쓴다 */ }
+pub enum PollDecision { ReadCli, ServeLast }
+pub fn poll_decision(tray_running: Option<bool>, backend_running: bool, since_cli_read: Option<Duration>) -> PollDecision;
+pub fn tray_closed_status(last: Option<TailscaleStatus>) -> TailscaleStatus;
+pub const TRAY_CLOSED_READ_INTERVAL: Duration;   // 60초
 ```
 
 - 원본과 같은 방식으로 Tailscale CLI 의 `status --json` 을 실행한다. LocalAPI 는 쓰지 않는다.
-- CLI 위치: macOS 는 `/Applications/Tailscale.app/Contents/MacOS/Tailscale`, `/Applications/Tailscale.localized/Tailscale.app/Contents/MacOS/Tailscale`, `/opt/homebrew/bin/tailscale`, `/usr/local/bin/tailscale`. Windows 는 `%ProgramFiles%\Tailscale\tailscale.exe`. Linux 는 `/usr/bin/tailscale`, `/usr/local/bin/tailscale`. 목록에 없으면 `PATH` 의 `tailscale`.
+- CLI 위치: macOS 는 `/Applications/Tailscale.app/Contents/MacOS/Tailscale`, `/Applications/Tailscale.localized/Tailscale.app/Contents/MacOS/Tailscale`, `/opt/homebrew/bin/tailscale`, `/usr/local/bin/tailscale`. Windows 는 `%ProgramFiles%\Tailscale\tailscale.exe`. Linux 는 `/usr/bin/tailscale`, `/usr/local/bin/tailscale`. 목록에 없으면 `PATH` 의 `tailscale`(절대 경로인 폴더만 본다).
 - 실행 환경: `TAILSCALE_BE_CLI=1`, `TERM=dumb`, 표준 입력은 닫는다. Windows 에서는 콘솔 창이 뜨지 않게 한다. 제한 시간 8초, 출력 4 MiB 까지.
 - 해석은 너그럽게 한다. 모든 필드는 없을 수 있고, 필수 필드(`DNSName`)가 없는 노드만 버린다. `BackendState` 가 `Running` 이 아니면 `NotRunning(state)`.
-- Android 와 iOS 에서는 `snapshot()` 이 바로 `Unsupported` 를 돌려준다.
+- Android 와 iOS 에서는 `snapshot()` 이 바로 `Unsupported` 를, `status()`·`connect()` 는 아무 능력도 없는 `unknown` 상태를 돌려준다. Android 의 실제 상태는 셸이 Kotlin 플러그인에서 얻은 값으로 `android_status` 를 불러 만든다.
 
 ### `probe`
 
@@ -162,15 +214,17 @@ impl Prober {
 - 시스템 프록시를 쓰지 않는다(`no_proxy`). 리다이렉트를 따라가지 않는다. 쿠키를 보내지 않는다.
 - `probe`: 연결 1.5초, 전체 2.5초. `details`: 전체 4초. `peers`: 전체 20초(호스트가 자기 피어를 직접 프로브하므로 오래 걸린다).
 - 호스트 JSON 은 너그럽게 해석한다. `service`, `name` 말고는 전부 없을 수 있다. 빈 문자열과 `null` 을 같게 본다.
+- 호스트가 알려 준 이름(장치, 모니터, `/api/peers` 의 줄)은 100자까지만 남긴다. 같은 네트워크 검색을 켜면 사용자가 고르지 않은 장치도 프로브하게 되고, 이 이름이 탐색 이벤트와 `hosts.json` 에 그대로 들어가기 때문이다.
+- 크레이트 안에서만 쓰는 읽기가 하나 더 있다. `/api/status` 에서 준비 상태 값(`platform`, `update.current`, `screenRecording`, `accessibility`, `displays` 의 개수, `networkError`)만 꺼내며, 이 기기의 호스트를 살필 때 쓴다(11절). 응답에 없는 값으로는 아무것도 단정하지 않는다.
 
-### `mdns` (Android 제외)
+### `mdns`
 
 ```rust
 pub struct MdnsHost { pub name: Option<String>, pub os: Option<String>, pub address: HostAddress }
 pub async fn browse(duration: Duration) -> Result<Vec<MdnsHost>, MdnsError>;
 ```
 
-`_tailremote._tcp.local.` 을 지정한 시간 동안 찾는다. TXT 의 `url` 이 있으면 그것을, 없으면 `scheme`+`host`+`port` 를 주소로 쓴다.
+`_tailremote._tcp.local.` 을 지정한 시간 동안 찾는다. TXT 의 `url` 이 있으면 그것을, 없으면 `scheme`+`host`+`port` 를 주소로 쓴다. 이 기기가 광고한 서비스는 결과에서 뺀다. Android 에서는 `browse` 가 `Unsupported` 를 돌려준다.
 
 ### `store`
 
@@ -192,7 +246,7 @@ impl Store {
 }
 ```
 
-- `hosts.json` 한 파일. 쓰기는 임시 파일에 쓴 뒤 이름을 바꾸는 방식으로 한다. 형식에 `version` 필드를 둔다. 깨진 파일은 `.bak` 으로 옮기고 빈 목록으로 시작한다.
+- `hosts.json` 한 파일. 쓰기는 임시 파일에 쓴 뒤 이름을 바꾸는 방식으로 한다. 형식에 `version` 필드를 둔다. 깨진 파일은 `.bak` 으로 옮기고 빈 목록으로 시작한다. 일부 항목만 읽지 못하면 나머지는 살리고 원본을 `.bak` 으로 복사해 둔다.
 - 토큰은 저장하지 않는다. LAN 모드 인증은 호스트가 WebView 에 심는 1년짜리 쿠키가 기억한다.
 
 ### `discovery`
@@ -203,19 +257,63 @@ pub async fn discover(
     saved: &[SavedHost], options: &DiscoveryOptions, prober: &Prober,
     on_update: &(dyn Fn(&DiscoveryReport) + Send + Sync),
 ) -> DiscoveryReport;
+// 같은 탐색이되 Tailscale 상태를 문지기를 거쳐 읽는다. 앱은 이쪽을 쓴다.
+pub async fn discover_with_gate(
+    saved: &[SavedHost], options: &DiscoveryOptions, prober: &Prober, gate: &PollGate,
+    on_update: &(dyn Fn(&DiscoveryReport) + Send + Sync),
+) -> DiscoveryReport;
+// 진행 중인 보고서와 마지막으로 끝난 보고서에서 「지금 아는 것」을 찾는다(6절).
+pub fn known_device<'a>(latest: Option<&'a DiscoveryReport>, finished: Option<&'a DiscoveryReport>, origin: &str) -> Option<&'a Device>;
+pub fn known_suffix<'a>(latest: Option<&'a DiscoveryReport>, finished: Option<&'a DiscoveryReport>) -> Option<&'a str>;
 ```
 
 순서:
 
 1. 저장된 호스트를 `probing` 상태로 먼저 내보낸다.
 2. Tailscale 스냅숏에서 후보를 만든다. OS 가 `macos`/`windows`/`linux`(대소문자 무시)인 피어만, 자기 자신·만료 노드·`mullvad.ts.net` 은 뺀다. 주소는 `https://<DNSName>:7443`. 온라인 피어는 프로브하고, 오프라인 피어는 저장된 호스트일 때만 `offline` 으로 남긴다.
-3. mDNS 후보를 더한다.
+3. mDNS 후보를 더한다(`use_mdns` 가 켜져 있을 때만). 같은 네트워크의 누구나 광고를 낼 수 있으므로 앞에서부터 128개까지만 받는다.
 4. 후보를 동시 16개로 프로브하면서 결과가 나올 때마다 `on_update` 를 부른다.
-5. Tailscale 을 쓸 수 없는 플랫폼에서는, 저장된 Tailscale 모드 호스트 중 온라인인 하나에 `GET /api/peers` 를 보내 나머지 장치를 얻고 같은 방식으로 프로브한다.
+5. Tailscale 스냅숏을 얻지 못했을 때(지원하지 않는 플랫폼, 설치 안 됨, 꺼져 있음, 오류)는 저장된 Tailscale 모드 호스트 중 온라인인 하나에 `GET /api/peers` 를 보내 나머지 장치를 얻고 같은 방식으로 프로브한다. 옛 버전 호스트는 이 경로가 없으므로 실패하면 다음 호스트에 묻되 3대까지만 묻는다. 한 호스트에서 256줄까지만 받는다.
 6. TailRemote 가 아닌 피어는 저장된 호스트가 아니면 목록에서 뺀다.
-7. 정렬: `online`, `needsPairing`, `probing`, `offline` 순, 그 안에서는 이름순.
+7. Tailscale 스냅숏을 얻었고 Tailscale 모드 장치가 하나라도 온라인이면, 프로브가 모두 끝난 뒤 스냅숏을 한 번 더 읽어 경로(직접·중계)를 갱신한다. 프로브가 오간 뒤에야 직접 연결이 잡히기 때문이다.
+8. 정렬: `online`, `needsPairing`, `probing`, `offline` 순, 그 안에서는 이름순.
 
-후보 만들기, 병합, 정렬은 네트워크 없이 테스트할 수 있는 순수 함수로 둔다.
+후보 만들기, 병합, 정렬, 진행 상태는 네트워크 없이 테스트할 수 있는 순수 함수로 둔다.
+
+### `local_host`
+
+```rust
+pub struct LocalHost { /* 하나를 만들어 계속 쓴다. 진행 중인 「시작」을 기억한다 */ }
+impl LocalHost {
+    pub fn new(user_agent: &str) -> Result<Self, ProbeError>;
+    pub async fn status(&self, prober: &Prober, self_dns_name: Option<&str>) -> LocalHostStatus;
+    pub async fn start(&self, prober: &Prober, self_dns_name: Option<&str>) -> LocalHostStatus;
+    pub async fn open_window(&self) -> Result<(), LocalHostError>;
+}
+pub enum LocalHostError { Unsupported, NotInstalled, OpenFailed(String) }
+pub const ADMIN_APPROVAL_CANCELLED: &str = "Administrator approval was cancelled.";
+```
+
+규칙은 11절에 있다. `self_dns_name` 은 Tailscale 이 알려 준 이 기기의 MagicDNS 전체 이름이다.
+
+### `setup`
+
+```rust
+pub struct AppSettings { pub onboarding_seen_version: u32, pub lan_discovery: LanDiscovery }
+pub struct SettingsStore { /* 경로 + 설정값 */ }
+impl SettingsStore {
+    pub fn load(path: PathBuf) -> Result<Self, StoreError>;   // 파일이 없으면 기본값, 깨진 파일은 .bak 으로 옮긴다
+    pub fn load_or_default(path: PathBuf) -> Self;            // 읽지 못해도 기본값으로 시작한다. 앱을 켤 때 쓴다
+    pub fn settings(&self) -> AppSettings;
+    pub fn set_lan_discovery(&mut self, mode: LanDiscovery) -> Result<(), StoreError>;
+    pub fn mark_onboarding_seen(&mut self) -> Result<(), StoreError>;
+}
+pub struct SetupInputs<'a> { /* 플랫폼, 설정값, Tailscale 상태, 마지막으로 끝난 탐색의 mDNS 결과 */ }
+pub fn build_setup_status(inputs: &SetupInputs<'_>) -> SetupStatus;
+pub const ONBOARDING_VERSION: u32;   // 안내할 내용이 달라져 다시 보여 줘야 하면 올린다
+```
+
+규칙은 12절에 있다. OS 설정 화면을 여는 주소는 core 가 아니라 셸이 가진다.
 
 ## 6. 첫 화면과 셸 사이 (`src/` ↔ `src-tauri/`)
 
@@ -296,7 +394,7 @@ interface CommandError {
 }
 ```
 
-명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다.
+명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다. 10~12절의 명령 11개도 같은 방식이고, 모두 `main` 창의 앱 자체 출처에만 허용한다.
 
 | 명령 | 인자 | 결과 | 설명 |
 | --- | --- | --- | --- |
@@ -304,22 +402,33 @@ interface CommandError {
 | `get_devices` | — | `DiscoveryReport \| null` | 마지막 결과. 첫 화면을 바로 그리는 데 쓴다 |
 | `refresh_devices` | — | `DiscoveryReport` | 탐색을 돌린다. 진행 중이면 같은 결과를 기다린다 |
 | `add_host` | `{ input: string, alias?: string }` | `Device` | 주소를 해석하고 프로브한 뒤 저장한다. 입력에 토큰이 있으면 다음 `open_viewer` 한 번에만 쓴다 |
-| `remove_host` | `{ id }` | `void` | |
-| `rename_host` | `{ id, alias: string \| null }` | `void` | |
-| `host_details` | `{ id }` | `HostDetails` | 모니터 목록, 버전 |
-| `open_viewer` | `{ id, displayId?: string }` | `void` | 창을 열거나 기존 창을 앞으로 가져온다 |
+| `remove_host` | `{ id }` | `void` | 저장된 장치가 아니면 `notFound` |
+| `rename_host` | `{ id, alias: string \| null }` | `void` | 아직 저장되지 않은 장치는 이때 저장된다 |
+| `host_details` | `{ id }` | `HostDetails` | 모니터 목록, 버전. 쿠키가 필요한 LAN 모드 호스트는 `notFound` |
+| `open_viewer` | `{ id, displayId?: string }` | `void` | 창을 열거나 기존 창을 앞으로 가져온다. 첫 화면이 아는 장치만 연다 |
 | `close_viewer` | `{ id }` | `void` | |
-| `list_viewers` | — | `ViewerState[]` | |
-| `open_external` | `{ url }` | `void` | 도움말 링크를 기본 브라우저로 연다 |
+| `list_viewers` | — | `ViewerState[]` | 장치마다 대표 상태 하나 |
+| `open_external` | `{ url }` | `void` | 도움말 링크를 기본 브라우저로 연다. `https` 주소만 받는다 |
 
-이벤트(`listen`):
+이벤트(`listen`). `main` 창에만 보낸다.
 
 | 이벤트 | 내용 | 시점 |
 | --- | --- | --- |
 | `discovery://update` | `DiscoveryReport` | 탐색 중 결과가 바뀔 때마다 |
 | `viewer://state` | `ViewerState` | Viewer 창 상태가 바뀔 때마다 |
 
-`src/lib/api.ts` 가 이 명령과 이벤트를 감싼다. Tauri 밖(브라우저에서 `pnpm dev`)에서는 같은 형식의 가짜 구현으로 바뀌어 UI 를 따로 개발하고 확인할 수 있어야 한다.
+동작 규칙:
+
+- **탐색.** 한 번에 하나만 돈다. 첫 화면은 창이 보이는 동안 10초마다, 그리고 창이 다시 앞에 왔을 때 `refresh_devices` 를 부른다. 같은 네트워크 검색(mDNS)은 데스크톱에서 `lanDiscovery` 가 `on` 일 때만 켠다(12절). Tailscale 은 10절의 문지기를 거쳐 읽는다.
+- **아는 장치.** `open_viewer`, `rename_host`, 연결됐을 때의 저장은 장치를 가장 최근 보고서에서 찾고, 그 탐색이 아직 도는 중일 때만 마지막으로 끝난 탐색의 보고서에서도 찾는다. 탐색은 시작하자마자 저장된 호스트만 담은 보고서를 내보내므로, 그 사이에 방금까지 보이던 장치를 모른다고 답하지 않기 위해서다. 끝난 탐색에 없는 장치는 사라진 것이고 `notFound` 다. `add_host` 가 쓰는 MagicDNS 접미사도 같은 방식으로 얻되, 도는 탐색이 Tailscale 의 답을 이미 들었으면(꺼져 있다는 답 포함) 예전 값을 쓰지 않는다. 탐색이 도는 동안의 고침(삭제, 이름 바꾸기, 추가)은 끝난 보고서에도 같이 반영한다.
+- **저장되는 때.** `add_host` 는 프로브가 TailRemote 호스트(또는 인증이 필요한 LAN 모드 호스트)임을 확인하면 바로 저장한다. 응답이 없으면 `unreachable`, TailRemote 가 아니면 `notTailRemote` 로 거절하고 저장하지 않는다. 탐색으로 찾은 장치는 Viewer 가 처음 `connected` 를 보고했을 때 저장된다. 연결하지 못한 장치는 저장하지 않는다.
+- **토큰.** 주소와 함께 입력된 LAN 모드 토큰은 메모리에만 두고 다음 `open_viewer` 한 번에 쓴 뒤 버린다. 디스크에 쓰지 않는다.
+- **LAN 모드 장치의 상태.** LAN 모드 호스트는 쿠키 없는 프로브에 늘 「인증 필요」로 답한다. 이 앱으로 연결에 성공한 적이 있는(`last_connected_at`) 장치는 WebView 에 쿠키가 남아 있으므로 `online` 으로 보여 준다. 쿠키가 만료됐거나 호스트가 코드를 바꿨으면 Viewer 가 스스로 코드를 다시 묻는다.
+- **Android 의 이벤트.** `main` WebView 가 호스트의 페이지를 보여 주는 동안에는 두 이벤트를 보내지 않는다. Tauri 는 이벤트를 그 WebView 의 지금 문서에 스크립트로 넣으므로, 보내면 장치 목록이 호스트가 내려준 페이지에 들어간다. 목록 화면은 돌아와서 다시 뜰 때 `get_devices`, `list_viewers` 로 읽는다.
+- **Android 의 명령 답.** Tauri 는 Android 에서 명령의 답도 같은 길로 지금 문서에 넣는다. 그래서 `get_devices`, `refresh_devices`, `add_host`, `host_details` 는 호스트의 페이지가 `main` 을 차지한 뒤에 끝나면 결과도 오류 내용도 싣지 않고 `internal`(「화면이 바뀌어 결과를 전달하지 않습니다」)로 거절한다. 오래 걸리는 탐색이 도는 사이에 장치를 열었을 때 장치 목록이 호스트의 페이지로 들어가지 않게 하려는 것이다. 탐색 결과는 셸에 그대로 남아 목록 화면이 돌아왔을 때 읽힌다. 데스크톱에서는 `main` 창이 목록 화면만 띄우므로 해당하지 않는다.
+- **별칭.** 앞뒤 공백을 지우고 60자까지만 받는다. 비면 별칭이 없는 것이다.
+
+`src/lib/api.ts` 가 이 명령과 이벤트를 감싼다. Tauri 밖(브라우저에서 `pnpm dev`)에서는 같은 형식의 가짜 구현으로 바뀌어 UI 를 따로 개발하고 확인할 수 있다. 가짜 구현은 개발 서버에서만 들어가고, 주소의 `?mock=<시나리오>` 로 상태를 고른다(`src/lib/mock/`).
 
 ## 7. Viewer 창과 shim (`shim/viewer-shim.js` ↔ `src-tauri/`)
 
@@ -330,52 +439,65 @@ window.__TAILPILOT_CONFIG__ = {
   origin: "https://x.ts.net:7443",   // 이 창이 담당하는 호스트. 다르면 shim 은 아무것도 하지 않는다
   deviceId: "https://x.ts.net:7443",
   platform: "macos",                 // 'macos' | 'windows' | 'linux' | 'android' | 'ios'
-  engine: "webkit",                  // 'webkit' | 'chromium'
+  engine: "webkit",                  // 'webkit' | 'chromium' (WebView2 와 Android WebView 는 chromium)
+  debug: false,                      // 개발 빌드에서만 true. shim 이 console.debug 로 기록을 남긴다
   features: { clipboard: true, fullscreen: true, webkitPatches: true, hevcSmoothPatch: false, stats: true }
 };
 ```
 
+`webkitPatches` 는 엔진이 WebKit 일 때만 참이고, `hevcSmoothPatch` 는 지금 어느 플랫폼에서도 켜지 않는다. Android 에서는 WebView 가 하나라서 같은 스크립트가 목록 화면에도 들어간다. 그때는 설정을 만들지 않으므로 shim 이 아무것도 하지 않는다.
+
 shim 의 원칙:
 
 - 의존성 없는 스크립트 한 개. 빌드 단계가 없다.
-- `location.origin !== config.origin` 이면 즉시 끝낸다.
+- 설정이 없거나, `location.origin !== config.origin` 이거나, 최상위 문서가 아니거나, 같은 문서에서 이미 실행됐으면 즉시 끝낸다.
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 Viewer 는 평소대로 동작해야 한다.
 - 찾는 요소가 없으면 그 기능만 조용히 끈다. 원본이 DOM 을 바꿔도 Viewer 자체는 계속 쓸 수 있어야 한다.
 - Viewer 안에 우리 UI 를 넣지 않는다. 원본 패널을 숨기거나 옮기지 않는다.
 - 네이티브 호출은 `bridge(command, args)` 한 함수로만 한다.
 
-shim 이 하는 일:
+shim 이 하는 일(기능마다의 자세한 동작은 [shim/README.md](../shim/README.md)):
 
 | 기능 | 내용 |
 | --- | --- |
 | 상태 보고 | `#connection`(숨김, `.failed`), `#authForm`, `document.title`, `RTCPeerConnection.connectionState` 를 보고 `viewer_report` 로 알린다 |
 | 스트림 정보 | 연결된 동안 2초마다 `getStats()` 로 코덱·해상도·fps 를 읽고, 바뀌었을 때만 보고한다 |
-| 클립보드 | `navigator.clipboard.readText`/`writeText` 를 네이티브로 잇는다. 평문 HTTP(LAN 모드)에서는 `navigator.clipboard` 가 없으므로 새로 정의한다 |
-| 전체 화면 | `requestFullscreen`/`exitFullscreen`/`fullscreenElement` 를 네이티브 창 전체 화면으로 잇고 `fullscreenchange` 를 발생시킨다 |
+| 클립보드 | `navigator.clipboard` 의 읽기·쓰기를 네이티브로 잇는다. 평문 HTTP(LAN 모드)에서는 `navigator.clipboard` 가 없으므로 새로 정의한다. WebKit 에서는 읽기를 네이티브에만 맡겨 「붙여넣기」 확인 단추가 뜨지 않게 한다 |
+| 전체 화면 | `requestFullscreen`/`exitFullscreen`/`fullscreenElement` 를 네이티브 전체 화면으로 잇고 `fullscreenchange` 를 발생시킨다 |
 | WebKit 보정 | `engine === 'webkit'` 일 때만. `createOffer` SDP 의 playout-delay 확장 줄 제거, 포커스 없는 `#softKeyboard` 의 `setSelectionRange` 무시 |
 | HEVC 보정 | `hevcSmoothPatch` 가 켜졌을 때만. WebRTC H.265 의 `decodingInfo` 가 `supported && powerEfficient && !smooth` 면 `smooth` 를 참으로 돌려준다 |
 | 키 주입 | `window.__tailpilot.key(code, down, mods)` 가 `#stage` 에 `KeyboardEvent` 를 보낸다. 네이티브 단축키 가로채기가 쓸 입구다 |
+| 나가기 | `window.__tailpilot.exit()` 가 `viewer_exit` 을 부른다 |
 
-shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다):
+shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). 부르는 쪽은 우리가 만든 페이지가 아니므로 셸은 모든 인자를 믿지 않는 입력으로 다룬다.
 
-| 명령 | 인자 | 결과 |
-| --- | --- | --- |
-| `viewer_report` | `{ phase, title, codec, width, height, fps }` | `void` |
-| `viewer_clipboard_read` | — | `string` |
-| `viewer_clipboard_write` | `{ text }` | `void` |
-| `viewer_set_fullscreen` | `{ on: boolean }` | `void` |
-| `viewer_exit` | — | `void` (Android 에서 목록으로 돌아간다) |
+| 명령 | 인자 | 결과 | 셸이 하는 일 |
+| --- | --- | --- | --- |
+| `viewer_report` | `{ phase, title, codec, width, height, fps }` | `void` | 글자는 제어 문자를 빼고 길이를 자르고, 숫자는 범위를 확인한다. 그 창이 처음 `connected` 가 되면 장치를 저장한다(6절) |
+| `viewer_clipboard_read` | — | `string` | 창이 앞에 있을 때만 읽는다. 클립보드에 글이 없으면 빈 문자열 |
+| `viewer_clipboard_write` | `{ text }` | `void` | 1 MiB 를 넘는 글은 거절한다 |
+| `viewer_set_fullscreen` | `{ on: boolean }` | `void` | 데스크톱: 그 창을 전체 화면으로 바꾼다. Android: 시스템 막대를 숨기거나 되돌리고, 실제로 적용되지 않았으면 거절한다 |
+| `viewer_exit` | — | `void` | 데스크톱: 그 창을 닫는다. Android: 목록으로 돌아간다 |
 
-셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`.
+셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 다시 뜨면(새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다.
 
-권한: Viewer 창마다 실행 중에 권한을 하나 만든다. 그 창 이름과 그 호스트 출처의 조합에만 위 다섯 명령을 허용한다. 각 명령은 호출한 WebView 의 현재 주소가 등록된 출처인지 다시 확인한다. 첫 화면용 명령은 `main` 창의 앱 자체 출처에만 허용한다.
+권한: Viewer 창마다 실행 중에 권한을 하나 만든다. 그 창 이름과 그 호스트 출처의 조합에만 위 다섯 명령을 허용한다(Android 는 `main` 창과 지금 연 호스트 출처의 조합). 각 명령은 호출한 WebView 의 현재 주소가 등록된 출처인지 다시 확인한다. 첫 화면용 명령은 `main` 창의 앱 자체 출처에만 허용한다.
 
-창 정책:
+창 정책(데스크톱):
 
-- 탐색은 그 호스트 출처 안에서만 허용한다. 다른 주소는 기본 브라우저로 넘긴다.
-- 새 창 요청(`target=_blank` 의 `/display/<id>`)은 같은 호스트의 Viewer 창을 하나 더 연다.
-- 창 제목은 `document.title` 을 따른다.
-- LAN 모드에서 토큰이 있으면 첫 주소를 `/t/<토큰>` 으로 열어 호스트가 쿠키를 심게 한다.
+- 탐색은 그 호스트 출처 안에서만 허용한다(`about:` 은 둔다). 다른 `http`/`https` 주소는 기본 브라우저로 넘기고, 그 밖의 형식은 열지 않는다.
+- 새 창 요청(`target=_blank` 의 `/display/<id>`)은 같은 호스트의 Viewer 창을 하나 더 연다. 그 경로의 창이 이미 있으면 앞으로 가져온다. 이 요청이 셸에 닿도록 opener 플러그인의 링크 가로채기 스크립트는 끈다(켜 두면 모든 WebView 에서 `target=_blank` 링크의 기본 동작이 막힌다).
+- 한 장치에 열 수 있는 창은 16개까지다. 넘는 요청은 열지 않는다(`notFound`). 호스트의 페이지가 `window.open` 으로 창을 끝없이 만들지 못하게 하려는 것이다.
+- 창 제목은 `document.title` 을 따르되 200자까지만 쓴다. `viewer://state` 로 나가는 제목도 같다.
+- LAN 모드에서 토큰이 있으면 첫 주소를 `/t/<토큰>` 으로 열어 호스트가 쿠키를 심게 한다. 그 장치의 창이 이미 있으면 그 창을 그 주소로 보낸다.
+- 다운로드는 그 호스트 출처가 주는 파일만 받는다. 다운로드 폴더에 두고, 호스트가 준 이름에 든 폴더는 버리고, 같은 이름이 있으면 `이름 (1).확장자` 처럼 번호를 붙인다.
+- Windows 에서는 WebView2 에 WebRTC H.265 수신과 소리 자동 재생을 켜는 인자를 넘기고(모든 창이 같은 값을 쓴다), Viewer 창의 클립보드 접근을 켜 둔다.
+
+창 정책(Android, WebView 하나):
+
+- `main` WebView 는 목록 화면과 지금 연 호스트로만 갈 수 있다. 다른 `http`/`https` 주소는 기본 브라우저로 넘긴다. 웹 주소가 아닌 형식(`intent:`, `tel:`, `content:`, `file:`, `data:` 등)은 `about:` 과 `tauri:` 를 빼고 모두 막는다.
+- 목록 화면의 출처는 `http://tauri.localhost`(와 `https://tauri.localhost`)이고, 개발 서버 주소는 개발 빌드에서만 목록 화면으로 친다.
+- 다운로드, 전체 화면, 뒤로 가기는 8절에 있다.
 
 ## 8. 플랫폼별 차이
 
@@ -384,20 +506,50 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다):
 | 웹 엔진 | WKWebView | WebView2 | 시스템 WebView |
 | Viewer 창 | 장치마다 창 | 장치마다 창 | 화면 하나를 오감 |
 | Tailscale 장치 목록 | CLI | CLI | 저장된 호스트의 `/api/peers` |
-| mDNS | 지원 | 지원 | 나중에 |
-| LAN 모드 평문 HTTP | `Info.plist` 예외 필요 | 설정 불필요 | 평문 허용 설정 필요 |
-| 빌드 | 로컬 | GitHub Actions | 로컬 또는 GitHub Actions |
+| Tailscale 상태와 연결 | CLI | CLI + 트레이 앱 | VPN 여부로 짐작, Tailscale 앱에 연결 요청 |
+| Tailscale 계정 전환 | 지원 | 지원 | 없음(Tailscale 앱에서 한다) |
+| 이 기기의 TailRemote 호스트 | 살피고 켠다 | 살피고 켠다 | 없음 |
+| mDNS(같은 네트워크 검색) | 지원 | 지원 | 없음 |
+| LAN 모드 평문 HTTP | `Info.plist` 예외 | 설정 불필요 | 평문 허용 설정 |
+| Viewer 의 전체 화면 | 창 전체 화면 | 창 전체 화면 | 시스템 막대 숨김 |
+| Viewer 의 파일 받기 | 다운로드 폴더 | 다운로드 폴더 | 시스템 다운로드 관리자 |
+| 권한 안내 항목(12절) | 4개 | 2개 | 1개 |
+| 빌드 | 로컬 또는 GitHub Actions | GitHub Actions | 로컬 또는 GitHub Actions |
+
+Linux 는 대상 플랫폼이 아니다. core 는 Linux 에서 컴파일되고 테스트되지만(CI), 이 기기의 호스트는 `unsupported` 이고 앱 꾸러미는 만들지 않는다. iOS 도 대상이 아니다.
+
+### macOS
+
+- `Info.plist` 에 넣는 것: 평문 HTTP 예외(`NSAllowsLocalNetworking`, `NSAllowsArbitraryLoadsInWebContent`), 로컬 네트워크 권한 문구(`NSLocalNetworkUsageDescription`)와 `NSBonjourServices` 의 `_tailremote._tcp`, 다운로드 폴더 권한 문구(`NSDownloadsFolderUsageDescription`).
+- 개발자 인증서 없이 임시 서명(`signingIdentity: "-"`)만 한다. 공증은 하지 않는다. 최소 macOS 13.0.
+- Dock 아이콘을 눌렀을 때 목록 창이 닫혀 있으면 다시 연다.
+
+### Android
+
+- **매니페스트.** 권한은 `INTERNET` 과 `ACCESS_NETWORK_STATE`(VPN 이 켜져 있는지 보는 데 쓴다) 둘이다. 둘 다 설치할 때 주어지고 사용자에게 묻지 않는다. `<queries>` 에 `com.tailscale.ipn` 하나를 적어 Tailscale 앱의 설치 여부를 알고 실행 인텐트를 얻는다. 평문 HTTP 를 허용한다(`usesCleartextTraffic`). `minSdk` 24, `targetSdk` 36(37 부터는 LAN 주소 접속에 실행 중 권한이 필요하다).
+- **백업에서 뺀다.** 앱 데이터를 클라우드 백업, 기기 간 옮기기, adb 백업 어디에도 넣지 않는다(`allowBackup`·`fullBackupContent` 끔, `dataExtractionRules` 로 모든 영역 제외). WebView 저장소에 호스트가 심은 쿠키가 있고, LAN 모드에서는 그 값이 접속 코드 구실을 하기 때문이다. 그래서 저장한 장치 목록도 새 기기로 옮겨지지 않는다.
+- **WebView 가 읽는 주소.** `content://` 와 `file://` 주소를 읽지 않게 한다(`allowContentAccess`, `allowFileAccess` 끔). 앱이 여는 것은 목록 화면과 호스트의 웹 주소뿐이다. `FileProvider` 는 웹 페이지의 파일 선택기가 카메라로 찍을 때 쓰는 폴더 하나만 내준다.
+- **액티비티.** 선언할 수 있는 구성 변경(회전, 분할 화면, 키보드·마우스 연결, DeX, 글자 크기, 밝은·어두운 모드 등)을 모두 직접 처리한다고 적어 액티비티가 다시 만들어지지 않게 한다. 다시 만들어지면 WebView 가 목록 화면부터 새로 떠서 보고 있던 원격 화면이 끊긴다.
+- **시스템 화면 요소.** 액티비티가 상태 막대, 내비게이션 막대, 카메라 구멍, 키보드가 차지한 만큼 화면을 안으로 들이고, 웹 페이지에는 그 값을 0 으로 내려보낸다. 그래서 목록 화면과 호스트의 페이지 어디서나 CSS 의 `safe-area-inset-*` 은 0 이고, WebView 버전에 따라 막대나 키보드가 내용을 덮는 일이 없다. 들여 생긴 자리는 지금 페이지의 바탕색으로 칠한다(목록 화면의 색은 `src/styles/tokens.css` 의 값과 `res/values*/colors.xml` 의 값이 같아야 한다).
+- **뒤로 가기.** 호스트의 페이지에서는 WebView 기록을 한 칸씩 되짚고, 끝에서 목록으로 돌아온다(Tauri 가 처리한다). 목록 화면이 뜨면 액티비티가 WebView 기록을 비우므로, 닫은 Viewer 가 뒤로 가기로 다시 열리지 않는다. 목록 화면에서는 액티비티가 뒤로 가기를 받아 페이지의 `window.__TAILPILOT_BACK__()` 에 묻는다. 떠 있는 대화상자나 메뉴가 있으면 그것이 닫히고, 없으면(또는 0.7초 안에 답이 없으면) 평소대로 앱에서 나간다. 대화상자가 명령을 기다리는 동안에는 뒤로 가기를 받되 닫지 않는다. 호스트의 페이지가 같은 이름의 함수를 만들어도 불리지 않는다.
+- **전체 화면.** `viewer_set_fullscreen` 은 Kotlin 플러그인을 거쳐 상태 막대와 내비게이션 막대를 숨긴다. 숨긴 막대는 화면 가장자리를 쓸면 잠깐 나왔다 들어간다. 카메라 구멍 자리는 그대로 비워 둔다. 호스트의 페이지가 떠 있을 때만 켜지고, 목록 화면으로 돌아오면 막대를 되돌린다. Android 10 까지는 숨긴 막대의 크기를 시스템이 계속 알려 주므로, 전체 화면인 동안에는(분할 화면 제외) 막대 몫을 빼고 카메라 구멍과 키보드만큼만 들인다.
+- **파일 받기.** WebView 는 파일을 스스로 저장하지 않으므로, 같은 주소를 시스템의 다운로드 관리자에게 넘긴다. 지금 보고 있는 호스트가 자기 출처에서 주는 파일만 받고(`blob:`, `data:` 도 거절), LAN 모드 호스트가 요구하는 쿠키를 요청 머리글로 같이 넘긴다. 파일 이름은 호스트가 보낸 값에서 폴더, 제어 문자, 쓸 수 없는 글자, 앞의 점을 떼어 내고, 이어진 점은 하나로 줄이고(Android 10 의 다운로드 관리자는 경로에 `..` 이 있으면 거절한다), 200바이트로 자른다. 저장소 권한 없이 쓸 수 있는 곳에 둔다. Android 10 이상은 기기의 「다운로드」 폴더, Android 7~9 는 이 앱의 외부 저장소 안 `Download` 폴더다. 시작과 거절은 토스트로, 진행과 완료는 시스템 알림으로 알린다. 주소와 쿠키는 기록에 남기지 않는다.
+- **화면 켜 두기.** 호스트의 페이지를 보는 동안에는 화면이 꺼지지 않게 한다. 권한은 필요 없고, 목록 화면으로 돌아오면 풀린다.
+- **플러그인.** Tailscale 앱, OS 설정 화면, 시스템 막대를 다루는 Kotlin 플러그인(`TailscalePlugin`)은 Rust 의 `android_bridge.rs` 만 부른다. 이 플러그인의 명령은 어느 창의 권한에도 넣지 않는다. 웹 페이지(목록 화면, 호스트의 페이지)가 부를 수 있는 것은 6·7절과 10~12절의 명령뿐이다.
+- **서명.** 릴리스 APK 도 빌드한 컴퓨터의 디버그 키로 서명한다. 키가 다른 컴퓨터에서 만든 APK 는 기존 설치 위에 덮어 설치되지 않는다.
 
 ## 9. 원본 따라가기
 
-- `upstream/contract.json` 에 검증한 원본 태그와 4절의 항목을 기계가 읽을 수 있게 둔다.
-- `scripts/check-upstream-contract.mjs <원본 체크아웃 경로>` 가 그 항목이 원본 소스에 아직 있는지 검사한다.
-- `.github/workflows/upstream-watch.yml` 이 매일 원본의 새 태그를 확인한다. 새 태그가 있으면 그 태그로 계약 검사를 돌리고 결과를 이 저장소의 이슈로 남긴다.
-- 검사가 통과하면 `contract.json` 의 태그만 올리면 된다. 실패하면 깨진 항목이 이슈에 나오고, 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 로 한정된다.
+- `upstream/contract.json` 에 검증한 원본 태그와 4절의 항목을 기계가 읽을 수 있게 둔다. 항목마다 원본 소스의 어디에 무엇이 있어야 하는지가 적혀 있다.
+- `scripts/check-upstream-contract.mjs <원본 체크아웃 경로>` 가 그 항목이 원본 소스에 아직 있는지 검사한다. 원본 파일을 읽기만 하고 원본의 코드는 실행하지 않는다.
+- `.github/workflows/ci.yml` 은 `main` 으로의 push 와 PR 마다 검증한 태그의 원본으로 이 검사를 돌린다. `pnpm test` 는 `contract.json` 의 형식과, 그 값이 `contract.rs` 의 상수와 같은지를 본다.
+- `.github/workflows/upstream-watch.yml` 이 매일 원본의 새 정식 릴리스 태그를 확인한다. 새 태그가 있으면 그 태그로 계약 검사를 돌리고 결과를 이 저장소의 이슈로 남긴다. 같은 제목의 이슈가 이미 있으면 다시 만들지 않는다.
+- 검사가 통과하면 `contract.json` 의 태그와 `contract.rs` 의 `TESTED_UPSTREAM` 을 올리고 실제로 접속해 확인한다. 실패하면 깨진 항목이 이슈에 나오고, 값이 바뀐 경우 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 로 한정된다. 값이 아니라 파일 형식이 바뀐 경우만 예외이고, 지금은 호스트의 `Info.plist` 형식을 읽는 `crates/tailpilot-core/src/local_host/plist.rs` 하나다.
+- 검사는 소스에 문자열이 있는지만 본다. 동작까지 보장하지는 않는다. 절차와 한계는 [upstream/CONTRACT.md](../upstream/CONTRACT.md) 에 있다.
 
 ## 10. Tailscale 상태와 연결
 
-첫 화면 위쪽에 이 기기의 Tailscale 상태를 한 줄로 보여 주고, 상태마다 할 수 있는 일 하나를 버튼으로 준다. 아무것도 자동으로 하지 않는다. 연결, 계정 전환, 앱 열기는 모두 사용자가 눌렀을 때만 한다.
+첫 화면 위쪽에 이 기기의 Tailscale 상태를 한 줄로 보여 주고, 상태마다 할 수 있는 일을 버튼으로 준다. 아무것도 자동으로 하지 않는다. 연결, 계정 전환, 앱 열기는 모두 사용자가 눌렀을 때만 한다.
 
 ```ts
 type TailscalePhase =
@@ -440,31 +592,63 @@ interface TailscaleStatus {
 | --- | --- | --- | --- |
 | `tailscale_status` | — | `TailscaleStatus` | 상태와 계정 목록 |
 | `tailscale_connect` | — | `TailscaleStatus` | `stopped` 일 때만 연결을 시도하고, 끝난 뒤의 상태를 돌려준다 |
-| `tailscale_switch_account` | `{ id }` | `TailscaleStatus` | 계정을 바꾸고, 꺼져 있으면 이어서 연결한다 |
+| `tailscale_switch_account` | `{ id }` | `TailscaleStatus` | 계정을 바꾸고, 그 계정이 꺼져 있으면 이어서 연결한다 |
 | `tailscale_open_app` | — | `void` | Tailscale 앱을 연다 |
 
-이 명령들은 실패해도 가능한 한 오류 대신 바뀐 `TailscaleStatus` 를 돌려준다. 상태가 곧 안내다.
+이 명령들은 실패해도 가능한 한 오류 대신 바뀐 `TailscaleStatus` 를 돌려준다. 상태가 곧 안내다. 오류로 거절하는 것은 시작하지도 못한 경우뿐이다. 모양이 틀린 계정 id, 이 플랫폼에 없는 기능, 설치돼 있지 않은 앱은 `notFound`, 앱을 띄우지 못한 것은 `internal` 이다.
 
-플랫폼별 방법 (근거와 세부는 조사 기록을 따른다):
+`detail` 은 대부분 Tailscale CLI 가 낸 영어 원문이다(`sudo` 를 권하는 줄은 빼고 300자까지). 일부는 TailPilot 이 만든 문장이다(제한 시간 초과, 트레이 앱이 꺼져 있음, Android 에서 연결 요청을 보내지 못한 이유).
 
-- macOS, Windows: 지금 쓰는 Tailscale CLI 를 쓴다.
-  - 상태: `status --json` 의 `BackendState`, `AuthURL`, `CurrentTailnet.Name`. CLI 가 0 으로 끝나도 연결됐다는 뜻이 아니다. CLI 가 실패하면 표준 오류 문구로 `unreachable`, `accessDenied`, `inUseOtherUser` 를 가린다.
-  - 연결: `stopped` 일 때만, 인자 없는 `tailscale up`. 어떤 플래그도 붙이지 않는다(붙이면 기존 설정과 달라 실패할 수 있다). 30초를 넘기면 프로세스를 끝내고, 결과는 `status --json` 을 다시 읽어 판단한다. 표준 오류에 로그인 주소 안내가 보이면 바로 끝내고 `needsLogin` 으로 본다.
-  - `needsLogin`, `needsApproval`, `starting` 에서는 `up`, `login`, `logout` 을 실행하지 않는다. Tailscale 앱을 열게 한다.
-  - 계정 목록: `switch --list --json`. 그 플래그를 모르는 버전이면 `switch --list` 의 표를 열 위치로 잘라 읽는다.
-  - 계정 전환: `switch <id>` (id 는 `^[0-9a-f]{1,16}$` 만 허용). 20초 제한. 끝나면 목록과 상태를 다시 읽고, `stopped` 면 연결을 이어서 한다.
-  - 앱 열기: macOS 는 번들 id(`io.tailscale.ipn.macsys` 또는 `io.tailscale.ipn.macos`)로 `open -g -b`, Windows 는 `tailscale.exe` 옆의 `tailscale-ipn.exe`.
-  - Windows 에서는 트레이 앱(`tailscale-ipn.exe`)이 떠 있지 않으면 연결·전환 전에 먼저 띄운다. 트레이 앱이 없으면 CLI 가 끝날 때 연결도 끝난다.
-- Android: 다른 앱이 Tailscale 의 상태나 계정을 읽을 수 없다. 작은 Kotlin 플러그인으로 다음만 한다.
-  - 상태: Tailscale 앱 설치 여부, VPN 이 켜져 있는지, 그 VPN 의 주소·DNS 가 Tailscale 것으로 보이는지. 결과는 `unknown` 단계에 `vpnActive`, `vpnLooksLikeTailscale` 로 싣는다.
-  - 연결: `com.tailscale.ipn.CONNECT_VPN` 을 Tailscale 앱의 `AutomationActivity` 로 보내고, 없는 버전이면 `IPNReceiver` 로 보낸다.
-  - 앱 열기: Tailscale 앱의 실행 인텐트. 계정 전환은 제공하지 않고 Tailscale 앱 안에서 하도록 안내한다.
+### macOS, Windows
 
-계정을 바꾸면 tailnet 이 달라지므로 열려 있는 Viewer 가 끊긴다. 열린 Viewer 가 있으면 첫 화면이 먼저 확인을 받는다. 전환이 끝나면 장치 탐색을 다시 돌린다.
+지금 쓰는 Tailscale CLI 를 쓴다.
+
+- **상태.** `status --json` 의 `BackendState`, `AuthURL`, `CurrentTailnet.Name`. CLI 가 0 으로 끝나도 연결됐다는 뜻이 아니다. `Running`, `Stopped`, `NeedsLogin`, `NeedsMachineAuth`, `InUseOtherUser` 는 그대로 단계가 되고, 그 밖의 값은 `starting` 이다(모르는 값은 `detail` 에 남긴다). `AuthURL` 은 https 주소일 때만 받는다.
+- **CLI 가 실패했을 때.** 표준 오류 문구로 가린다. 다른 사용자가 쓰는 중이라는 문구는 `inUseOtherUser`, 권한이 없다는 문구는 `accessDenied`, 서비스에 닿지 못했다는 문구와 macOS 앱 바이너리가 CLI 로 뜨지 못했다는 문구는 `unreachable`, 나머지는 `error` 다. CLI 를 찾지 못하면 `notInstalled` 다.
+- **계정 목록.** 백엔드가 답했을 때만 `switch --list --json` 으로 읽는다. 그 플래그를 모르는 버전이면 `switch --list` 의 표를 열 위치로 잘라 읽는다. 표에 `ID  Tailnet  Account` 머리글이 없는 더 오래된 버전은 계정을 읽지 못한 것으로 본다. id 가 `^[0-9a-f]{1,16}$` 이 아닌 줄은 버린다.
+- **계정 목록에서 알게 되는 것.** `stopped` 인데 계정 목록이 권한 없음으로 거절되면 `accessDenied` 로 본다(목록은 쓰기 권한이 있어야 보이고, 못 보면 연결도 못 한다). `starting` 인데 계정은 있고 고른 것이 없으면 빈 프로필에 있는 것이므로 `needsLogin` 으로 본다.
+- **할 수 있는 일.** `canConnect` 는 `stopped` 일 때만 참이다. `canSwitch` 는 백엔드가 답했고 계정이 2개 이상일 때 참이다. `canOpenApp` 은 열 수 있는 앱이 있을 때 참이다(macOS 는 `/Applications` 의 Tailscale 앱, Windows 는 `tailscale.exe` 옆의 트레이 앱. 오픈소스 `tailscaled` 만 있으면 거짓).
+- **연결.** `stopped` 일 때만, 인자 없는 `tailscale up`. 어떤 플래그도 붙이지 않는다(붙이면 기존 설정과 달라 실패할 수 있다). 30초를 넘기면 프로세스를 끝낸다. 결과는 종료 코드가 아니라 `status --json` 을 다시 읽어 판단하고, `starting` 이면 1초마다 30초까지 다시 읽는다. 표준 오류에 로그인 주소나 기기 승인 안내가 보이면 바로 끝내고 `needsLogin`, `needsApproval` 로 본다. 연결하지 못해 꺼진 채로 남으면 CLI 가 알린 이유를 `detail` 에 싣는다.
+- `needsLogin`, `needsApproval`, `starting` 에서는 `up`, `login`, `logout`, `down` 을 실행하지 않는다. Tailscale 앱을 열게 한다.
+- **계정 전환.** `switch <id>`. id 는 방금 다시 읽은 계정 목록에 있는 것만 받는다(`switch` 는 이름으로도 계정을 찾기 때문이다). 목록에 없거나 전환할 수 없는 상태(`canSwitch` 가 거짓)면 아무것도 실행하지 않고 지금 상태를 돌려준다. 이미 그 계정이면 `switch` 를 건너뛰고, 꺼져 있을 때만 연결한다. 20초 제한. 끝나면 목록과 상태를 다시 읽는다(`starting` 이면 10초까지). **이어서 하는 연결은 계정이 정말 바뀐 것을 목록에서 확인했을 때만 한다.** 바뀌지 않았거나 확인할 수 없으면 연결하지 않고(사용자가 고르지 않은 계정이 켜지지 않게), CLI 가 알린 이유를 `detail` 에 싣는다.
+- **앱 열기.** macOS 는 번들 id(`io.tailscale.ipn.macsys`, 다음으로 `io.tailscale.ipn.macos`)로 `open -g -b`, 안 되면 앱 이름으로 연다. Windows 는 `tailscale.exe` 옆의 `tailscale-ipn.exe` 를 띄운다. 바로 돌아오고, 상태는 다음 읽기에서 바뀐다.
+- Windows 에서는 트레이 앱(`tailscale-ipn.exe`)이 떠 있지 않으면 연결·전환 전에 먼저 띄우고, 백엔드가 답할 때까지 30초까지 기다린다. 트레이 앱이 없으면 CLI 가 끝날 때 연결도 끝난다.
+
+### Windows 에서 트레이 앱이 꺼져 있을 때
+
+Windows 의 Tailscale 백엔드는 무인 모드가 아니면, 연결된 클라이언트(트레이 앱이나 CLI)가 하나도 없을 때 사용자의 프로필을 내려놓는다. 트레이 앱이 꺼진 채로 CLI 를 실행하면 그때마다 프로필을 올렸다가 내린다. 첫 화면은 10초마다 상태를 읽으므로 주기적인 읽기에만 다음 제한을 둔다.
+
+- 트레이 앱이 떠 있는지는 프로세스 목록(`tasklist`)으로만 본다. 결과는 5초 동안 다시 쓰고, 마지막 읽기가 `running` 이었으면 아예 확인하지 않는다. 트레이 앱을 찾지 못했거나 목록을 읽지 못하면 「모름」이고, 모를 때는 아무것도 줄이지 않는다.
+- 트레이 앱이 꺼져 있는 것이 확실하고 마지막 읽기가 `running` 이 아니었으면, 상태 줄·권한 안내·탐색의 읽기를 모두 합쳐 CLI 를 60초에 한 번만 실행한다. 그 한 번은 누가 먼저 오든 `status --json` 하나이고 계정 목록은 읽지 않는다.
+- 그동안 `tailscale_status` 와 `get_setup_status` 는 `unreachable` 에 `canOpenApp: true` 만 켠 상태를 돌려준다(계정, tailnet 없음, `canConnect`·`canSwitch` 거짓). 화면에는 「Tailscale 이 실행 중이 아닙니다」와 「Tailscale 열기」가 보인다. CLI 가 본 `starting`·`needsLogin`·`stopped` 는 프로필이 내려간 모습일 뿐이라 그대로 보여 주지 않는다. `inUseOtherUser`, `accessDenied` 는 더 정확하고 버튼도 같으므로 그대로 둔다.
+- 같은 동안 탐색 보고서의 `tailnet.provider` 는 `notRunning` 이다.
+- 읽기가 `running` 을 알리거나(무인 모드) 트레이 앱이 뜨면 평소대로 읽는다.
+- 사용자가 시킨 일(연결, 계정 전환, 앱 열기)은 이 제한을 거치지 않고, 끝나면 기억을 지워 다음 읽기를 새로 하게 한다.
+- 다른 플랫폼에서는 이 문지기가 아무것도 하지 않는다.
+
+### Android
+
+다른 앱이 Tailscale 의 상태나 계정을 읽을 수 없다. 작은 Kotlin 플러그인으로 다음만 한다.
+
+- **상태.** Tailscale 앱 설치 여부, VPN 이 켜져 있는지, 그 VPN 이 Tailscale 것으로 보이는지. 단계는 늘 `unknown` 이고 결과를 `installed`, `vpnActive`, `vpnLooksLikeTailscale` 에 싣는다. 「Tailscale 로 보인다」는 VPN 의 주소가 `100.64.0.0/10` 이나 `fd7a:115c:a1e0::/48` 안이거나, DNS 가 `100.100.100.100` 이거나, 검색 도메인이 `ts.net` 으로 끝난다는 뜻이다. 짐작일 뿐이고, 같은 대역을 쓰는 다른 VPN 도 그렇게 보일 수 있다. `vpnActive` 는 앱이 볼 수 있는 VPN 이 하나라도 있으면 참이다.
+- **할 수 있는 일.** `canConnect` 는 Tailscale 이 설치돼 있고 Tailscale 로 보이는 VPN 이 켜져 있지 않을 때, `canOpenApp` 은 설치돼 있을 때 참이다. `canSwitch` 는 늘 거짓이다. 플러그인이 답하지 못하면 아무 능력도 없는 `unknown`(VPN 값 `null`)을 돌려준다.
+- **연결.** `canConnect` 일 때만 `com.tailscale.ipn.CONNECT_VPN` 을 Tailscale 앱의 `AutomationActivity` 로 보내고, 그 액티비티가 없거나 열 수 없으면 `IPNReceiver` 로 보낸다. 요청이 받아들여졌는지는 알 수 없어서, VPN 상태를 0.5초마다 15초까지 다시 읽고 Tailscale 로 보이는 VPN 이 켜지면 바로 돌아온다. Tailscale 이 로그인돼 있지 않거나 VPN 허용을 받은 적이 없으면 연결되지 않고 꺼진 상태가 그대로 돌아온다.
+- **앱 열기.** Tailscale 앱의 실행 인텐트. 설치돼 있지 않으면 Play 스토어의 Tailscale 화면을 연다(`market:` 주소는 Play 스토어 앱으로만 보내고, 안 되면 https 주소).
+- 계정 전환은 제공하지 않고 Tailscale 앱 안에서 하도록 안내한다. `tailscale_switch_account` 는 아무것도 바꾸지 않고 지금 상태를 돌려준다.
+
+### 셸과 첫 화면
+
+- 첫 화면은 탐색을 한 번 돌릴 때마다(창이 보이는 동안 10초마다) `tailscale_status` 를 한 번 읽고, 버튼을 누른 뒤에는 돌아온 상태를 바로 쓴다. 더 빠른 타이머는 없다.
+- 겹친 상태 읽기는 진행 중인 읽기 하나를 같이 쓴다. 다만 연결·전환이 끝나기 전에 시작한 읽기의 결과는 그 뒤에 온 요청에 주지 않는다. 연결과 전환은 한 번에 하나만 한다.
+- 연결이나 전환이 끝나면 셸은 이 기기의 tailnet 이름을 「아직 모름」으로 되돌린다(11절). 탐색은 셸이 아니라 첫 화면이 다시 돌린다.
+- 버튼은 단계마다 정해져 있다. `stopped` 는 「연결」, `needsLogin` 은 Tailscale 앱 열기와 로그인 페이지 링크(`authUrl`), `needsApproval` 은 관리 콘솔 링크, `unreachable`·`accessDenied`·`inUseOtherUser` 는 「Tailscale 열기」, `notInstalled` 는 내려받기 링크(`downloadUrl`), `starting` 은 10초 넘게 이어질 때만 「Tailscale 열기」, `error` 와 읽지 못한 상태는 「다시 확인」이다. Android 는 「연결 요청」과 「Tailscale 열기」이고, 앱이 없으면 내려받기 링크다. 링크는 `https://` 로 시작할 때만 낸다.
+- 사용자가 누른 연결이나 계정 전환이 달라진 것 없이 돌아오면 첫 화면이 토스트로 따로 알린다. 연결은 돌아온 상태가 여전히 `canConnect` 일 때, 전환은 고른 계정이 현재 계정이 아닐 때다(바뀌었지만 꺼진 채로 남았으면 연결 실패로 알린다). `detail` 이 있으면 덧붙인다. 상태 줄만으로는 누르기 전과 똑같아 보이기 때문이다. `needsLogin`, `needsApproval` 처럼 상태가 스스로 설명하는 경우에는 띄우지 않는다.
+- 계정 메뉴는 `canSwitch` 이고 계정이 둘 이상일 때만 낸다. 계정을 바꾸면 tailnet 이 달라지므로 열려 있는 Viewer 가 끊긴다. 열린 Viewer 가 있으면 첫 화면이 먼저 확인을 받는다.
+- 상태 줄이 읽히는 동안에는 탐색 보고서의 「Tailscale 이 꺼져 있다」, 「설치돼 있지 않다」 알림을 목록 쪽에서 되풀이하지 않는다.
 
 ## 11. 이 기기의 TailRemote 호스트
 
-이 기기에 설치된 TailRemote 호스트(이 기기를 제어당하게 하는 쪽)가 꺼져 있으면 첫 화면에서 켤 수 있다. Android 에는 TailRemote 호스트가 없으므로 이 항목 자체를 보이지 않는다. 다른 장치의 호스트를 멀리서 켜는 방법은 없다.
+이 기기에 설치된 TailRemote 호스트(이 기기를 제어당하게 하는 쪽)가 꺼져 있으면 첫 화면에서 켤 수 있다. 호스트를 찾고 켜는 곳은 macOS 와 Windows 다. Android, iOS, Linux 에서는 `unsupported` 이고 첫 화면은 이 항목 자체를 보이지 않는다. 다른 장치의 호스트를 멀리서 켜는 방법은 없다.
 
 ```ts
 type LocalHostPhase = 'unsupported' | 'notInstalled' | 'stopped' | 'starting' | 'running' | 'needsAttention';
@@ -482,19 +666,29 @@ interface LocalHostStatus {
 | 명령 | 인자 | 결과 | 설명 |
 | --- | --- | --- | --- |
 | `local_host_status` | — | `LocalHostStatus` | |
-| `local_host_start` | — | `LocalHostStatus` | 호스트를 켜고, 준비되거나 실패한 뒤의 상태를 돌려준다 |
+| `local_host_start` | — | `LocalHostStatus` | 꺼져 있을 때만 호스트를 켜고, 준비되거나 실패한 뒤의 상태를 돌려준다 |
 | `local_host_open` | — | `void` | 호스트의 자체 창을 연다(권한 부여는 그 창에서 한다) |
 
-- 떠 있는지: `http://127.0.0.1:17581/` 에 요청을 보내 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다(연결 0.4초, 전체 1초). 호스트의 비밀 파일(`local.key`)은 읽지 않는다.
-- 준비됐는지: Tailscale 로 이 기기의 이름을 알면 `https://<이 기기>:7443/api/status` 를 읽어 `screenRecording`, `accessibility`, `displays`, `networkError` 로 `needsAttention` 과 `issues` 를 정한다.
-- 설치됐는지: macOS 는 `/Applications/TailRemote.app`(다음으로 `~/Applications`), 번들 id `com.reddawn.tailremote`. Windows 는 `%ProgramFiles%\TailRemote\TailRemote.exe`, 다음으로 레지스트리 `Software\TailRemote` 의 `InstallLocation`. `PATH` 는 찾지 않는다.
-- 켜기: 찾은 실행 파일에 `start` 만 넘긴다. macOS 25초, Windows 45초(관리자 승인이 필요할 수 있으면 120초) 제한. 기다리는 동안 위의 응답 확인으로 `running` 을 먼저 알아챈다.
+- **떠 있는지.** `http://127.0.0.1:17581/` 에 요청을 보내 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다(연결 0.4초, 전체 1초). 프로세스 이름으로는 판단하지 않는다. 호스트의 비밀 파일(`local.key`)은 읽지 않는다.
+- **버전.** 떠 있고 준비 상태를 읽었으면 호스트가 알려 준 버전을, 아니면 설치된 버전(macOS 는 `Info.plist`, Windows 는 레지스트리의 `Version`)을 싣는다.
+- **설치됐는지.** macOS 는 `/Applications/TailRemote.app`(다음으로 `~/Applications`)이고, `Info.plist` 의 번들 id 가 `com.reddawn.tailremote` 이며 실행 파일이 있어야 한다. `Info.plist` 는 XML 형식만 읽고, 이진 형식이면 설치되지 않은 것으로 본다. Windows 는 `%ProgramFiles%\TailRemote\TailRemote.exe`, 다음으로 레지스트리 `Software\TailRemote` 의 `InstallLocation`(`HKLM`, 다음으로 `HKCU`, 절대 경로만). `PATH` 는 찾지 않는다. 포트가 답하면 정해진 자리에서 설치를 찾지 못했어도 떠 있는 것이다.
+- **준비됐는지.** Tailscale 로 이 기기의 이름을 알면 `https://<이 기기>:7443/api/status` 를 읽는다.
+  - 호스트가 스스로 문제를 알렸으면 `needsAttention` 이고 `issues` 에 담는다. `screenRecording`·`accessibility` 가 거짓(macOS 호스트만. Windows 호스트는 이 값을 권한이 아닌 뜻으로 쓴다), `networkError` 가 있음(`tailscale`), `displays` 가 빔(`noDisplay`).
+  - 포트는 답하는데 그 주소를 읽지 못했으면 단계는 `running` 그대로 두고 알게 된 것만 `issues` 에 붙인다. 닿지 못했으면 `tailscale`(Tailscale 이 연결되지 않았거나 HTTPS 인증서가 꺼져 있으면 호스트가 그 주소를 열지 못한다), 그 밖은 `other` 다. 첫 화면은 이것을 「준비됨」이 아니라 「실행 중」으로 보여 준다.
+  - 이 기기의 이름을 모르면 떠 있는지만 안다(`running`, 문제 없음).
+- **이 기기의 이름.** 셸은 탐색이 Tailscale 에게서 마지막으로 들은 이름을 기억해 쓴다. 탐색이 막 시작돼 이름 칸이 빈 보고서로는 지우지 않는다. 앱을 막 켰을 때는 첫 답을 3초까지 기다린다. Tailscale 을 연결하거나 계정을 바꾼 뒤에는 이름을 버리고, 그 뒤에 시작한 탐색의 답을 기다린다.
+- **켜기.** 찾은 실행 파일에 `start` 만 넘긴다. 표준 출력은 읽지 않고 버린다(접속 코드가 든 주소가 나올 수 있다). macOS 25초, Windows 45초(관리자 승인이 필요할 수 있으면 120초) 제한. 기다리는 동안 1초마다 포트를 확인해 `running` 을 먼저 알아챈다. 포트가 답한 뒤에도 `start` 가 스스로 끝나도록 5초를 더 주고(Windows 는 서비스를 켠 다음에 트레이 앱을 띄운다), 호스트의 tailnet 주소가 열리기를 8초까지 기다린 뒤 상태를 돌려준다.
+- **켜지 못했을 때.** `stopped` 와 함께 `issues` 에 `other` 하나를 담는다. `detail` 은 CLI 가 `Error:` 뒤에 적은 이유다. 관리자 승인 창을 취소한 경우는 고정 문구 `Administrator approval was cancelled.` 로 바꿔 담고, 첫 화면이 그 문구를 화면 언어의 안내로 바꾼다.
+- **한 번에 하나.** 켜는 중에 또 부르면 아무것도 실행하지 않고 `starting` 상태를 바로 돌려준다. `starting` 은 「시작」이 진행 중일 때만 나온다.
+- **관리자 승인.** Windows 에서 `TailRemote` 서비스가 있고, 사용 안 함이 아니고, 돌고 있지 않으면 `needsAdminApproval` 이 참이다.
+- **창 열기.** macOS 는 번들 id 로 `open -b` 를 쓴다(실행 파일을 직접 띄우면 호스트의 권한 요청이 우리 앱 이름으로 뜬다). Windows 는 실행 파일을 인자 없이 띄운다.
 - 끄기는 제공하지 않는다. 내려받기·설치도 하지 않고 안내 주소만 연다.
 - 이 기기의 공유 주소와 접속 코드는 읽지도 보여 주지도 않는다.
+- 첫 화면은 탐색을 한 번 돌릴 때마다 `local_host_status` 를 한 번 읽는다. 호스트가 없는 플랫폼이나 설치 오류로 `local_host_open` 이 안 되면 `notFound`, 띄우지 못하면 `internal` 로 거절한다.
 
 ## 12. 권한과 설정 안내
 
-앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있다.
+앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있고, 어떻게 닫든 본 것으로 기록한다.
 
 ```ts
 type LanDiscovery = 'ask' | 'on' | 'off';
@@ -530,14 +724,42 @@ interface SetupStatus {
 | Windows | `lanDiscovery` | 같은 네트워크의 장치 검색. 방화벽 허용 | 앱이 처음 네트워크에서 듣기 시작할 때 |
 | Android | `tailscale` | Tailscale VPN 이 켜져 있어야 한다 | — |
 
-- 같은 네트워크 검색은 `lanDiscovery` 가 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로 OS 권한 창도 뜨지 않는다. 안내 창의 버튼이 `on` 으로 바꾸고 탐색을 돌리며, 그때 OS 가 묻는다. LAN / VPN 모드 주소를 직접 추가해도 `on` 이 된다.
-- 권한을 받았는지 OS 가 알려 주지 않는 항목은 `unknown` 으로 두고, 설정 화면을 여는 버튼과 손으로 찾아가는 경로를 같이 보여 준다. 추측해서 「허용됨」이라고 하지 않는다.
+항목은 macOS 가 넷(`tailscale`, `lanDiscovery`, `downloads`, `paste`), Windows 와 Linux 가 둘(`tailscale`, `lanDiscovery`), Android 와 iOS 가 하나(`tailscale`)다.
+
+상태를 정하는 규칙:
+
+- `tailscale`: `running` 은 `ok`. `stopped`·`needsLogin`·`needsApproval`·`unreachable`·`notInstalled` 는 `needed`. `accessDenied`·`inUseOtherUser` 는 `denied`. `starting`·`error` 는 `unknown`. Android 는 VPN 이 켜져 있고 Tailscale 로 보일 때만 `ok`, VPN 값을 얻지 못했으면 `unknown`, 나머지는 `needed` 다.
+- `lanDiscovery`: 검색이 `on` 이 아니면 `optional`. `on` 이면 마지막으로 끝까지 돈 탐색을 본다. macOS 와 Windows 는 막혀 있어도 검색이 오류 없이 빈 결과로 끝나므로, 같은 네트워크 검색으로 장치를 실제로 찾았을 때만 `ok` 이고 아니면 `unknown` 이다. 묻는 권한이 없는 Linux 는 검색이 오류 없이 끝났으면 `ok` 다. core 는 이 항목에 `denied` 를 내지 않는다.
+- `downloads`, `paste`: 늘 `unknown` 이다. 처음 쓸 때 OS 가 묻고, 결과를 물어볼 방법이 없다.
+- 권한을 받았는지 OS 가 알려 주지 않는 항목은 이렇게 `unknown` 으로 두고, 설정 화면을 여는 버튼과 손으로 찾아가는 경로를 같이 보여 준다. 추측해서 「허용됨」이라고 하지 않는다.
+
+같은 네트워크 검색:
+
+- `lanDiscovery` 가 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로 OS 권한 창도 뜨지 않는다. 안내 창의 버튼이 `on` 으로 바꾸고 탐색을 돌리며, 그때 OS 가 묻는다.
+- 아직 고르지 않았을 때(`ask`) LAN / VPN 모드 주소를 직접 추가해 저장되면 `on` 이 된다. 사용자가 끈 것(`off`)은 주소를 추가해도 그대로 둔다.
+- 모바일에는 이 검색이 없다. LAN / VPN 모드 호스트는 주소나 공유 URL 로 추가한다.
+
+설정 화면 열기(`open_settings_target`): WebView 에서는 「어느 화면인가」만 받고 주소는 받지 않는다. 화면마다 여는 방법을 순서대로 두고, 앞의 것이 실패했을 때만 다음 것을 쓴다. 이 플랫폼에 없는 화면은 `notFound` 다.
+
+| 플랫폼 | 화면 | 여는 방법 |
+| --- | --- | --- |
+| macOS | `localNetwork`, `filesAndFolders`, `paste` | 「개인정보 보호 및 보안」의 해당 화면 주소를 `open` 으로 열고, 안 되면 「개인정보 보호 및 보안」 화면 |
+| Windows | `firewallApps` | 제어판의 방화벽 「허용되는 앱」 화면, 안 되면 Windows 보안 |
+| Android | `appDetails`, `vpn` | Kotlin 플러그인이 인텐트로 연다(이 앱의 정보 화면, VPN 설정). 지금 첫 화면이 쓰는 것은 `vpn` 뿐이다 |
+| Linux, iOS | — | 정해 둔 화면이 없다 |
+
+그 밖:
+
 - 설치 단계에서 막히는 것(macOS 의 확인되지 않은 개발자 경고, Windows SmartScreen, Galaxy 의 보안 위험 자동 차단)은 앱이 뜨기 전의 일이라 README 에 적는다.
-- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`onboardingSeenVersion`, `lanDiscovery`).
+- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`version`, `onboardingSeenVersion`, `lanDiscovery`). 쓰는 방식과 깨진 파일을 다루는 방식은 `hosts.json` 과 같다.
+- 앱을 켤 때 `settings.json` 을 읽지 못하면(권한 없음 등) 기본값으로 뜨고 오류를 기록한다. 설정은 안내를 봤는지와 검색 여부뿐이라 그것 때문에 앱이 뜨지 않게 하지 않는다. `hosts.json` 은 다르다. 읽지 못한 채로 뜨면 다음 저장이 그 파일을 덮어쓸 수 있으므로 켜지 않는다.
+- 첫 화면은 `get_setup_status` 를 처음 한 번, 안내 창이 열려 있는 동안, 그리고 버튼을 누른 뒤에만 읽는다.
 
 ## 13. 처음 보는 LAN 장치 확인
 
-같은 네트워크 검색으로만 발견됐고 저장된 적 없는 장치는, 그 네트워크의 누군가가 스스로 알린 것일 뿐이다. 이런 장치에 처음 연결할 때는 첫 화면이 주소를 보여 주며 한 번 확인을 받는다. 연결에 성공해 저장된 뒤에는 묻지 않는다.
+같은 네트워크 검색으로만 발견됐고 저장된 적 없는 장치(`saved` 가 거짓이고 `sources` 가 `['mdns']` 뿐)는, 그 네트워크의 누군가가 스스로 알린 것일 뿐이다. 이런 장치에 처음 연결할 때는 첫 화면이 이름과 주소를 보여 주며 한 번 확인을 받는다. 연결에 성공해 저장된 뒤에는 묻지 않는다. 그 장치의 Viewer 가 이미 열려 있어 창을 앞으로 가져오기만 할 때도 묻지 않는다.
+
+확인 창에 넣는 이름은 그 장치가 스스로 정한 것이다. 제어 문자와 글자 방향을 바꾸는 문자를 빼고 64자까지만 보여 준다. 긴 이름이 같이 확인해야 할 주소를 화면 밖으로 밀어내거나 문장을 뒤집어 보이게 하지 못하게 하려는 것이다.
 
 ## 14. 하지 않는 것
 
@@ -545,3 +767,5 @@ interface SetupStatus {
 - LAN 모드 토큰을 저장하지 않는다.
 - 자체 서명 인증서를 다루지 않는다. 원본에는 공인 인증서 HTTPS 와 평문 HTTP 만 있다.
 - 앱 이름과 아이콘에 TailRemote 를 쓰지 않는다. 원본이 같은 이름의 공식 앱을 판다.
+- Tailscale 과 TailRemote 를 스스로 켜거나 바꾸지 않는다. 사용자가 누른 버튼에 대해서만 실행한다. Tailscale 에서 로그인·로그아웃·끄기를 하지 않고, TailRemote 호스트를 끄거나 설치하지 않는다.
+- 이 기기의 TailRemote 가 가진 비밀 파일, 공유 주소, 접속 코드를 읽지 않는다.

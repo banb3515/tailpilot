@@ -95,7 +95,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 
 ### 전체 화면
 
-페이지의 Fullscreen API 를 네이티브 창 전체 화면으로 잇는다. 원본의 전체 화면 단추가 그대로 동작한다.
+페이지의 Fullscreen API 를 네이티브 창 전체 화면으로 잇는다. 원본의 전체 화면 단추가 그대로 동작한다. Android 에는 창이 따로 없으므로 같은 명령이 상태 표시줄과 내비게이션 바를 숨긴다.
 
 - `element.requestFullscreen()`, `element.webkitRequestFullscreen()` → `viewer_set_fullscreen { on: true }`.
 - `document.exitFullscreen()`, `document.webkitExitFullscreen()` → `viewer_set_fullscreen { on: false }`. 네이티브 전체 화면이 아니면 다리를 부르지 않고 원래 구현으로 넘긴다.
