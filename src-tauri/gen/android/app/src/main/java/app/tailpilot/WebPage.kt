@@ -18,31 +18,13 @@ internal enum class WebPage {
     /**
      * Tauri 가 Android 에서 앱에 든 화면을 내주는 호스트 이름.
      * `tauri android dev` 로 띄운 개발 빌드만은 목록 화면을 개발 서버 주소에서 받으므로 [VIEWER] 로
-     * 보인다. 그때는 목록 화면에서도 화면이 켜져 있고 기록 정리가 빠진다.
+     * 보인다. 그때는 목록 화면에서도 화면이 켜져 있고, 기록 정리와 뒤로 가기로 대화상자 닫기가 빠진다.
      */
-    private const val LAUNCHER_HOST = "tauri.localhost"
-
-    private val WEB_PREFIXES = listOf("http://", "https://")
-    private val AUTHORITY_END = charArrayOf('/', '?', '#')
+    const val LAUNCHER_HOST = "tauri.localhost"
 
     fun of(url: String?): WebPage {
-      val host = webHost(url) ?: return OTHER
-      return if (host == LAUNCHER_HOST) LAUNCHER else VIEWER
-    }
-
-    /** `http(s)` 주소의 호스트 이름(소문자, 끝의 점 제거). 웹 주소가 아니거나 호스트가 없으면 `null`. */
-    private fun webHost(url: String?): String? {
-      if (url == null) return null
-      val prefix = WEB_PREFIXES.firstOrNull { url.startsWith(it, ignoreCase = true) } ?: return null
-      val rest = url.substring(prefix.length)
-      val end = rest.indexOfAny(AUTHORITY_END)
-      val authority = if (end < 0) rest else rest.substring(0, end)
-      val hostAndPort = authority.substringAfterLast('@')
-      // IPv6 는 대괄호 안에 콜론이 있으므로 포트를 떼기 전에 따로 가른다.
-      val host =
-        if (hostAndPort.startsWith("[")) hostAndPort.substringBefore(']') + "]"
-        else hostAndPort.substringBefore(':')
-      return host.lowercase().trimEnd('.').ifEmpty { null }
+      val origin = WebOrigin.of(url) ?: return OTHER
+      return if (origin.host == LAUNCHER_HOST) LAUNCHER else VIEWER
     }
   }
 }

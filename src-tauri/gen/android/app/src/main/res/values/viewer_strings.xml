@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 호스트의 페이지를 보는 동안 Android 쪽이 잠깐 띄우는 글(토스트). 한국어는 values-ko 에 있다. -->
+<resources>
+    <string name="download_started">Downloading %1$s</string>
+    <string name="download_blocked">Only files served by this host can be downloaded</string>
+    <string name="download_failed">Could not start the download</string>
+</resources>

@@ -1,4 +1,5 @@
 <resources>
-    <string name="app_name">"TailPilot"</string>
-    <string name="main_activity_title">"TailPilot"</string>
+    <!-- 앱 이름은 어느 언어에서나 같다. 번역하지 않는다고 적어 두지 않으면 lint 가 values-ko 에 없다고 오류를 낸다. -->
+    <string name="app_name" translatable="false">"TailPilot"</string>
+    <string name="main_activity_title" translatable="false">"TailPilot"</string>
 </resources>

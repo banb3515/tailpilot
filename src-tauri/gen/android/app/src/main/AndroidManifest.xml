@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Tailscale VPN 이 켜져 있는지 보는 데 쓴다. 설치할 때 주어지는 권한이라 사용자에게 묻지 않는다. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -9,23 +10,31 @@
         <package android:name="com.tailscale.ipn" />
     </queries>
 
-    <!-- AndroidTV support -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
-
+    <!--
+      앱 데이터를 클라우드 백업이나 새 기기로 옮기기에 넣지 않는다. WebView 저장소에 호스트가 심은
+      쿠키가 있고, LAN 모드에서는 그 값이 접속 코드다. 기기 밖으로 복사되면 받은 쪽이 접속 코드를 묻지
+      않고 그 호스트에 들어갈 수 있다. Viewer 가 「같은 기기」를 가리는 식별자도 같이 복사된다.
+      Android 11 까지는 allowBackup 과 fullBackupContent 가, 12 부터는 dataExtractionRules 가 정한다.
+    -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.tailpilot"
-        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
+        tools:targetApi="s">
         <!--
           화면이 WebView 하나뿐이라 구성이 바뀌어도 다시 읽을 자원이 없다. 선언할 수 있는 변경을 모두
           직접 처리한다고 적어 액티비티가 다시 만들어지지 않게 한다. 다시 만들어지면 WebView 가 목록
           화면부터 새로 떠서 보고 있던 원격 화면이 끊긴다. 회전·분할 화면 말고도 키보드나 마우스 연결
           (keyboard, navigation), DeX 나 외부 모니터로 옮기기(density, colorMode), 글자 크기 변경
-          (fontScale), SIM 변경(mcc, mnc) 때 그런 일이 생긴다.
+          (fontScale), SIM 변경(mcc, mnc), 배경 화면에 맞춘 시스템 색이나 글꼴 바꾸기(assetsPaths) 때
+          그런 일이 생긴다. 적을 수 있는 값이 늘면 AppManifestTest 의 목록과 같이 고친다.
         -->
         <activity
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
@@ -33,11 +42,10 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- AndroidTV support -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 
+        <!-- 웹 페이지의 파일 선택기가 카메라로 찍을 때 쓴다. 내주는 폴더는 xml/file_paths.xml 에 있다. -->
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"

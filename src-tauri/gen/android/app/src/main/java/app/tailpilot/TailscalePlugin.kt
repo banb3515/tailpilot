@@ -19,17 +19,18 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Tailscale 앱과 OS 설정 화면을 다루는 Android 쪽 다리(docs/ARCHITECTURE.md 10절, 12절).
+ * Tailscale 앱과 OS 설정 화면, 이 앱의 화면을 다루는 Android 쪽 다리(docs/ARCHITECTURE.md 7절, 10절, 12절).
  * Rust 의 `android_bridge.rs` 만 부른다. 첫 화면(WebView)에서 직접 부르는 명령이 아니다.
  *
- * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 넷뿐이다.
+ * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 다섯뿐이다.
  * - [tailscaleStatus]: Tailscale 앱이 설치돼 있는지, 켜져 있는 VPN 이 Tailscale 것으로 보이는지 본다.
  * - [tailscaleConnect]: Tailscale 앱에 VPN 연결을 요청한다.
  * - [tailscaleOpenApp]: Tailscale 앱을 연다. 설치돼 있지 않으면 Play 스토어의 Tailscale 화면을 연다.
  * - [openSettingsTarget]: 이 앱의 정보 화면이나 VPN 설정을 연다.
+ * - [setViewerFullscreen]: Viewer 의 전체 화면에 맞춰 시스템 막대를 숨기거나 되돌린다.
  *
- * 아무것도 스스로 하지 않는다. 연결 요청과 화면 열기는 사용자가 첫 화면에서 눌렀을 때만 온다.
- * 명령은 모두 화면(UI) 스레드에서 돌고, 그 자리에서 바로 답한다.
+ * 아무것도 스스로 하지 않는다. 연결 요청과 화면 열기는 사용자가 첫 화면에서 눌렀을 때만, 전체 화면은
+ * Viewer 에서 눌렀을 때만 온다. 명령은 모두 화면(UI) 스레드에서 돌고, 그 자리에서 바로 답한다.
  */
 @TauriPlugin
 class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
@@ -116,6 +117,29 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /**
+   * 인자: `{ on }`. 답: `{ fullscreen }`. 실제로 적용된 값이다. 호스트의 페이지가 떠 있지 않으면 켜지지 않는다.
+   * 인자를 읽을 수 없으면 끄는 것으로 본다.
+   *
+   * 이 플러그인이 만들어질 때 받은 액티비티가 아니라 지금 떠 있는 화면의 창을 바꾼다. 액티비티가 다시
+   * 만들어진 뒤에는 둘이 다르고, 사라진 쪽의 창을 바꾸면 아무 일도 일어나지 않는데 켜졌다고 답하게 된다.
+   */
+  @Command
+  fun setViewerFullscreen(invoke: Invoke) {
+    val screen = MainActivity.current.get()
+    if (screen == null) {
+      invoke.reject("화면을 찾을 수 없습니다", CODE_NOT_AVAILABLE)
+      return
+    }
+    val on =
+      try {
+        invoke.getArgs().getBoolean(ARG_ON)
+      } catch (_: JSONException) {
+        false
+      }
+    invoke.resolve(JSObject().put(KEY_FULLSCREEN, screen.setViewerFullscreen(on)))
+  }
+
   private fun targetArgument(invoke: Invoke): String? =
     try {
       invoke.getArgs().getString(ARG_TARGET, null)
@@ -186,6 +210,8 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
 
     // 아래 글자들은 Rust 쪽(`android_bridge.rs`)과 맞춘 값이다.
     const val ARG_TARGET = "target"
+    const val ARG_ON = "on"
+    const val KEY_FULLSCREEN = "fullscreen"
     const val TARGET_APP_DETAILS = "appDetails"
     const val TARGET_VPN = "vpn"
     const val VIA_ACTIVITY = "activity"
