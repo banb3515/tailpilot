@@ -44,14 +44,34 @@ fn same_network_search_runs_only_on_desktop_and_only_when_turned_on() {
 }
 
 #[test]
-fn adding_a_lan_address_turns_the_search_on_and_a_tailnet_address_changes_nothing() {
+fn adding_a_lan_address_turns_the_search_on_unless_the_user_turned_it_off() {
+    let after = |mode| lan_discovery_after_add(mode, HostKind::Direct);
+    assert_eq!(after(LanDiscovery::Ask), LanDiscovery::On);
+    assert_eq!(after(LanDiscovery::On), LanDiscovery::On);
+    // 사용자가 직접 끈 것은 주소를 추가해도 그대로 둔다.
+    assert_eq!(after(LanDiscovery::Off), LanDiscovery::Off);
+}
+
+#[test]
+fn adding_a_tailnet_address_changes_nothing() {
     for mode in MODES {
-        assert_eq!(
-            lan_discovery_after_add(mode, HostKind::Direct),
-            LanDiscovery::On
-        );
         assert_eq!(lan_discovery_after_add(mode, HostKind::Tailnet), mode);
     }
+}
+
+#[test]
+fn added_lan_host_keeps_the_search_off_when_the_user_turned_it_off() {
+    let app = TestApp::new();
+    app.state
+        .settings()
+        .set_lan_discovery(LanDiscovery::Off)
+        .expect("기록");
+
+    note_host_added(&app.state, HostKind::Direct);
+
+    assert_eq!(app.state.app_settings().lan_discovery, LanDiscovery::Off);
+    let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
+    assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Off);
 }
 
 #[test]

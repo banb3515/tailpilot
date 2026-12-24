@@ -8,7 +8,17 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+/// 데스크톱의 Viewer 창 이름 앞머리. 모바일은 창이 `main` 하나뿐이다.
+#[cfg(any(desktop, test))]
 pub const VIEWER_LABEL_PREFIX: &str = "viewer-";
+
+/// 창 제목으로 받아 두는 글의 상한(글자 수). 제목은 호스트가 내려준 페이지가 정하므로 길이에 끝을 둔다.
+pub const MAX_TITLE_CHARS: usize = 200;
+
+/// 데스크톱에서 한 장치에 열어 두는 Viewer 창의 상한. 모니터마다 하나씩 여는 용도라 이보다 많을 일이 없다.
+/// 호스트가 내려준 페이지가 `window.open` 을 되풀이해 창을 끝없이 만드는 일을 막는다.
+#[cfg(any(desktop, test))]
+pub const MAX_WINDOWS_PER_DEVICE: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,7 +100,9 @@ pub struct ReportOutcome {
 struct ViewerEntry {
     origin: String,
     state: ViewerState,
+    /// 네이티브 쪽이 전체 화면이라고 우리가 알고 있는 값(데스크톱은 창, Android 는 시스템 막대 숨김).
     fullscreen: bool,
+    #[cfg(any(desktop, test))]
     fullscreen_check_pending: bool,
 }
 
@@ -98,25 +110,17 @@ struct ViewerEntry {
 pub struct ViewerRegistry {
     entries: HashMap<String, ViewerEntry>,
     capabilities: HashSet<String>,
+    #[cfg(any(desktop, test))]
     next_serial: u64,
 }
 
 impl ViewerRegistry {
-    /// 장치의 첫 창은 출처에서 정해지는 이름을, 추가 창은 일련번호를 붙인 이름을 받는다.
-    pub fn allocate_label(&mut self, origin: &str) -> String {
-        let base = format!("{VIEWER_LABEL_PREFIX}{:016x}", hash_origin(origin));
-        if !self.entries.contains_key(&base) {
-            return base;
-        }
-        self.next_serial += 1;
-        format!("{base}-{}", self.next_serial)
-    }
-
     pub fn insert(&mut self, label: &str, origin: &str, title: Option<String>) {
         let entry = ViewerEntry {
             origin: origin.to_string(),
             state: ViewerState::new(origin, ViewerPhase::Opening, title),
             fullscreen: false,
+            #[cfg(any(desktop, test))]
             fullscreen_check_pending: false,
         };
         self.entries.insert(label.to_string(), entry);
@@ -133,17 +137,6 @@ impl ViewerRegistry {
 
     pub fn origin_of(&self, label: &str) -> Option<&str> {
         self.entries.get(label).map(|entry| entry.origin.as_str())
-    }
-
-    pub fn labels_for(&self, origin: &str) -> Vec<String> {
-        let mut labels: Vec<String> = self
-            .entries
-            .iter()
-            .filter(|(_, entry)| entry.origin == origin)
-            .map(|(label, _)| label.clone())
-            .collect();
-        labels.sort();
-        labels
     }
 
     /// shim 보고를 반영하고 장치의 대표 상태를 돌려준다. 모르는 창이면 `None`.
@@ -166,13 +159,6 @@ impl ViewerRegistry {
             state,
             became_connected,
         })
-    }
-
-    pub fn set_title(&mut self, label: &str, title: &str) -> Option<ViewerState> {
-        let entry = self.entries.get_mut(label)?;
-        entry.state.title = Some(title.to_string());
-        let origin = entry.origin.clone();
-        self.aggregate(&origin)
     }
 
     /// 장치별 대표 상태 하나씩.
@@ -198,8 +184,8 @@ impl ViewerRegistry {
             .map(|entry| entry.state.clone())
     }
 
-    /// 창이 전체 화면이라고 우리가 알고 있는 값.
-    #[cfg(test)]
+    /// 창이 전체 화면이라고 우리가 알고 있는 값. 모르는 창이면 `None`.
+    #[cfg(any(mobile, test))]
     pub fn fullscreen(&self, label: &str) -> Option<bool> {
         self.entries.get(label).map(|entry| entry.fullscreen)
     }
@@ -213,6 +199,54 @@ impl ViewerRegistry {
             }
             _ => false,
         }
+    }
+
+    /// 실행 중 권한은 한 번만 등록한다. 처음 보는 이름이면 `true`.
+    pub fn mark_capability(&mut self, id: &str) -> bool {
+        self.capabilities.insert(id.to_string())
+    }
+}
+
+/// 데스크톱에서만 쓰는 부분. 장치마다 창이 여럿일 수 있고, 창의 전체 화면은 OS 가 바꾸기도 한다.
+#[cfg(any(desktop, test))]
+impl ViewerRegistry {
+    /// 장치의 첫 창은 출처에서 정해지는 이름을, 추가 창은 일련번호를 붙인 이름을 받는다.
+    pub fn allocate_label(&mut self, origin: &str) -> String {
+        let base = format!("{VIEWER_LABEL_PREFIX}{:016x}", hash_origin(origin));
+        if !self.entries.contains_key(&base) {
+            return base;
+        }
+        self.next_serial += 1;
+        format!("{base}-{}", self.next_serial)
+    }
+
+    /// 그 장치에 창을 하나 더 열어도 되는가([`MAX_WINDOWS_PER_DEVICE`]).
+    pub fn has_room(&self, origin: &str) -> bool {
+        let open = self
+            .entries
+            .values()
+            .filter(|entry| entry.origin == origin)
+            .count();
+        open < MAX_WINDOWS_PER_DEVICE
+    }
+
+    pub fn labels_for(&self, origin: &str) -> Vec<String> {
+        let mut labels: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.origin == origin)
+            .map(|(label, _)| label.clone())
+            .collect();
+        labels.sort();
+        labels
+    }
+
+    /// 문서 제목을 창의 제목으로 적는다. 길이는 [`MAX_TITLE_CHARS`] 까지만 남긴다.
+    pub fn set_title(&mut self, label: &str, title: &str) -> Option<ViewerState> {
+        let entry = self.entries.get_mut(label)?;
+        entry.state.title = Some(limit_title(title));
+        let origin = entry.origin.clone();
+        self.aggregate(&origin)
     }
 
     /// 전체 화면 확인을 예약한다. 이미 예약돼 있으면 `false`.
@@ -231,11 +265,12 @@ impl ViewerRegistry {
             entry.fullscreen_check_pending = false;
         }
     }
+}
 
-    /// 실행 중 권한은 한 번만 등록한다. 처음 보는 이름이면 `true`.
-    pub fn mark_capability(&mut self, id: &str) -> bool {
-        self.capabilities.insert(id.to_string())
-    }
+/// 문서 제목을 상한까지만 남긴다. 데스크톱에서 창 제목과 첫 화면으로 가는 알림에 쓰기 전에 거친다.
+#[cfg(any(desktop, test))]
+pub fn limit_title(title: &str) -> String {
+    title.chars().take(MAX_TITLE_CHARS).collect()
 }
 
 /// 프로세스 안에서만 일정하면 되는 값이다. 창 이름에 쓸 수 없는 문자를 피하려고 해시를 쓴다.
@@ -277,6 +312,36 @@ mod tests {
             first.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
             "창 이름에 허용되는 문자만 쓴다"
         );
+    }
+
+    #[test]
+    fn title_from_the_host_page_is_limited_before_it_is_kept_or_sent_on() {
+        let mut registry = ViewerRegistry::default();
+        registry.insert("viewer-a", A, None);
+        // 문서 제목은 호스트가 내려준 페이지가 정한다. 길이에 끝이 없으면 첫 화면으로 가는 알림이 그만큼 커진다.
+        let huge = "가".repeat(MAX_TITLE_CHARS * 50);
+
+        let state = registry.set_title("viewer-a", &huge).expect("등록된 창");
+
+        let kept = state.title.expect("제목");
+        assert_eq!(kept.chars().count(), MAX_TITLE_CHARS);
+        assert_eq!(limit_title("DESK · TailRemote"), "DESK · TailRemote");
+    }
+
+    #[test]
+    fn device_has_room_for_a_limited_number_of_windows() {
+        let mut registry = ViewerRegistry::default();
+        for serial in 0..MAX_WINDOWS_PER_DEVICE {
+            assert!(registry.has_room(A), "{serial}번째 창");
+            registry.insert(&format!("viewer-a-{serial}"), A, None);
+        }
+        // 호스트가 내려준 페이지가 창을 끝없이 열지 못한다.
+        assert!(!registry.has_room(A));
+        // 다른 장치의 창은 따로 센다.
+        assert!(registry.has_room(B));
+
+        registry.remove("viewer-a-0");
+        assert!(registry.has_room(A));
     }
 
     #[test]
@@ -368,6 +433,21 @@ mod tests {
         registry.end_fullscreen_check("viewer-a");
         assert!(registry.begin_fullscreen_check("viewer-a"));
         assert!(!registry.set_fullscreen("viewer-x", true));
+    }
+
+    #[test]
+    fn reopened_window_starts_out_of_fullscreen() {
+        // 모바일은 `main` 하나를 지웠다가 다시 넣는다. 앞선 Viewer 의 전체 화면이 따라오면 안 된다.
+        let mut registry = ViewerRegistry::default();
+        registry.insert("main", A, None);
+        registry.set_fullscreen("main", true);
+        assert_eq!(registry.fullscreen("main"), Some(true));
+
+        registry.remove("main");
+        assert_eq!(registry.fullscreen("main"), None);
+        registry.insert("main", B, None);
+
+        assert_eq!(registry.fullscreen("main"), Some(false));
     }
 
     #[test]

@@ -22,10 +22,14 @@ pub fn mdns_enabled(is_desktop: bool, mode: LanDiscovery) -> bool {
 }
 
 /// 호스트를 직접 추가한 뒤의 설정값. LAN / VPN 모드 주소를 넣었다면 같은 네트워크 검색을 켠다.
+///
+/// 아직 고르지 않은 상태(`ask`)만 켠다. 사용자가 직접 끈 것(`off`)은 주소를 추가해도 그대로 둔다.
 fn lan_discovery_after_add(current: LanDiscovery, added: HostKind) -> LanDiscovery {
-    match added {
-        HostKind::Direct => LanDiscovery::On,
-        HostKind::Tailnet => current,
+    match (added, current) {
+        (HostKind::Direct, LanDiscovery::Ask) => LanDiscovery::On,
+        (HostKind::Direct, LanDiscovery::On | LanDiscovery::Off) | (HostKind::Tailnet, _) => {
+            current
+        }
     }
 }
 

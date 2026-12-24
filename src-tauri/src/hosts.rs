@@ -103,9 +103,7 @@ pub fn remember_seen(state: &AppState, report: &DiscoveryReport) {
 /// Viewer 가 실제로 연결됐을 때 부른다. 처음 연결된 장치는 이때 저장되어, 꺼져 있어도
 /// 목록에 남는다. 연결하지 못한 장치는 저장하지 않는다.
 pub fn remember_connected(state: &AppState, origin: &str) {
-    let known = state
-        .report()
-        .and_then(|report| report.devices.into_iter().find(|d| d.origin == origin));
+    let known = state.known_device(origin);
     let mut store = state.store();
     let base = match (store.get(origin).cloned(), known) {
         (Some(saved), _) => saved,

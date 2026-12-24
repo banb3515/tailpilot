@@ -37,7 +37,7 @@ pub use address::{
     AddressError, HostAddress, HostKind, ParsedInput, Scheme, normalize_token, pairing_path,
     parse_host_input,
 };
-pub use discovery::{DiscoveryOptions, device_from_probe, discover};
+pub use discovery::{DiscoveryOptions, device_from_probe, discover, discover_with_gate};
 pub use local_host::{
     LocalHost, LocalHostError, LocalHostIssue, LocalHostIssueKind, LocalHostPhase, LocalHostStatus,
 };
@@ -54,6 +54,6 @@ pub use setup::{
 };
 pub use store::{SavedHost, Store, StoreError};
 pub use tailscale::{
-    AndroidVpnFacts, TailnetPeer, TailnetSnapshot, TailscaleAccount, TailscaleControlError,
-    TailscaleError, TailscalePhase, TailscaleStatus,
+    AndroidVpnFacts, PollGate, TailnetPeer, TailnetSnapshot, TailscaleAccount,
+    TailscaleControlError, TailscaleError, TailscalePhase, TailscaleStatus,
 };

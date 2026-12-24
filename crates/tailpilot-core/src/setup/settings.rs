@@ -64,6 +64,22 @@ impl SettingsStore {
         Ok(Self { path, settings })
     }
 
+    /// 파일을 읽되, 읽지 못해도 기본값으로 시작한다. 앱을 켤 때 쓴다.
+    ///
+    /// 파일이 없거나 깨진 경우는 [`Self::load`] 가 이미 다룬다. 여기서 더 다루는 것은 그 밖의 실패
+    /// (권한이 없다, `.bak` 으로 옮기지 못했다)다. 설정은 안내를 봤는지와 같은 네트워크 검색 여부뿐이라,
+    /// 그것 때문에 앱이 뜨지 않는 것보다 기본값으로 뜨는 편이 낫다. 읽지 못한 파일은 건드리지 않는다.
+    /// 나중에 설정을 바꾸면 같은 경로에 쓰기를 시도하고, 그것도 실패하면 그때 오류로 알린다.
+    pub fn load_or_default(path: PathBuf) -> Self {
+        Self::load(path.clone()).unwrap_or_else(|error| {
+            log::error!("설정 파일을 읽지 못해 기본값으로 시작합니다: {error}");
+            Self {
+                path,
+                settings: AppSettings::default(),
+            }
+        })
+    }
+
     /// 지금 설정값.
     pub fn settings(&self) -> AppSettings {
         self.settings
@@ -237,6 +253,45 @@ mod tests {
             let backup = with_suffix(&path, BACKUP_SUFFIX);
             assert_eq!(fs::read_to_string(backup).expect("백업"), content);
         }
+    }
+
+    #[test]
+    fn unreadable_file_does_not_stop_the_start_and_defaults_are_used() {
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = settings_path(&dir);
+        // 파일 자리에 폴더가 있으면 읽기가 「없음」도 「깨짐」도 아닌 오류로 끝난다(권한 오류와 같은 갈래).
+        fs::create_dir(&path).expect("폴더 만들기");
+        assert!(matches!(
+            SettingsStore::load(path.clone()),
+            Err(StoreError::Io { .. })
+        ));
+
+        let store = SettingsStore::load_or_default(path.clone());
+
+        assert_eq!(store.settings(), AppSettings::default());
+        // 읽지 못한 것은 건드리지 않는다.
+        assert!(path.is_dir());
+        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
+    }
+
+    #[test]
+    fn load_or_default_reads_a_healthy_or_missing_file_like_load() {
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = settings_path(&dir);
+        assert_eq!(
+            SettingsStore::load_or_default(path.clone()).settings(),
+            AppSettings::default()
+        );
+        assert!(!path.exists());
+
+        write_json(&path, json!({ "version": 1, "lanDiscovery": "off" }));
+        let mut store = SettingsStore::load_or_default(path.clone());
+        assert_eq!(store.settings().lan_discovery, LanDiscovery::Off);
+        // 같은 파일에 이어서 쓴다.
+        store.mark_onboarding_seen().expect("저장");
+        let reloaded = SettingsStore::load(path).expect("다시 불러오기");
+        assert!(reloaded.settings().onboarding_seen());
+        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Off);
     }
 
     #[test]

@@ -10,9 +10,8 @@ use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hosts;
 use crate::state::AppState;
 use crate::viewer;
-use crate::viewer_registry::{ViewerPhase, ViewerReport};
+use crate::viewer_registry::{MAX_TITLE_CHARS, ViewerPhase, ViewerReport};
 
-const MAX_TITLE_CHARS: usize = 200;
 const MAX_CODEC_CHARS: usize = 16;
 /// 원격으로 보내는 클립보드 글의 상한. 이보다 크면 거절한다.
 const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
@@ -71,6 +70,9 @@ pub fn viewer_report(
         outcome.state.fps.unwrap_or(0)
     );
     viewer::emit_state(webview.app_handle(), &outcome.state);
+    // 모바일은 새로 뜬 문서의 첫 보고를 보고, 시스템 막대가 숨겨진 채면 그 문서에 알려 준다.
+    #[cfg(mobile)]
+    viewer::announce_fullscreen(&webview);
     Ok(())
 }
 
@@ -108,10 +110,19 @@ pub fn viewer_clipboard_write(webview: Webview, text: String) -> CommandResult<(
         .map_err(CommandError::internal)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn viewer_set_fullscreen(webview: Webview, on: bool) -> CommandResult<()> {
     viewer::caller_origin(&webview)?;
     viewer::set_fullscreen(&webview, on)
+}
+
+/// 모바일은 화면(UI) 스레드에 일을 맡기고 답을 기다린다. 그 스레드를 막지 않게 비동기 명령으로 둔다.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn viewer_set_fullscreen(webview: Webview, on: bool) -> CommandResult<()> {
+    viewer::caller_origin(&webview)?;
+    viewer::set_fullscreen(&webview, on).await
 }
 
 #[tauri::command]

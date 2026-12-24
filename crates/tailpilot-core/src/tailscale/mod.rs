@@ -4,10 +4,13 @@
 //! 그 분기는 컴파일 조건이 아니라 실행 중에 고른다. 모든 플랫폼에서 같은 코드가 컴파일된다.
 //!
 //! 장치 탐색용 스냅숏(`snapshot`)과 따로, 첫 화면에 보이는 상태와 연결·계정 전환은 `control` 이 맡는다.
+//! 주기적으로 읽을 때는 `poll` 의 문지기([`PollGate`])를 거친다. Windows 에서 트레이 앱이 꺼져 있으면
+//! CLI 를 드물게만 실행한다.
 
 mod cli;
 mod control;
 mod parse;
+mod poll;
 
 use std::path::PathBuf;
 
@@ -19,6 +22,10 @@ pub use control::{
     android_status, connect, download_url, open_app, status, switch_account,
 };
 pub use parse::parse_status;
+pub use poll::{
+    PollDecision, PollGate, PollSource, TRAY_CLOSED_READ_INTERVAL, poll_decision,
+    tray_closed_status,
+};
 
 /// `tailscale status --json` 에서 탐색에 쓰는 부분.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

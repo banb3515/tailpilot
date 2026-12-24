@@ -283,3 +283,50 @@ fn device_type_is_normalized() {
     assert_eq!(normalize_device_type("desktop").as_deref(), Some("desktop"));
     assert_eq!(normalize_device_type("phone"), None);
 }
+
+fn report_with(tailnet: TailnetInfo, complete: bool) -> DiscoveryReport {
+    DiscoveryReport {
+        devices: Vec::new(),
+        tailnet,
+        mdns: ProviderState::Ok,
+        complete,
+        started_at: 0,
+    }
+}
+
+#[test]
+fn report_published_before_the_tailscale_answer_has_not_heard_from_it() {
+    let placeholder = TailnetInfo::without_snapshot(ProviderState::Ok);
+    assert!(!report_with(placeholder.clone(), false).heard_from_tailscale());
+    // 탐색이 끝났으면 답이 비어 있어도 그것이 답이다.
+    assert!(report_with(placeholder, true).heard_from_tailscale());
+}
+
+#[test]
+fn report_with_any_tailscale_answer_has_heard_from_it() {
+    let placeholder = TailnetInfo::without_snapshot(ProviderState::Ok);
+    let answers = [
+        TailnetInfo {
+            self_name: Some("desk.tail1234.ts.net".to_string()),
+            ..placeholder.clone()
+        },
+        TailnetInfo {
+            suffix: Some("tail1234.ts.net".to_string()),
+            ..placeholder.clone()
+        },
+        TailnetInfo {
+            https_enabled: Some(false),
+            ..placeholder
+        },
+        TailnetInfo::without_snapshot(ProviderState::NotInstalled),
+        TailnetInfo::without_snapshot(ProviderState::NotRunning {
+            detail: "Stopped".to_string(),
+        }),
+    ];
+    for tailnet in answers {
+        assert!(
+            report_with(tailnet.clone(), false).heard_from_tailscale(),
+            "{tailnet:?}"
+        );
+    }
+}

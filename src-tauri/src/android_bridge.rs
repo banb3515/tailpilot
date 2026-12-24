@@ -1,11 +1,14 @@
-//! Android 쪽 다리 (`docs/ARCHITECTURE.md` 10절·12절의 Android 부분).
+//! Android 쪽 다리 (`docs/ARCHITECTURE.md` 7절·10절·12절의 Android 부분).
 //!
 //! Kotlin 플러그인(`gen/android/app/src/main/java/app/tailpilot/TailscalePlugin.kt`)을 불러 Tailscale 앱과
-//! OS 설정 화면을 다룬다. Android 에서는 다른 앱인 Tailscale 의 상태나 계정을 읽을 수 없다. 알 수 있는 것은
+//! OS 설정 화면을 다루고, Viewer 의 전체 화면에 맞춰 시스템 막대를 숨긴다.
+//!
+//! Android 에서는 다른 앱인 Tailscale 의 상태나 계정을 읽을 수 없다. 알 수 있는 것은
 //! Tailscale 앱이 설치돼 있는지와, 켜져 있는 VPN 이 Tailscale 것으로 보이는지뿐이다. 그 사실로 상태를
 //! 만드는 규칙은 core 의 `android_status` 가 가진다.
 //!
-//! 아무것도 자동으로 하지 않는다. 연결 요청과 화면 열기는 첫 화면에서 사용자가 눌렀을 때만 온다.
+//! 아무것도 자동으로 하지 않는다. 연결 요청과 화면 열기는 첫 화면에서 사용자가 눌렀을 때만,
+//! 전체 화면은 Viewer 에서 눌렀을 때만 온다.
 //!
 //! 플러그인 호출은 화면(UI) 스레드에 일을 맡기고 답을 기다린다. 여기 함수들은 명령에서만 부른다.
 //! 탐색·페이지 로드 핸들러처럼 UI 스레드에서 도는 곳에서 부르면 서로 기다리다 멈춘다.
@@ -64,6 +67,13 @@ enum Opened {
 #[derive(Debug, Deserialize)]
 struct OpenReply {
     opened: Opened,
+}
+
+/// 플러그인의 `setViewerFullscreen` 답: 시스템 막대가 실제로 숨겨졌는가.
+/// 호스트의 페이지가 떠 있지 않으면 켜 달라고 해도 거짓이 온다.
+#[derive(Debug, Deserialize)]
+struct FullscreenReply {
+    fullscreen: bool,
 }
 
 /// Kotlin 플러그인이 해 주는 일. 테스트에서는 가짜로 바꾼다.
@@ -186,6 +196,7 @@ mod plugin {
     const CONNECT: &str = "tailscaleConnect";
     const OPEN_APP: &str = "tailscaleOpenApp";
     const OPEN_SETTINGS: &str = "openSettingsTarget";
+    const SET_FULLSCREEN: &str = "setViewerFullscreen";
 
     /// 연결을 요청한 뒤 VPN 이 켜졌는지 다시 보는 간격과 횟수. 합쳐서 15초까지 기다린다.
     const CONNECT_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -265,10 +276,18 @@ mod plugin {
             .call(OPEN_SETTINGS, json!({ "target": target }))
             .await
     }
+
+    /// Viewer 의 전체 화면에 맞춰 시스템 막대를 숨기거나(`on`) 되돌린다. 실제로 숨겨졌는지를 돌려준다.
+    pub async fn set_viewer_fullscreen(app: &AppHandle, on: bool) -> Result<bool, String> {
+        let reply: FullscreenReply = AppDevice(app)
+            .call(SET_FULLSCREEN, json!({ "on": on }))
+            .await?;
+        Ok(reply.fullscreen)
+    }
 }
 
 #[cfg(target_os = "android")]
-pub use plugin::{connect, init, open_app, open_settings, status};
+pub use plugin::{connect, init, open_app, open_settings, set_viewer_fullscreen, status};
 
 #[cfg(test)]
 mod tests {
@@ -379,6 +398,12 @@ mod tests {
         assert_eq!(opened("app").expect("opened").opened, Opened::App);
         assert_eq!(opened("store").expect("opened").opened, Opened::Store);
         assert_eq!(opened("web").expect("opened").opened, Opened::Web);
+
+        let fullscreen =
+            |value: bool| serde_json::from_value::<FullscreenReply>(json!({ "fullscreen": value }));
+        assert!(fullscreen(true).expect("fullscreen").fullscreen);
+        assert!(!fullscreen(false).expect("fullscreen").fullscreen);
+        assert!(serde_json::from_value::<FullscreenReply>(json!({})).is_err());
     }
 
     #[test]

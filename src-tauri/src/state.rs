@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
+use tailpilot_core::discovery::{known_device, known_suffix};
 use tailpilot_core::local_host::LocalHost;
-use tailpilot_core::model::{DiscoveryReport, ProviderState};
+use tailpilot_core::model::{Device, DiscoveryReport};
 use tailpilot_core::probe::Prober;
 use tailpilot_core::setup::{AppSettings, SettingsStore};
 use tailpilot_core::store::{SavedHost, Store};
@@ -57,10 +58,9 @@ pub(crate) fn recover<T>(result: Result<T, PoisonError<T>>) -> T {
 /// 탐색은 Tailscale 결과를 받기 전에도 보고서를 내보내고, 그때의 이름 칸은 비어 있다.
 /// 그 빈칸을 「이름이 없다」로 읽지 않도록, 답을 들은 보고서가 아니면 `None` 을 돌려준다.
 fn settled_self_name(report: &DiscoveryReport) -> Option<SelfName> {
-    let tailnet = &report.tailnet;
-    let heard_from_tailscale =
-        tailnet.self_name.is_some() || tailnet.provider != ProviderState::Ok || report.complete;
-    heard_from_tailscale.then(|| tailnet.self_name.clone())
+    report
+        .heard_from_tailscale()
+        .then(|| report.tailnet.self_name.clone())
 }
 
 impl AppState {
@@ -128,14 +128,39 @@ impl AppState {
         *recover(self.last_report.write()) = Some(report);
     }
 
+    /// 첫 화면이 아는 장치를 id(origin)로 찾는다.
+    ///
+    /// 탐색이 막 시작돼 진행 중인 보고서에 아직 없으면 마지막으로 끝까지 돈 탐색에서 찾는다.
+    /// 끝까지 돈 탐색에도 없으면 사라진 장치다.
+    pub fn known_device(&self, origin: &str) -> Option<Device> {
+        // 두 잠금은 늘 이 순서(최근 보고서 → 끝난 보고서)로 잡는다.
+        let latest = recover(self.last_report.read());
+        let finished = recover(self.last_complete_report.read());
+        known_device(latest.as_ref(), finished.as_ref(), origin).cloned()
+    }
+
+    /// 지금 tailnet 의 MagicDNS 접미사. 진행 중인 탐색이 Tailscale 의 답을 아직 듣지 못한 동안은
+    /// 마지막으로 끝까지 돈 탐색의 값을 쓴다.
+    pub fn known_suffix(&self) -> Option<String> {
+        let latest = recover(self.last_report.read());
+        let finished = recover(self.last_complete_report.read());
+        known_suffix(latest.as_ref(), finished.as_ref()).map(str::to_string)
+    }
+
     /// 마지막 탐색 결과를 고치고 고친 사본을 돌려준다. 결과가 아직 없으면 `None`.
-    pub fn update_report(
-        &self,
-        change: impl FnOnce(&mut DiscoveryReport),
-    ) -> Option<DiscoveryReport> {
-        let mut guard = recover(self.last_report.write());
-        let report = guard.as_mut()?;
+    ///
+    /// 탐색이 도는 중이면 끝난 탐색의 보고서도 같이 고친다. `known_device` 가 진행 중인 보고서에
+    /// 없는 장치를 그쪽에서 찾기 때문에, 고치지 않으면 방금 지운 장치가 다시 「아는 장치」가 된다.
+    /// 끝난 보고서를 고친 경우에는 부른 쪽이 `set_report` 로 다시 넣는다.
+    pub fn update_report(&self, change: impl Fn(&mut DiscoveryReport)) -> Option<DiscoveryReport> {
+        let mut latest = recover(self.last_report.write());
+        let report = latest.as_mut()?;
         change(report);
+        if !report.complete
+            && let Some(finished) = recover(self.last_complete_report.write()).as_mut()
+        {
+            change(finished);
+        }
         Some(report.clone())
     }
 
@@ -191,12 +216,13 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use tailpilot_core::model::TailnetInfo;
+    use tailpilot_core::model::{DeviceSource, ProviderState, TailnetInfo};
 
     use super::*;
-    use crate::test_support::TestApp;
+    use crate::test_support::{TestApp, device, report as shared_report};
 
     const SELF: &str = "desk.tail1234.ts.net";
+    const DESK: &str = "https://desk.tail1234.ts.net:7443";
     const NO_WAIT: Duration = Duration::ZERO;
     const SHORT_WAIT: Duration = Duration::from_millis(20);
     const LONG_WAIT: Duration = Duration::from_secs(5);
@@ -320,6 +346,96 @@ mod tests {
         app.state.set_report(running.clone());
         assert_eq!(app.state.complete_report(), Some(finished));
         assert_eq!(app.state.report(), Some(running));
+    }
+
+    #[test]
+    fn device_from_the_last_discovery_stays_known_while_the_next_one_starts() {
+        let app = TestApp::new();
+        let seen = device(DESK, vec![DeviceSource::Tailscale]);
+        app.state
+            .set_report(shared_report(vec![seen.clone()], ProviderState::Ok, true));
+        // 다음 탐색이 막 시작됐다. 저장되지 않은 장치는 아직 보고서에 없다.
+        app.state
+            .set_report(shared_report(Vec::new(), ProviderState::Ok, false));
+
+        assert_eq!(app.state.known_device(DESK), Some(seen));
+    }
+
+    #[test]
+    fn device_missing_from_a_finished_discovery_is_no_longer_known() {
+        let app = TestApp::new();
+        let seen = device(DESK, vec![DeviceSource::Tailscale]);
+        app.state
+            .set_report(shared_report(vec![seen], ProviderState::Ok, true));
+        app.state
+            .set_report(shared_report(Vec::new(), ProviderState::Ok, false));
+        // 그 탐색이 끝까지 돌았는데 장치가 없다. 이제는 모르는 장치다.
+        app.state
+            .set_report(shared_report(Vec::new(), ProviderState::Ok, true));
+
+        assert_eq!(app.state.known_device(DESK), None);
+    }
+
+    #[test]
+    fn suffix_stays_known_while_the_next_discovery_starts() {
+        const SUFFIX: &str = "tail1234.ts.net";
+        let app = TestApp::new();
+        assert_eq!(app.state.known_suffix(), None);
+        let finished = DiscoveryReport {
+            tailnet: TailnetInfo {
+                suffix: Some(SUFFIX.to_string()),
+                ..TailnetInfo::without_snapshot(ProviderState::Ok)
+            },
+            ..report(ProviderState::Ok, Some(SELF), true)
+        };
+        app.state.set_report(finished);
+        app.state.set_report(report(ProviderState::Ok, None, false));
+        assert_eq!(app.state.known_suffix().as_deref(), Some(SUFFIX));
+
+        // Tailscale 이 꺼져 있다고 답하면 예전 접미사를 쓰지 않는다.
+        let stopped = ProviderState::NotRunning {
+            detail: "Stopped".into(),
+        };
+        app.state.set_report(report(stopped, None, false));
+        assert_eq!(app.state.known_suffix(), None);
+    }
+
+    #[test]
+    fn change_made_while_a_discovery_runs_also_reaches_the_finished_report() {
+        let app = TestApp::new();
+        let seen = device(DESK, vec![DeviceSource::Saved]);
+        app.state
+            .set_report(shared_report(vec![seen.clone()], ProviderState::Ok, true));
+        app.state
+            .set_report(shared_report(vec![seen], ProviderState::Ok, false));
+
+        // 탐색이 도는 동안 그 장치를 목록에서 지웠다.
+        let patched = app
+            .state
+            .update_report(|report| report.devices.retain(|device| device.id != DESK))
+            .expect("보고서");
+
+        assert!(patched.devices.is_empty());
+        // 끝난 탐색의 보고서에 남아 있으면 지운 장치를 다시 「아는 장치」로 찾게 된다.
+        assert_eq!(app.state.known_device(DESK), None);
+    }
+
+    #[test]
+    fn change_to_a_finished_report_leaves_the_stored_copy_to_the_caller() {
+        let app = TestApp::new();
+        let seen = device(DESK, vec![DeviceSource::Saved]);
+        let finished = shared_report(vec![seen], ProviderState::Ok, true);
+        app.state.set_report(finished.clone());
+
+        let patched = app
+            .state
+            .update_report(|report| report.devices.clear())
+            .expect("보고서");
+
+        assert!(patched.devices.is_empty());
+        assert_eq!(app.state.report(), Some(patched));
+        // 끝난 보고서는 부른 쪽이 `set_report` 로 다시 넣을 때 바뀐다.
+        assert_eq!(app.state.complete_report(), Some(finished));
     }
 
     #[test]

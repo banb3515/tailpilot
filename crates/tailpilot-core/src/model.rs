@@ -132,6 +132,20 @@ pub struct DiscoveryReport {
     pub started_at: u64,
 }
 
+impl DiscoveryReport {
+    /// 이 보고서가 Tailscale 의 답을 담고 있는가.
+    ///
+    /// 탐색은 Tailscale 결과를 받기 전에도 보고서를 내보내고, 그때의 tailnet 칸은 `ok` 자리표시에
+    /// 값이 모두 비어 있다. 그 빈칸을 「이름이 없다」로 읽지 않으려고 구분한다.
+    pub fn heard_from_tailscale(&self) -> bool {
+        let tailnet = &self.tailnet;
+        let has_answer = tailnet.self_name.is_some()
+            || tailnet.suffix.is_some()
+            || tailnet.https_enabled.is_some();
+        self.complete || tailnet.provider != ProviderState::Ok || has_answer
+    }
+}
+
 /// 호스트의 모니터 한 개.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -13,6 +13,9 @@ use crate::lenient::{
 use crate::model::{DisplayInfo, HostDetails, normalize_device_type};
 
 const HTTP_OK: u16 = 200;
+/// 호스트가 알려 준 이름(장치, 모니터)으로 받아들이는 최대 글자 수.
+/// 이름은 저장 파일과 첫 화면에 그대로 실린다. 응답 크기 한도만큼 길어지지 않게 앞부분만 남긴다.
+const MAX_NAME_CHARS: usize = 100;
 
 /// `GET /api/device` 응답을 분류한다.
 pub(super) fn classify_device(status: u16, body: &[u8], latency_ms: u32) -> ProbeOutcome {
@@ -27,7 +30,7 @@ pub(super) fn classify_device(status: u16, body: &[u8], latency_ms: u32) -> Prob
         return ProbeOutcome::NotTailRemote;
     }
     ProbeOutcome::Host {
-        name: string_field(&json, device_fields::NAME).unwrap_or_default(),
+        name: name_field(&json, device_fields::NAME).unwrap_or_default(),
         device_type: string_field(&json, device_fields::DEVICE_TYPE)
             .and_then(|raw| normalize_device_type(&raw)),
         viewing: bool_field(&json, device_fields::VIEWING).unwrap_or(false),
@@ -39,7 +42,7 @@ pub(super) fn classify_device(status: u16, body: &[u8], latency_ms: u32) -> Prob
 pub(super) fn parse_details(status: u16, body: &[u8]) -> Result<HostDetails, ProbeError> {
     let json = success_json(status, body)?;
     // `/api/status` 에는 `service` 가 없다. 이름이 없는 응답은 TailRemote 가 아니라고 본다.
-    let name = string_field(&json, status_fields::NAME).ok_or(ProbeError::NotTailRemote)?;
+    let name = name_field(&json, status_fields::NAME).ok_or(ProbeError::NotTailRemote)?;
     let displays = json
         .get(status_fields::DISPLAYS)
         .and_then(Value::as_array)
@@ -62,7 +65,7 @@ pub(super) fn parse_details(status: u16, body: &[u8]) -> Result<HostDetails, Pro
 fn parse_display(row: &Value) -> Option<DisplayInfo> {
     let id = string_or_number_field(row, display_fields::ID)?;
     Some(DisplayInfo {
-        name: string_field(row, display_fields::NAME).unwrap_or_else(|| id.clone()),
+        name: name_field(row, display_fields::NAME).unwrap_or_else(|| limit_name(&id)),
         id,
         width: u32_field(row, display_fields::WIDTH).unwrap_or(0),
         height: u32_field(row, display_fields::HEIGHT).unwrap_or(0),
@@ -86,7 +89,7 @@ fn parse_peer_row(row: &Value) -> Option<PeerRow> {
     let address = parse_host_input(&raw_url, None).ok()?.address;
     Some(PeerRow {
         id: string_or_number_field(row, peer_fields::ID).unwrap_or_default(),
-        name: string_field(row, peer_fields::NAME).unwrap_or_default(),
+        name: name_field(row, peer_fields::NAME).unwrap_or_default(),
         dns: string_field(row, peer_fields::DNS)
             .map(|dns| dns.trim_matches('.').to_ascii_lowercase())
             .unwrap_or_default(),
@@ -100,6 +103,15 @@ fn parse_peer_row(row: &Value) -> Option<PeerRow> {
         network_path: string_field(row, peer_fields::NETWORK_PATH),
         last_seen: string_field(row, peer_fields::LAST_SEEN),
     })
+}
+
+/// 이름으로 쓰는 문자열 필드. [`MAX_NAME_CHARS`] 보다 길면 앞부분만 남긴다.
+fn name_field(value: &Value, key: &str) -> Option<String> {
+    string_field(value, key).map(|name| limit_name(&name))
+}
+
+fn limit_name(name: &str) -> String {
+    name.chars().take(MAX_NAME_CHARS).collect()
 }
 
 /// 200 응답의 JSON 을 돌려준다. 그 밖의 상태는 종류에 맞는 오류로 바꾼다.
@@ -153,6 +165,29 @@ mod tests {
                 latency_ms: 12,
             }
         );
+    }
+
+    #[test]
+    fn names_reported_by_a_host_are_cut_to_a_displayable_length() {
+        // 이름은 저장 파일과 첫 화면으로 가는 알림에 그대로 실린다. 응답 크기 한도(수백 KB)만큼 길 수 있으면 안 된다.
+        let long = "가".repeat(MAX_NAME_CHARS * 20);
+        let device = body(json!({ "service": "tailremote", "name": long }));
+        let ProbeOutcome::Host { name, .. } = classify_device(200, &device, 1) else {
+            panic!("호스트여야 한다");
+        };
+        assert_eq!(name.chars().count(), MAX_NAME_CHARS);
+
+        let status = body(json!({
+            "name": long,
+            "displays": [{ "id": "1", "name": long }]
+        }));
+        let details = parse_details(200, &status).expect("상세");
+        assert_eq!(details.name.chars().count(), MAX_NAME_CHARS);
+        assert_eq!(details.displays[0].name.chars().count(), MAX_NAME_CHARS);
+
+        let peers = body(json!([{ "url": "https://desk.tail1234.ts.net:7443", "name": long }]));
+        let rows = parse_peers(200, &peers).expect("피어");
+        assert_eq!(rows[0].name.chars().count(), MAX_NAME_CHARS);
     }
 
     #[test]

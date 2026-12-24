@@ -97,6 +97,27 @@ fn every_command_has_a_permission_and_a_handler() {
     }
 }
 
+/// opener 플러그인은 기본값으로 모든 WebView 에 클릭 가로채기 스크립트를 넣는다. 그 스크립트는
+/// `target=_blank` 링크의 기본 동작을 막고 `plugin:opener|open_url` 을 부르는데, 그 명령은 어느 창에도
+/// 허용하지 않았으므로 링크가 아무 일도 하지 않게 된다. 원본 Viewer 의 「새 창으로 모니터 열기」가 그 링크다.
+/// 새 창 요청은 셸의 `on_new_window` 가 받아야 하므로 스크립트를 끈 채로 등록한다.
+#[test]
+fn opener_plugin_does_not_take_over_link_clicks_in_webviews() {
+    assert!(
+        !SHELL_ENTRY.contains("tauri_plugin_opener::init()"),
+        "기본값(init)은 클릭 가로채기 스크립트를 넣는다"
+    );
+    let registered_without_script = SHELL_ENTRY
+        .split("tauri_plugin_opener::Builder::new()")
+        .nth(1)
+        .is_some_and(|after| {
+            after
+                .trim_start()
+                .starts_with(".open_js_links_on_click(false)")
+        });
+    assert!(registered_without_script);
+}
+
 #[test]
 fn shim_commands_are_not_granted_to_the_first_screen_by_default() {
     for command in VIEWER_COMMANDS {

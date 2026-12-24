@@ -6,6 +6,8 @@
 //! - 명령의 종료 코드로 결과를 판단하지 않는다. 끝난 뒤 상태를 다시 읽는다.
 //! - 계정 전환 뒤의 연결은 계정이 정말 바뀐 것을 목록에서 확인했을 때만 한다.
 
+mod polled;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -213,7 +215,8 @@ impl<R: ProcessRunner> Controller<R> {
         let Some(AppLauncher::WindowsTray { exe }) = &self.env.app else {
             return false;
         };
-        if self.tray_running(exe).await {
+        // 떠 있는지 알 수 없으면 꺼져 있는 것으로 보고 띄운다.
+        if self.tray_running(exe).await.unwrap_or(false) {
             return false;
         }
         if let Err(error) = self.runner.launch(&CommandSpec::new(exe, &[])) {
@@ -224,16 +227,16 @@ impl<R: ProcessRunner> Controller<R> {
         true
     }
 
-    async fn tray_running(&self, exe: &Path) -> bool {
-        let Some(image_name) = exe.file_name().and_then(|name| name.to_str()) else {
-            return false;
-        };
+    /// 그 트레이 앱이 떠 있는가. 프로세스 목록을 읽지 못했으면 `None`.
+    async fn tray_running(&self, exe: &Path) -> Option<bool> {
+        let image_name = exe.file_name().and_then(|name| name.to_str())?;
         let spec = env::tasklist_command(&self.env.system_root, image_name);
         match self.runner.run(&spec, &SHORT_LIMITS).await {
-            Ok(output) if output.succeeded() => {
-                env::tasklist_lists(&String::from_utf8_lossy(&output.stdout), image_name)
-            }
-            _ => false,
+            Ok(output) if output.succeeded() => Some(env::tasklist_lists(
+                &String::from_utf8_lossy(&output.stdout),
+                image_name,
+            )),
+            _ => None,
         }
     }
 

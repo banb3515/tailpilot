@@ -3,6 +3,11 @@
 //! 아무것도 자동으로 하지 않는다. 연결, 계정 전환, 앱 열기는 첫 화면에서 사용자가 눌렀을 때만 온다.
 //! 플랫폼별 방법은 `desktop`(Tailscale CLI)과 `mobile`(Android 의 Kotlin 플러그인)에 있고,
 //! 두 모듈은 같은 이름의 함수 넷(`status`, `connect`, `switch_account`, `open_app`)을 내놓는다.
+//!
+//! 주기적인 읽기(상태 줄, 권한 안내, 탐색)는 core 의 문지기(`PollGate`) 하나를 같이 쓴다.
+//! Windows 에서 Tailscale 트레이 앱이 꺼져 있으면 CLI 를 실행할 때마다 백엔드가 프로필을 올렸다
+//! 내리기 때문에, 그때는 문지기가 읽기를 1분에 한 번으로 줄이고 「Tailscale 열기」로 안내한다.
+//! 사용자가 시킨 일은 문지기를 거치지 않고, 끝나면 문지기의 기억을 지워 다음 읽기가 새로 읽게 한다.
 
 #[cfg(desktop)]
 mod desktop;
@@ -13,7 +18,7 @@ use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tailpilot_core::tailscale::{TailscaleControlError, TailscaleStatus};
+use tailpilot_core::tailscale::{PollGate, TailscaleControlError, TailscaleStatus};
 use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
@@ -35,6 +40,8 @@ pub struct TailscaleState {
     changes: AtomicU64,
     /// 연결과 계정 전환은 한 번에 하나만 한다.
     action_gate: tokio::sync::Mutex<()>,
+    /// 주기적인 읽기가 같이 쓰는 문지기. 상태 줄·권한 안내는 `desktop::status` 로, 탐색은 `refresh_devices` 로 거친다.
+    poll: PollGate,
 }
 
 impl TailscaleState {
@@ -72,9 +79,17 @@ impl TailscaleState {
             .map(|(_, status)| status.clone())
     }
 
+    /// 주기적인 Tailscale 읽기가 거치는 문지기.
+    pub fn poll_gate(&self) -> &PollGate {
+        &self.poll
+    }
+
     /// 연결이나 계정 전환을 마쳤음을 적는다.
+    ///
+    /// 그 전에 시작한 읽기는 같이 쓰지 않게 되고, 문지기는 기억을 지워 다음 읽기를 새로 하게 한다.
     fn note_change(&self) {
         self.changes.fetch_add(1, Ordering::SeqCst);
+        self.poll.reset();
     }
 }
 
@@ -83,6 +98,14 @@ fn after_change(state: &AppState) {
     state.tailscale.note_change();
     // 이 기기의 tailnet 이름이 생기거나 바뀐다. 예전 값은 다음 탐색이 새로 알려 줄 때까지 쓰지 않는다.
     state.forget_self_name();
+}
+
+/// 사용자가 Tailscale 앱을 연 뒤에 부른다. 앱이 뜨면 상태가 곧 달라지므로, 아껴 둔 값이 아니라
+/// 새로 읽은 값이 다음에 나가게 문지기의 기억을 지운다.
+///
+/// 문지기는 Windows 에서만 기억을 쓴다. 다른 플랫폼에서는 이 호출로 달라지는 것이 없다.
+fn after_open_app(state: &AppState) {
+    state.tailscale.poll_gate().reset();
 }
 
 fn control_error(err: TailscaleControlError) -> CommandError {
@@ -136,18 +159,23 @@ pub async fn tailscale_switch_account(
 
 #[tauri::command]
 pub async fn tailscale_open_app(app: AppHandle) -> CommandResult<()> {
-    platform::open_app(&app).await.map_err(control_error)
+    let opened = platform::open_app(&app).await.map_err(control_error);
+    after_open_app(&app.state::<AppState>());
+    opened
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
 
     use tailpilot_core::Platform;
-    use tailpilot_core::tailscale::TailscalePhase;
+    use tailpilot_core::model::{DiscoveryReport, ProviderState, TailnetInfo};
+    use tailpilot_core::tailscale::{PollSource, TailnetSnapshot, TailscaleError, TailscalePhase};
     use tokio::sync::Notify;
 
     use super::*;
+    use crate::test_support::{TestApp, report};
 
     fn status(phase: TailscalePhase) -> TailscaleStatus {
         TailscaleStatus {
@@ -223,6 +251,116 @@ mod tests {
             .await;
         assert_eq!(first.phase, TailscalePhase::Stopped);
         assert_eq!(second.phase, TailscalePhase::Running);
+    }
+
+    /// Windows 에서 트레이 앱이 꺼져 있고 연결돼 있지 않은 가짜 Tailscale. CLI 를 실행한 횟수를 센다.
+    #[derive(Default)]
+    struct ClosedTray {
+        cli_runs: AtomicUsize,
+    }
+
+    impl PollSource for ClosedTray {
+        async fn tray_running(&self) -> Option<bool> {
+            Some(false)
+        }
+
+        async fn status(&self, _tray_running: Option<bool>) -> TailscaleStatus {
+            self.cli_runs.fetch_add(1, Ordering::SeqCst);
+            // 로그인돼 있지만 꺼져 있다고 읽힌다. 트레이 앱이 없어서 프로필이 내려가 있을 뿐이다.
+            TailscaleStatus {
+                phase: TailscalePhase::Stopped,
+                installed: true,
+                can_connect: true,
+                can_open_app: true,
+                ..TailscaleStatus::unknown(Platform::Windows)
+            }
+        }
+
+        async fn snapshot(&self) -> Result<TailnetSnapshot, TailscaleError> {
+            self.cli_runs.fetch_add(1, Ordering::SeqCst);
+            Err(TailscaleError::NotRunning("Stopped".into()))
+        }
+    }
+
+    fn windows_state() -> TailscaleState {
+        TailscaleState {
+            poll: PollGate::new(Platform::Windows),
+            ..TailscaleState::default()
+        }
+    }
+
+    /// 탐색 한 주기의 읽기: 탐색의 스냅숏과 상태 줄.
+    async fn poll_once(state: &TailscaleState, tailscale: &ClosedTray) -> TailscaleStatus {
+        let snapshot = state.poll_gate().snapshot_from(tailscale).await;
+        assert!(matches!(snapshot, Err(TailscaleError::NotRunning(_))));
+        state.poll_gate().status_from(tailscale).await
+    }
+
+    #[tokio::test]
+    async fn finished_user_action_makes_the_next_periodic_read_fresh() {
+        let state = windows_state();
+        let tailscale = ClosedTray::default();
+        // 트레이 앱이 꺼져 있다. 여러 주기가 지나도 CLI 는 한 번만 실행된다.
+        for _ in 0..3 {
+            let shown = poll_once(&state, &tailscale).await;
+            assert_eq!(shown.phase, TailscalePhase::Unreachable);
+            assert!(shown.can_open_app && !shown.can_connect);
+        }
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 1);
+
+        // 연결이나 계정 전환이 끝났다.
+        state.note_change();
+
+        poll_once(&state, &tailscale).await;
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn opening_the_app_makes_the_next_periodic_read_fresh_without_other_effects() {
+        let mut app = TestApp::new();
+        app.state.tailscale = windows_state();
+        let state = &app.state;
+        let tailscale = ClosedTray::default();
+        poll_once(&state.tailscale, &tailscale).await;
+        poll_once(&state.tailscale, &tailscale).await;
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 1);
+        let changes_before = state.tailscale.changes.load(Ordering::SeqCst);
+
+        after_open_app(state);
+
+        poll_once(&state.tailscale, &tailscale).await;
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 2);
+        // 문지기의 기억만 지운다. 다른 플랫폼에서는 문지기가 그 기억을 쓰지 않으므로 달라지는 것이 없다.
+        assert_eq!(
+            state.tailscale.changes.load(Ordering::SeqCst),
+            changes_before
+        );
+    }
+
+    #[tokio::test]
+    async fn after_change_resets_the_poll_gate_and_forgets_the_tailnet_name() {
+        const SELF: &str = "desk.tail1234.ts.net";
+        let mut app = TestApp::new();
+        app.state.tailscale = windows_state();
+        let state = &app.state;
+        let tailscale = ClosedTray::default();
+        state.set_report(DiscoveryReport {
+            tailnet: TailnetInfo {
+                self_name: Some(SELF.into()),
+                ..TailnetInfo::without_snapshot(ProviderState::Ok)
+            },
+            ..report(Vec::new(), ProviderState::Ok, true)
+        });
+        assert_eq!(state.self_name(Duration::ZERO).await.as_deref(), Some(SELF));
+        poll_once(&state.tailscale, &tailscale).await;
+        poll_once(&state.tailscale, &tailscale).await;
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 1);
+
+        after_change(state);
+
+        poll_once(&state.tailscale, &tailscale).await;
+        assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 2);
+        assert_eq!(state.self_name(Duration::ZERO).await, None);
     }
 
     #[test]

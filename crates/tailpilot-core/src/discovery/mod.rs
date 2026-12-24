@@ -3,10 +3,12 @@
 //! 구성:
 //! - `candidates`: 탐색 수단의 결과를 후보로 바꾼다(순수 함수).
 //! - `table`: 후보와 프로브 결과를 origin 으로 합치고 정렬한다(순수 함수).
+//! - `known`: 진행 중인 보고서와 끝난 보고서에서 「지금 아는 것」을 찾는다(순수 함수).
 //! - `session`: 진행 상태. 결과를 받아 다음에 할 일을 정한다(순수 함수).
 //! - 이 파일: 실제 입출력을 돌리고 결과가 바뀔 때마다 알린다.
 
 mod candidates;
+mod known;
 mod session;
 mod table;
 
@@ -25,13 +27,14 @@ use crate::mdns::{self, MdnsError, MdnsHost};
 use crate::model::DiscoveryReport;
 use crate::probe::{PeerRow, ProbeError, ProbeOutcome, Prober};
 use crate::store::SavedHost;
-use crate::tailscale::{self, TailnetSnapshot, TailscaleError};
+use crate::tailscale::{self, PollGate, TailnetSnapshot, TailscaleError};
 use session::{Action, Event, Session};
 
 pub(crate) use candidates::tailnet_address;
 pub use candidates::{
     Candidate, mdns_candidates, network_path, peer_candidates, tailnet_candidates,
 };
+pub use known::{known_device, known_suffix};
 pub use table::{device_from_probe, sort_devices};
 
 /// 동시에 보내는 프로브 수의 기본값. 원본(Windows, Linux)과 같다.
@@ -72,7 +75,25 @@ pub async fn discover(
     prober: &Prober,
     on_update: &(dyn Fn(&DiscoveryReport) + Send + Sync),
 ) -> DiscoveryReport {
-    let backend = LiveBackend { prober };
+    let backend = LiveBackend { prober, gate: None };
+    run(&backend, saved, options, unix_millis_now(), on_update).await
+}
+
+/// [`discover`] 와 같되 Tailscale 상태를 `gate` 를 거쳐 읽는다.
+///
+/// 앱은 탐색을 10초마다 돌린다. 문지기는 Windows 에서 트레이 앱이 꺼져 있을 때 그 읽기를 줄이고,
+/// 첫 화면의 상태 줄과 CLI 실행 한 번을 같이 쓰게 한다. 다른 플랫폼에서는 [`discover`] 와 똑같이 돈다.
+pub async fn discover_with_gate(
+    saved: &[SavedHost],
+    options: &DiscoveryOptions,
+    prober: &Prober,
+    gate: &PollGate,
+    on_update: &(dyn Fn(&DiscoveryReport) + Send + Sync),
+) -> DiscoveryReport {
+    let backend = LiveBackend {
+        prober,
+        gate: Some(gate),
+    };
     run(&backend, saved, options, unix_millis_now(), on_update).await
 }
 
@@ -101,11 +122,16 @@ trait Backend: Sync {
 /// 실제 Tailscale CLI, mDNS, HTTP 를 쓰는 입출력.
 struct LiveBackend<'a> {
     prober: &'a Prober,
+    /// 있으면 Tailscale 상태를 이 문지기를 거쳐 읽는다.
+    gate: Option<&'a PollGate>,
 }
 
 impl Backend for LiveBackend<'_> {
     async fn tailnet(&self) -> Result<TailnetSnapshot, TailscaleError> {
-        tailscale::snapshot().await
+        match self.gate {
+            Some(gate) => gate.snapshot().await,
+            None => tailscale::snapshot().await,
+        }
     }
 
     async fn mdns(&self, duration: Duration) -> Result<Vec<MdnsHost>, MdnsError> {

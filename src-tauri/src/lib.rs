@@ -152,7 +152,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
     let store = Store::load(data_dir.join(HOSTS_FILE))?;
-    let settings = SettingsStore::load(data_dir.join(SETTINGS_FILE))?;
+    // 설정은 읽지 못해도 기본값으로 뜬다. 저장된 호스트 목록은 다르다. 읽지 못한 채로 뜨면
+    // 다음 저장이 그 파일을 덮어쓸 수 있어서, 그때는 켜지 않는다.
+    let settings = SettingsStore::load_or_default(data_dir.join(SETTINGS_FILE));
     let user_agent = format!("TailPilot/{}", app.package_info().version);
     let prober = Prober::new(&user_agent)?;
     let local_host = LocalHost::new(&user_agent)?;
@@ -187,9 +189,16 @@ pub fn run() {
     // Tailscale 앱과 OS 설정 화면을 다루는 Kotlin 플러그인을 등록한다.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_bridge::init());
+    // opener 플러그인은 기본값으로 모든 WebView 에 클릭 가로채기 스크립트를 넣는다. 그 스크립트는
+    // `target=_blank` 링크의 기본 동작을 막고 자기 명령을 부르는데, 그 명령은 어느 창에도 허용하지 않았다.
+    // 그대로 두면 원본 Viewer 의 「새 창으로 모니터 열기」 링크가 아무 일도 하지 않는다.
+    // 스크립트를 끄면 새 창 요청이 Viewer 창의 `on_new_window` 로 온다. 우리는 Rust 쪽 `open_url` 만 쓴다.
+    let opener_plugin = tauri_plugin_opener::Builder::new()
+        .open_js_links_on_click(false)
+        .build();
     let app = builder
         .plugin(log_plugin)
-        .plugin(tauri_plugin_opener::init())
+        .plugin(opener_plugin)
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,

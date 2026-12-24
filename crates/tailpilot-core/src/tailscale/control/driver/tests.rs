@@ -1,6 +1,7 @@
 //! `driver.rs` 의 테스트. 모든 명령은 가짜 Tailscale(`fake.rs`)이 받는다. 실제 CLI 는 한 번도 실행하지 않는다.
 
 mod fake;
+mod polled;
 
 use std::path::PathBuf;
 

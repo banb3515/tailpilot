@@ -10,7 +10,9 @@ use tailpilot_core::address::{
     AddressError, HostAddress, HostKind, ParsedInput, Scheme, normalize_token, pairing_path,
     parse_host_input,
 };
-use tailpilot_core::discovery::{DiscoveryOptions, device_from_probe, discover};
+use tailpilot_core::discovery::{
+    DiscoveryOptions, device_from_probe, discover, discover_with_gate, known_device, known_suffix,
+};
 use tailpilot_core::local_host::{self, LocalHost, LocalHostError, LocalHostStatus};
 use tailpilot_core::mdns::{self, MdnsError, MdnsHost};
 use tailpilot_core::model::{DeviceStatus, DiscoveryReport, HostDetails, ProviderState};
@@ -21,7 +23,8 @@ use tailpilot_core::setup::{
 };
 use tailpilot_core::store::{SavedHost, Store, StoreError};
 use tailpilot_core::tailscale::{
-    self, AndroidVpnFacts, TailnetSnapshot, TailscaleControlError, TailscaleError, TailscaleStatus,
+    self, AndroidVpnFacts, PollDecision, PollGate, TailnetSnapshot, TailscaleControlError,
+    TailscaleError, TailscalePhase, TailscaleStatus,
 };
 use tailpilot_core::{Platform, contract, normalize_os};
 
@@ -94,6 +97,22 @@ fn control_entry_points_keep_their_shapes_and_are_send() {
     });
     assert_returns_send_future::<Result<(), TailscaleControlError>, _>(tailscale::open_app);
 
+    // 주기적인 읽기의 문지기. 셸이 하나를 들고 상태 줄과 탐색이 같이 쓴다.
+    let gate = PollGate::new(Platform::Windows);
+    assert_send(&gate);
+    assert_returns_send_future::<TailscaleStatus, _>(|| gate.status());
+    assert_returns_send_future::<Result<TailnetSnapshot, TailscaleError>, _>(|| gate.snapshot());
+    let _: fn(&PollGate) = PollGate::reset;
+    let _: fn(Option<bool>, bool, Option<Duration>) -> PollDecision = tailscale::poll_decision;
+    let _: fn(Option<TailscaleStatus>) -> TailscaleStatus = tailscale::tray_closed_status;
+    assert_eq!(
+        tailscale::TRAY_CLOSED_READ_INTERVAL,
+        Duration::from_secs(60)
+    );
+    let offered = tailscale::tray_closed_status(None);
+    assert_eq!(offered.phase, TailscalePhase::Unreachable);
+    assert!(offered.can_open_app);
+
     let _: fn(&str) -> Result<LocalHost, ProbeError> = LocalHost::new;
     let prober = Prober::new(USER_AGENT).expect("조회기");
     let host = LocalHost::new(USER_AGENT).expect("호스트 창구");
@@ -105,6 +124,7 @@ fn control_entry_points_keep_their_shapes_and_are_send() {
     assert_returns_send_future::<Result<(), LocalHostError>, _>(|| host.open_window());
 
     let _: fn(PathBuf) -> Result<SettingsStore, StoreError> = SettingsStore::load;
+    let _: fn(PathBuf) -> SettingsStore = SettingsStore::load_or_default;
     let _: fn(&SettingsStore) -> AppSettings = SettingsStore::settings;
     let _: fn(&mut SettingsStore, LanDiscovery) -> Result<(), StoreError> =
         SettingsStore::set_lan_discovery;
@@ -259,4 +279,30 @@ async fn discover_can_run_inside_a_spawned_task() {
     assert_eq!(report.mdns, ProviderState::Unsupported);
     let updates = updates.lock().expect("잠금");
     assert_eq!(updates.last(), Some(&report));
+}
+
+/// 셸은 문지기를 앱 상태에 두고 탐색에 빌려준다. Tailscale 을 쓰지 않는 탐색이라 아무것도 실행하지 않는다.
+#[tokio::test]
+async fn gated_discover_can_run_inside_a_spawned_task() {
+    let gate = Arc::new(PollGate::new(Platform::Windows));
+    let lent = Arc::clone(&gate);
+    let task = tokio::spawn(async move {
+        let prober = Prober::new(USER_AGENT).expect("조회기");
+        let options = DiscoveryOptions {
+            use_tailscale: false,
+            use_mdns: false,
+            ..DiscoveryOptions::default()
+        };
+        discover_with_gate(&[], &options, &prober, &lent, &|_| {}).await
+    });
+    let report = task.await.expect("작업");
+
+    assert!(report.complete);
+    assert_eq!(report.tailnet.provider, ProviderState::Unsupported);
+    // 진행 중인 보고서가 없으면 아는 장치도, 접미사도 없다.
+    assert_eq!(
+        known_device(None, Some(&report), "https://desk.tail1234.ts.net:7443"),
+        None
+    );
+    assert_eq!(known_suffix(Some(&report), None), None);
 }

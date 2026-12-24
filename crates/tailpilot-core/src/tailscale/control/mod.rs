@@ -80,6 +80,28 @@ pub async fn open_app() -> Result<(), TailscaleControlError> {
     }
 }
 
+/// Windows 에서 Tailscale 트레이 앱이 떠 있는가. 주기적인 읽기를 줄일지 정하는 데 쓴다(`tailscale::poll`).
+///
+/// 프로세스 목록만 보고 Tailscale 백엔드에는 연결하지 않는다. 다른 플랫폼에서는 아무것도 실행하지 않고
+/// `None` 이다. 트레이 앱을 찾지 못했거나 목록을 읽지 못했을 때도 `None` 이다.
+pub(crate) async fn tray_app_running() -> Option<bool> {
+    if DesktopOs::current() != Some(DesktopOs::Windows) {
+        return None;
+    }
+    controller()?.tray_state().await
+}
+
+/// 주기적으로 읽는 상태. `tray_running` 은 [`tray_app_running`] 의 결과다.
+///
+/// 트레이 앱이 꺼져 있을 때(`Some(false)`)만 [`status`] 와 다르다. 그때는 CLI 를 한 번만 실행하고,
+/// 연결돼 있지 않으면 계정 목록을 읽지 않는다.
+pub(crate) async fn polled_status(tray_running: Option<bool>) -> TailscaleStatus {
+    match controller() {
+        Some(controller) => controller.polled_status(tray_running).await,
+        None => unsupported_status(),
+    }
+}
+
 /// 이 기기의 실제 Tailscale 을 다루는 조작기. CLI 가 없는 플랫폼(Android, iOS)에서는 `None`.
 fn controller() -> Option<Controller<SystemRunner>> {
     let os = DesktopOs::current()?;

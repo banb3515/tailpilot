@@ -170,7 +170,7 @@ fn item_ids(platform: Platform) -> &'static [SetupItemId] {
             SetupItemId::Paste,
         ],
         Platform::Windows | Platform::Linux => &[SetupItemId::Tailscale, SetupItemId::LanDiscovery],
-        // LAN / VPN 모드 호스트는 권한 없이 주소나 QR 로 추가한다.
+        // LAN / VPN 모드 호스트는 권한 없이 주소나 공유 URL 로 추가한다.
         Platform::Android | Platform::Ios => &[SetupItemId::Tailscale],
     }
 }

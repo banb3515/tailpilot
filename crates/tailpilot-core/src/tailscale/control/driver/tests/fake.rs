@@ -64,6 +64,8 @@ pub(super) struct World {
     /// 남은 `Starting` 응답 수. 다 쓰면 `Running` 이 된다.
     pub(super) starting_reads: usize,
     pub(super) tray_running: bool,
+    /// `tasklist` 가 실패한다(떠 있는지 알 수 없다).
+    pub(super) tasklist_fails: bool,
     /// 트레이 앱을 띄우면 바뀌는 `BackendState`.
     pub(super) after_tray_launch: Option<&'static str>,
     /// `open` 이 실패하는 횟수.
@@ -84,6 +86,7 @@ impl Default for World {
             listing_after_switch: None,
             starting_reads: 0,
             tray_running: true,
+            tasklist_fails: false,
             after_tray_launch: None,
             open_failures: 0,
         }
@@ -142,6 +145,7 @@ impl FakeTailscale {
                 }
                 exited(0, "Success.\n", "")
             }
+            ("tasklist.exe", _) if world.tasklist_fails => exited(1, "", "ERROR: Access denied\n"),
             ("tasklist.exe", _) => exited(0, &tasklist(&world), ""),
             ("open", _) if world.open_failures > 0 => {
                 world.open_failures -= 1;
