@@ -4,6 +4,8 @@ description = "TailPilot 의 플랫폼 독립 로직: 주소 해석, 장치 탐�
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]

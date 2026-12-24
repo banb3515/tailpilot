@@ -1,0 +1,14 @@
+# 글 파일의 줄바꿈을 LF 로 고정한다.
+# Windows 의 Git 은 기본값(core.autocrlf)으로 체크아웃할 때 CRLF 로 바꾼다. 그러면 `include_str!` 로
+# 앱에 넣는 shim 과, 테스트가 내용을 그대로 읽는 파일(build.rs, capabilities, 테스트 자료)이 플랫폼마다
+# 달라진다. 여기서 고정해 두면 어느 컴퓨터에서 받아도 같은 바이트다.
+* text=auto eol=lf
+
+# Windows 배치 파일만 CRLF 로 받는다(cmd.exe 는 LF 만 있는 배치 파일에서 레이블을 놓칠 수 있다).
+*.bat text eol=crlf
+
+# 바이너리. 줄바꿈을 건드리지 않고 diff 도 내지 않는다.
+*.png binary
+*.ico binary
+*.icns binary
+*.jar binary

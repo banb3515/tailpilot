@@ -16,3 +16,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# 빌드 스크립트와 proc-macro 는 심볼을 남긴다. 함께 지우면 macOS 27 에서
+# proc-macro dylib 이 로드되지 않아(mis-aligned) 릴리스 빌드가 실패한다.
+[profile.release.build-override]
+strip = false
