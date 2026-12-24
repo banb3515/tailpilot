@@ -31,6 +31,9 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
+  # 로컬에서 검사한 버전에 고정한다. stable 을 그대로 쓰면 새 버전의 린트 경고(-D warnings)로
+  # 코드가 그대로여도 CI 가 깨질 수 있다. 올릴 때는 로컬에서 clippy 와 테스트를 먼저 돌린다.
+  RUST_VERSION: "1.96.0"
   # 결과물을 보관하는 날 수(기본값은 90일). 오래 둘 것은 릴리스에 붙으므로 줄여 둔다.
   ARTIFACT_RETENTION_DAYS: 30
 
@@ -52,8 +55,8 @@ jobs:
 
       - name: Rust 도구 준비
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
 
       - name: cargo 캐시
         uses: Swatinem/rust-cache@v2
@@ -100,8 +103,8 @@ jobs:
 
       - name: Rust 도구 준비
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
 
       - name: cargo 캐시
         uses: Swatinem/rust-cache@v2
@@ -148,14 +151,28 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      # 세 가지 결과물이 모두 있을 때만 만든다. 하나라도 빠졌으면 빈 초안이나 반쪽 초안을 남기지 않는다.
+      # --draft: 공개하지 않는다. --verify-tag: 태그가 원격에 없으면 새로 만들지 않고 멈춘다.
+      # 같은 태그의 릴리스(초안 포함)가 이미 있으면 gh 가 실패한다. 덮어쓰지 않는다.
       - name: 초안 릴리스 만들기
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.tar.gz' \) -print0 \
-            | xargs -0 gh release create "$TAG" --repo "$REPO" --draft --generate-notes --title "$TAG"
+          files=()
+          for pattern in '*.dmg' '*.tar.gz' '*.exe'; do
+            found=0
+            while IFS= read -r -d '' file; do
+              files+=("$file")
+              found=$((found + 1))
+            done < <(find artifacts -type f -name "$pattern" -print0)
+            if [ "$found" -eq 0 ]; then
+              echo "::error::받은 결과물에 ${pattern} 파일이 없다"
+              exit 1
+            fi
+          done
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --generate-notes --title "$TAG" "${files[@]}"
 
   # 직접 실행하면서 android 를 켰을 때만 돈다. 태그로는 돌지 않는다.
   # 전제: `pnpm tauri android init` 으로 만든 src-tauri/gen/android 가 저장소에 커밋돼 있어야 한다.
@@ -192,13 +209,20 @@ jobs:
         with:
           packages: platform-tools ndk;${{ env.NDK_VERSION }}
 
+      # Tauri CLI 는 NDK_HOME 에서 NDK 를 찾는다.
       - name: NDK 경로 알리기
-        run: echo "NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+        run: |
+          ndk_home="${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          if [ ! -d "$ndk_home" ]; then
+            echo "::error::NDK 폴더가 없다: ${ndk_home}"
+            exit 1
+          fi
+          echo "NDK_HOME=${ndk_home}" >> "$GITHUB_ENV"
 
       - name: Rust 도구 준비
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
           rustup target add aarch64-linux-android
 
       - name: cargo 캐시
@@ -227,6 +251,15 @@ jobs:
           else
             pnpm tauri android build --apk --target aarch64
           fi
+
+      # JVM 에서 도는 Kotlin 단위 테스트(app/src/test). 반드시 APK 빌드 뒤에 둔다.
+      # Gradle 이 설정을 읽을 때 필요한 tauri.settings.gradle 과 app/tauri.build.gradle.kts,
+      # 그리고 generated/ 아래의 Kotlin 소스는 저장소에 없고 APK 빌드의 Rust 빌드 스크립트가 만든다.
+      # 이 태스크 자체는 Rust 를 다시 빌드하지 않는다(rustBuild* 는 JNI 라이브러리를 합치는 태스크에만 걸려 있다).
+      # 테스트가 실패하면 APK 를 올리지 않는다.
+      - name: Kotlin 단위 테스트
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :app:testArm64DebugUnitTest --console=plain
 
       - name: 결과물 올리기
         uses: actions/upload-artifact@v7
