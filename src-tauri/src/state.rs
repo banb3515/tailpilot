@@ -1,20 +1,41 @@
-//! 앱 전체가 공유하는 상태. 모두 메모리에만 있고, 디스크에 남는 것은 `Store` 뿐이다.
+//! 앱 전체가 공유하는 상태. 디스크에 남는 것은 `Store`(hosts.json)와 `SettingsStore`(settings.json)뿐이다.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
+use std::time::Duration;
 
-use tailpilot_core::model::DiscoveryReport;
+use tailpilot_core::local_host::LocalHost;
+use tailpilot_core::model::{DiscoveryReport, ProviderState};
 use tailpilot_core::probe::Prober;
+use tailpilot_core::setup::{AppSettings, SettingsStore};
 use tailpilot_core::store::{SavedHost, Store};
 #[cfg(mobile)]
 use tauri::Url;
+use tokio::sync::watch;
 
+use crate::tailscale::TailscaleState;
 use crate::viewer_registry::ViewerRegistry;
+
+/// 이 기기의 tailnet 이름(MagicDNS 전체 이름). Tailscale 이 꺼져 있으면 이름이 없다.
+pub type SelfName = Option<String>;
 
 pub struct AppState {
     store: Mutex<Store>,
+    settings: Mutex<SettingsStore>,
     pub prober: Prober,
+    /// 이 기기의 TailRemote 호스트 창구. 진행 중인 「시작」을 기억하므로 하나를 계속 쓴다.
+    pub local_host: LocalHost,
+    pub tailscale: TailscaleState,
     last_report: RwLock<Option<DiscoveryReport>>,
+    /// 마지막으로 끝까지 돈 탐색의 결과. 진행 중인 보고서에는 아직 mDNS 결과가 없어서,
+    /// 권한 안내처럼 「탐색이 무엇을 찾았는가」를 봐야 하는 곳은 이쪽을 쓴다.
+    last_complete_report: RwLock<Option<DiscoveryReport>>,
+    /// 탐색이 Tailscale 에게서 들은 이 기기의 이름. 아직 들은 적이 없으면 바깥이 `None` 이다.
+    self_name: watch::Sender<Option<SelfName>>,
+    /// 이보다 먼저 시작한 탐색(`started_at`)이 알려 주는 이름은 받지 않는다.
+    /// Tailscale 계정을 바꾸기 전에 시작한 탐색이 예전 tailnet 의 이름을 다시 써 넣지 못하게 한다.
+    self_name_not_before: AtomicU64,
     /// 탐색은 한 번에 하나만 돈다. 진행 중에 들어온 요청은 끝나기를 기다렸다가 같은 결과를 받는다.
     pub refresh_gate: tokio::sync::Mutex<()>,
     /// 주소와 함께 입력된 LAN 모드 토큰. 다음 연결 한 번에만 쓰고 디스크에 쓰지 않는다.
@@ -27,16 +48,38 @@ pub struct AppState {
 
 /// 다른 스레드가 잠금을 쥔 채 패닉했어도 데이터는 그대로 쓴다.
 /// 여기 상태는 모두 덮어쓰기 가능한 값이라 중간 상태가 남아도 다음 갱신에서 바로잡힌다.
-fn recover<T>(result: Result<T, PoisonError<T>>) -> T {
+pub(crate) fn recover<T>(result: Result<T, PoisonError<T>>) -> T {
     result.unwrap_or_else(PoisonError::into_inner)
 }
 
+/// 보고서가 Tailscale 의 답을 담고 있으면 거기서 이 기기의 이름을 꺼낸다.
+///
+/// 탐색은 Tailscale 결과를 받기 전에도 보고서를 내보내고, 그때의 이름 칸은 비어 있다.
+/// 그 빈칸을 「이름이 없다」로 읽지 않도록, 답을 들은 보고서가 아니면 `None` 을 돌려준다.
+fn settled_self_name(report: &DiscoveryReport) -> Option<SelfName> {
+    let tailnet = &report.tailnet;
+    let heard_from_tailscale =
+        tailnet.self_name.is_some() || tailnet.provider != ProviderState::Ok || report.complete;
+    heard_from_tailscale.then(|| tailnet.self_name.clone())
+}
+
 impl AppState {
-    pub fn new(store: Store, prober: Prober) -> Self {
+    pub fn new(
+        store: Store,
+        settings: SettingsStore,
+        prober: Prober,
+        local_host: LocalHost,
+    ) -> Self {
         Self {
             store: Mutex::new(store),
+            settings: Mutex::new(settings),
             prober,
+            local_host,
+            tailscale: TailscaleState::default(),
             last_report: RwLock::new(None),
+            last_complete_report: RwLock::new(None),
+            self_name: watch::Sender::new(None),
+            self_name_not_before: AtomicU64::new(0),
             refresh_gate: tokio::sync::Mutex::new(()),
             pending_tokens: Mutex::new(HashMap::new()),
             viewers: Mutex::new(ViewerRegistry::default()),
@@ -53,6 +96,14 @@ impl AppState {
         self.store().hosts().to_vec()
     }
 
+    pub fn settings(&self) -> MutexGuard<'_, SettingsStore> {
+        recover(self.settings.lock())
+    }
+
+    pub fn app_settings(&self) -> AppSettings {
+        self.settings().settings()
+    }
+
     pub fn viewers(&self) -> MutexGuard<'_, ViewerRegistry> {
         recover(self.viewers.lock())
     }
@@ -61,7 +112,19 @@ impl AppState {
         recover(self.last_report.read()).clone()
     }
 
+    /// 마지막으로 끝까지 돈 탐색의 결과. 아직 없으면 `None`.
+    pub fn complete_report(&self) -> Option<DiscoveryReport> {
+        recover(self.last_complete_report.read()).clone()
+    }
+
     pub fn set_report(&self, report: DiscoveryReport) {
+        let is_current = report.started_at >= self.self_name_not_before.load(Ordering::SeqCst);
+        if let Some(name) = settled_self_name(&report).filter(|_| is_current) {
+            self.self_name.send_replace(Some(name));
+        }
+        if report.complete {
+            *recover(self.last_complete_report.write()) = Some(report.clone());
+        }
         *recover(self.last_report.write()) = Some(report);
     }
 
@@ -74,6 +137,33 @@ impl AppState {
         let report = guard.as_mut()?;
         change(report);
         Some(report.clone())
+    }
+
+    /// 이 기기의 tailnet 이름. 앱을 막 켜서 탐색이 아직 Tailscale 의 답을 듣지 못했으면
+    /// `wait` 까지 기다린다. 그래도 모르면 이름이 없는 것으로 본다.
+    pub async fn self_name(&self, wait: Duration) -> SelfName {
+        let mut updates = self.self_name.subscribe();
+        match tokio::time::timeout(wait, updates.wait_for(Option::is_some)).await {
+            Ok(Ok(known)) => known.clone().flatten(),
+            // 보내는 쪽(`self`)이 살아 있으므로 채널이 닫히는 일은 없다. 남는 경우는 시간 초과다.
+            Ok(Err(_)) | Err(_) => None,
+        }
+    }
+
+    /// 이 기기의 tailnet 이름을 「아직 모름」으로 되돌린다. Tailscale 을 연결하거나 계정을 바꾼 뒤에 부른다.
+    ///
+    /// 그때 이름이 생기거나 달라진다. 예전 이름으로 이 기기의 호스트를 살피면 닿지 않아서
+    /// 멀쩡한 호스트에 문제가 있다고 나온다. 그래서 지금까지 시작한 탐색이 알려 주는 이름은 버리고,
+    /// 다음에 시작하는 탐색의 답을 기다린다.
+    pub fn forget_self_name(&self) {
+        let newest = recover(self.last_report.read())
+            .as_ref()
+            .map(|report| report.started_at);
+        if let Some(started_at) = newest {
+            self.self_name_not_before
+                .store(started_at.saturating_add(1), Ordering::SeqCst);
+        }
+        self.self_name.send_replace(None);
     }
 
     pub fn remember_token(&self, origin: &str, token: String) {
@@ -96,5 +186,172 @@ impl AppState {
     #[cfg(mobile)]
     pub fn set_home_url(&self, url: Url) {
         *recover(self.home_url.lock()) = Some(url);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tailpilot_core::model::TailnetInfo;
+
+    use super::*;
+    use crate::test_support::TestApp;
+
+    const SELF: &str = "desk.tail1234.ts.net";
+    const NO_WAIT: Duration = Duration::ZERO;
+    const SHORT_WAIT: Duration = Duration::from_millis(20);
+    const LONG_WAIT: Duration = Duration::from_secs(5);
+
+    fn report(provider: ProviderState, self_name: Option<&str>, complete: bool) -> DiscoveryReport {
+        DiscoveryReport {
+            devices: Vec::new(),
+            tailnet: TailnetInfo {
+                self_name: self_name.map(str::to_string),
+                ..TailnetInfo::without_snapshot(provider)
+            },
+            mdns: ProviderState::Ok,
+            complete,
+            started_at: 0,
+        }
+    }
+
+    /// `started_at` 에 시작한 탐색이 이름을 알려 준 보고서.
+    fn named_report(started_at: u64, self_name: &str, complete: bool) -> DiscoveryReport {
+        DiscoveryReport {
+            started_at,
+            ..report(ProviderState::Ok, Some(self_name), complete)
+        }
+    }
+
+    #[tokio::test]
+    async fn starting_discovery_does_not_erase_the_known_name() {
+        let app = TestApp::new();
+        app.state
+            .set_report(report(ProviderState::Ok, Some(SELF), true));
+        // 다음 탐색이 막 시작돼, 이름 칸이 빈 보고서가 먼저 온다.
+        app.state.set_report(report(ProviderState::Ok, None, false));
+        assert_eq!(app.state.self_name(NO_WAIT).await.as_deref(), Some(SELF));
+    }
+
+    #[tokio::test]
+    async fn name_is_dropped_once_tailscale_says_it_is_not_running() {
+        let app = TestApp::new();
+        app.state
+            .set_report(report(ProviderState::Ok, Some(SELF), true));
+        let stopped = ProviderState::NotRunning {
+            detail: "Stopped".into(),
+        };
+        app.state.set_report(report(stopped, None, false));
+        assert_eq!(app.state.self_name(NO_WAIT).await, None);
+    }
+
+    #[tokio::test]
+    async fn forgotten_name_is_not_restored_by_a_discovery_that_started_earlier() {
+        const OLD: &str = "desk.old1234.ts.net";
+        const EARLIER: u64 = 1_000;
+        const LATER: u64 = 2_000;
+        let app = TestApp::new();
+        app.state.set_report(named_report(EARLIER, OLD, false));
+        assert_eq!(app.state.self_name(NO_WAIT).await.as_deref(), Some(OLD));
+
+        // 계정을 바꿨다. 그 전에 시작한 탐색은 예전 tailnet 의 이름을 계속 알려 온다.
+        app.state.forget_self_name();
+        assert_eq!(app.state.self_name(NO_WAIT).await, None);
+        app.state.set_report(named_report(EARLIER, OLD, true));
+        assert_eq!(app.state.self_name(NO_WAIT).await, None);
+        // 보고서 자체는 평소대로 보관한다.
+        assert_eq!(app.state.report(), Some(named_report(EARLIER, OLD, true)));
+
+        app.state.set_report(named_report(LATER, SELF, false));
+        assert_eq!(app.state.self_name(NO_WAIT).await.as_deref(), Some(SELF));
+    }
+
+    #[tokio::test]
+    async fn reader_waits_for_the_next_discovery_after_the_name_is_forgotten() {
+        let app = TestApp::new();
+        app.state
+            .set_report(named_report(1, "desk.old1234.ts.net", true));
+        app.state.forget_self_name();
+        let reader = app.state.self_name(LONG_WAIT);
+        let discovery = async {
+            tokio::task::yield_now().await;
+            app.state.set_report(named_report(2, SELF, false));
+        };
+        let (name, ()) = tokio::join!(reader, discovery);
+        assert_eq!(name.as_deref(), Some(SELF));
+    }
+
+    #[tokio::test]
+    async fn forgetting_before_any_discovery_keeps_accepting_the_first_one() {
+        let app = TestApp::new();
+        app.state.forget_self_name();
+        app.state
+            .set_report(report(ProviderState::Ok, Some(SELF), false));
+        assert_eq!(app.state.self_name(NO_WAIT).await.as_deref(), Some(SELF));
+    }
+
+    #[tokio::test]
+    async fn first_reader_waits_for_the_first_tailscale_answer() {
+        let app = TestApp::new();
+        let reader = app.state.self_name(LONG_WAIT);
+        let discovery = async {
+            tokio::task::yield_now().await;
+            app.state.set_report(report(ProviderState::Ok, None, false));
+            tokio::task::yield_now().await;
+            app.state
+                .set_report(report(ProviderState::Ok, Some(SELF), false));
+        };
+        let (name, ()) = tokio::join!(reader, discovery);
+        assert_eq!(name.as_deref(), Some(SELF));
+    }
+
+    #[tokio::test]
+    async fn reader_gives_up_when_no_discovery_answers_in_time() {
+        let app = TestApp::new();
+        assert_eq!(app.state.self_name(SHORT_WAIT).await, None);
+    }
+
+    #[test]
+    fn finished_discovery_is_kept_while_the_next_one_runs() {
+        let app = TestApp::new();
+        assert_eq!(app.state.complete_report(), None);
+        let finished = report(ProviderState::Ok, Some(SELF), true);
+        let running = report(ProviderState::Ok, None, false);
+        app.state.set_report(finished.clone());
+        app.state.set_report(running.clone());
+        assert_eq!(app.state.complete_report(), Some(finished));
+        assert_eq!(app.state.report(), Some(running));
+    }
+
+    #[test]
+    fn report_before_the_tailscale_answer_says_nothing_about_the_name() {
+        // 탐색이 막 시작됐을 때의 보고서: 상태는 `ok` 자리표시이고 이름은 비어 있다.
+        assert_eq!(
+            settled_self_name(&report(ProviderState::Ok, None, false)),
+            None
+        );
+    }
+
+    #[test]
+    fn report_with_a_name_settles_it_even_while_discovery_runs() {
+        assert_eq!(
+            settled_self_name(&report(ProviderState::Ok, Some(SELF), false)),
+            Some(Some(SELF.to_string()))
+        );
+    }
+
+    #[test]
+    fn unavailable_tailscale_or_a_finished_discovery_settles_no_name() {
+        let stopped = ProviderState::NotRunning {
+            detail: "Stopped".into(),
+        };
+        assert_eq!(settled_self_name(&report(stopped, None, false)), Some(None));
+        assert_eq!(
+            settled_self_name(&report(ProviderState::NotInstalled, None, false)),
+            Some(None)
+        );
+        assert_eq!(
+            settled_self_name(&report(ProviderState::Ok, None, true)),
+            Some(None)
+        );
     }
 }

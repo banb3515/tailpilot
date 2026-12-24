@@ -1,0 +1,222 @@
+//! 권한과 설정 안내(`docs/ARCHITECTURE.md` 12절).
+//!
+//! 처음 실행하면 「시작하기 전에」를 한 번 보여 주고, 같은 내용을 「권한 및 설정」에서 다시 볼 수 있다.
+//! 여기서는 플랫폼마다 어떤 항목을 어떤 상태로 보여 줄지만 정한다. OS 설정을 여는 주소는 셸이 가진다.
+//!
+//! 권한을 받았는지 OS 가 알려 주지 않는 항목은 `unknown` 으로 둔다. 추측해서 「허용됨」이라고 하지 않는다.
+
+mod settings;
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{DeviceSource, DiscoveryReport, ProviderState};
+use crate::platform::Platform;
+use crate::tailscale::{TailscalePhase, TailscaleStatus};
+
+pub use settings::{AppSettings, SettingsStore};
+
+/// 지금의 「시작하기 전에」 안내 버전. 안내할 내용이 달라져 다시 보여 줘야 하면 올린다.
+pub const ONBOARDING_VERSION: u32 = 1;
+
+/// 같은 네트워크 검색(mDNS)을 할지.
+///
+/// `on` 일 때만 검색이 돈다. 기본값 `ask` 에서는 돌지 않으므로 OS 권한 창도 뜨지 않는다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LanDiscovery {
+    /// 아직 묻지 않았다.
+    #[default]
+    Ask,
+    On,
+    Off,
+}
+
+impl LanDiscovery {
+    /// 탐색에서 같은 네트워크 검색을 돌려도 되는가.
+    pub const fn is_on(self) -> bool {
+        matches!(self, Self::On)
+    }
+}
+
+/// 안내 항목.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SetupItemId {
+    /// Tailscale 모드 장치 목록과 연결.
+    Tailscale,
+    /// 같은 네트워크의 장치 검색. macOS 「로컬 네트워크」 권한, Windows 방화벽 허용.
+    LanDiscovery,
+    /// macOS: 받은 파일을 다운로드 폴더에 저장.
+    Downloads,
+    /// macOS: 원격으로 붙여넣기(「다른 앱에서 붙여넣기」).
+    Paste,
+}
+
+/// 안내 항목의 상태.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SetupState {
+    Ok,
+    /// 사용자가 해 줘야 쓸 수 있다.
+    Needed,
+    /// 안 해도 되는 선택 기능이다.
+    Optional,
+    /// 막혀 있다.
+    Denied,
+    /// OS 가 알려 주지 않아 알 수 없다.
+    Unknown,
+}
+
+/// 셸이 열어 줄 OS 설정 화면. 실제 주소는 셸 안의 고정 목록에 있다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsTarget {
+    /// macOS: 개인정보 보호 및 보안 > 로컬 네트워크.
+    LocalNetwork,
+    /// macOS: 개인정보 보호 및 보안 > 파일 및 폴더.
+    FilesAndFolders,
+    /// macOS: 개인정보 보호 및 보안 > 다른 앱에서 붙여넣기.
+    Paste,
+    /// Windows: 방화벽에서 허용되는 앱.
+    FirewallApps,
+    /// Android: 이 앱의 정보 화면.
+    AppDetails,
+    /// Android: VPN 설정.
+    Vpn,
+}
+
+/// 안내 항목 하나.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupItem {
+    pub id: SetupItemId,
+    pub state: SetupState,
+}
+
+/// 안내 화면에 필요한 전부.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupStatus {
+    pub platform: Platform,
+    /// 지금 버전의 「시작하기 전에」를 이미 보았는가.
+    pub onboarding_seen: bool,
+    pub lan_discovery: LanDiscovery,
+    /// 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로.
+    pub items: Vec<SetupItem>,
+}
+
+/// 안내 항목을 정하는 데 쓰는 재료.
+#[derive(Debug, Clone, Copy)]
+pub struct SetupInputs<'a> {
+    pub platform: Platform,
+    pub settings: AppSettings,
+    pub tailscale: &'a TailscaleStatus,
+    /// 마지막 탐색의 mDNS 상태. 아직 탐색한 적이 없으면 `None`.
+    pub mdns: Option<&'a ProviderState>,
+    /// 마지막 탐색에서 같은 네트워크 검색으로 찾은 장치가 있었는가.
+    /// 하나라도 찾았다면 OS 가 검색을 허용한 것이다.
+    pub mdns_found_host: bool,
+}
+
+impl<'a> SetupInputs<'a> {
+    /// 마지막 탐색 결과에서 mDNS 쪽 재료를 꺼내 묶는다.
+    pub fn from_report(
+        platform: Platform,
+        settings: AppSettings,
+        tailscale: &'a TailscaleStatus,
+        last_report: Option<&'a DiscoveryReport>,
+    ) -> Self {
+        Self {
+            platform,
+            settings,
+            tailscale,
+            mdns: last_report.map(|report| &report.mdns),
+            mdns_found_host: last_report.is_some_and(found_by_mdns),
+        }
+    }
+}
+
+fn found_by_mdns(report: &DiscoveryReport) -> bool {
+    report
+        .devices
+        .iter()
+        .any(|device| device.sources.contains(&DeviceSource::Mdns))
+}
+
+/// 이 플랫폼의 안내 항목과 상태를 만든다.
+pub fn build_setup_status(inputs: &SetupInputs<'_>) -> SetupStatus {
+    let items = item_ids(inputs.platform)
+        .iter()
+        .map(|&id| SetupItem {
+            id,
+            state: item_state(id, inputs),
+        })
+        .collect();
+    SetupStatus {
+        platform: inputs.platform,
+        onboarding_seen: inputs.settings.onboarding_seen(),
+        lan_discovery: inputs.settings.lan_discovery,
+        items,
+    }
+}
+
+/// 플랫폼별 항목. 보여 줄 순서다.
+fn item_ids(platform: Platform) -> &'static [SetupItemId] {
+    match platform {
+        Platform::Macos => &[
+            SetupItemId::Tailscale,
+            SetupItemId::LanDiscovery,
+            SetupItemId::Downloads,
+            SetupItemId::Paste,
+        ],
+        Platform::Windows | Platform::Linux => &[SetupItemId::Tailscale, SetupItemId::LanDiscovery],
+        // LAN / VPN 모드 호스트는 권한 없이 주소나 QR 로 추가한다.
+        Platform::Android | Platform::Ios => &[SetupItemId::Tailscale],
+    }
+}
+
+fn item_state(id: SetupItemId, inputs: &SetupInputs<'_>) -> SetupState {
+    match id {
+        SetupItemId::Tailscale => tailscale_state(inputs.tailscale),
+        SetupItemId::LanDiscovery => lan_discovery_state(inputs),
+        // 다운로드 폴더와 클립보드는 처음 쓸 때 OS 가 묻고, 결과를 물어볼 방법이 없다.
+        SetupItemId::Downloads | SetupItemId::Paste => SetupState::Unknown,
+    }
+}
+
+fn tailscale_state(status: &TailscaleStatus) -> SetupState {
+    match status.phase {
+        TailscalePhase::Running => SetupState::Ok,
+        TailscalePhase::Stopped
+        | TailscalePhase::NeedsLogin
+        | TailscalePhase::NeedsApproval
+        | TailscalePhase::Unreachable
+        | TailscalePhase::NotInstalled => SetupState::Needed,
+        TailscalePhase::AccessDenied | TailscalePhase::InUseOtherUser => SetupState::Denied,
+        TailscalePhase::Starting | TailscalePhase::Error => SetupState::Unknown,
+        // Android: VPN 이 켜져 있고 Tailscale 것으로 보일 때만 된 것으로 본다.
+        TailscalePhase::Unknown => match (status.vpn_active, status.vpn_looks_like_tailscale) {
+            (Some(true), Some(true)) => SetupState::Ok,
+            (Some(_), _) => SetupState::Needed,
+            (None, _) => SetupState::Unknown,
+        },
+    }
+}
+
+fn lan_discovery_state(inputs: &SetupInputs<'_>) -> SetupState {
+    if !inputs.settings.lan_discovery.is_on() {
+        return SetupState::Optional;
+    }
+    let browsed = matches!(inputs.mdns, Some(ProviderState::Ok));
+    // macOS 와 Windows 는 막혀 있어도 검색이 오류 없이 빈 결과로 끝난다.
+    // 그래서 장치를 실제로 찾았을 때만 허용된 것으로 본다. Linux 에는 묻는 권한이 없다.
+    let permission_free = inputs.platform == Platform::Linux;
+    if browsed && (inputs.mdns_found_host || permission_free) {
+        SetupState::Ok
+    } else {
+        SetupState::Unknown
+    }
+}
+
+#[cfg(test)]
+mod tests;

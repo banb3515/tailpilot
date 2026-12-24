@@ -1,0 +1,266 @@
+/* 목록 위아래에 붙는 상태 줄: 위는 이 기기의 Tailscale, 아래는 이 기기의 TailRemote 호스트. */
+.ts-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  /* 버튼이 있든 없든 높이가 같아야 상태가 바뀔 때 목록이 위아래로 움직이지 않는다. */
+  min-height: calc(var(--control-height) + 13px);
+  padding: 6px var(--gutter-right) 6px var(--gutter-left);
+  border-bottom: 1px solid var(--border);
+}
+
+.ts-bar--warning {
+  border-bottom-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.ts-bar--danger {
+  border-bottom-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.ts-bar__icon {
+  color: var(--text-muted);
+}
+
+.ts-bar--ok .ts-bar__icon {
+  color: var(--success);
+}
+
+.ts-bar--warning .ts-bar__icon {
+  color: var(--warning);
+}
+
+.ts-bar--danger .ts-bar__icon {
+  color: var(--danger);
+}
+
+/* 설명이 붙어 여러 줄이 되면 아이콘을 첫 줄에 맞춘다. 버튼은 가운데에 남는다. */
+.ts-bar:has(.ts-bar__body, .ts-bar__detail) {
+  align-items: start;
+}
+
+.ts-bar:has(.ts-bar__body, .ts-bar__detail) .ts-bar__actions {
+  align-self: center;
+}
+
+.ts-bar__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-weight: 600;
+}
+
+.ts-bar__tailnet {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-bar__body {
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+
+.ts-bar__detail {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ts-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+}
+
+.ts-bar__actions:empty {
+  display: none;
+}
+
+/*
+ * 계정 메뉴를 여는 버튼: 지금 쓰는 계정 이름과 펼침 표시. 이름이 길면 줄인다.
+ * 넓은 창에서는 폭을 고정값으로 막는다. 퍼센트로 막으면 버튼 칸(auto)의 폭이 긴 이름 그대로 계산돼 글자 칸을 밀어낸다.
+ */
+.account-trigger {
+  gap: 4px;
+  max-width: 240px;
+  padding-right: 8px;
+}
+
+.account-trigger__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.local-host {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: calc(var(--control-height) + 13px);
+  padding: 6px var(--gutter-right) 6px var(--gutter-left);
+  border-top: 1px solid var(--border);
+}
+
+.local-host__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 설명이 붙어 여러 줄이 되면 이름표를 첫 줄에 맞춘다. */
+.local-host:has(.local-host__hint, .local-host__issues, .local-host__error) .local-host__label {
+  align-self: start;
+  padding-top: 1px;
+}
+
+.local-host__status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-weight: 500;
+}
+
+/* 아이콘(16px)을 글자 첫 줄의 가운데에 맞춘다. */
+.local-host__icon {
+  flex: none;
+  padding-top: calc((1.45em - 16px) / 2);
+  color: var(--text-muted);
+}
+
+.local-host__version {
+  margin-left: 2px;
+}
+
+.local-host--running .local-host__icon {
+  color: var(--success);
+}
+
+.local-host--needsAttention .local-host__icon,
+.local-host--runningWithIssues .local-host__icon {
+  color: var(--warning);
+}
+
+.local-host__version,
+.local-host__hint,
+.local-host__issues {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+/* 문제 줄은 상태 글자의 왼쪽 끝(아이콘 16px + 간격 6px)에 맞춘다. */
+.local-host__hint,
+.local-host__issues,
+.local-host__error {
+  margin: 1px 0 0;
+  padding-left: 22px;
+}
+
+.local-host__issues {
+  list-style: none;
+}
+
+.local-host__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 1px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.local-host__error > .icon {
+  margin: 2px 1px 0;
+}
+
+.local-host__error-detail {
+  display: block;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.local-host__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.local-host__actions:empty {
+  display: none;
+}
+
+/*
+ * 「시작」 버튼은 카드(흰 바탕)가 아니라 창 바탕 위에 놓인다. 바탕이 그만큼 어두워 강조색 글자의 대비가
+ * 4.5:1 에 못 미치므로, 글자를 한 단계 진한 색으로 쓴다.
+ */
+.local-host .button--tinted {
+  color: var(--accent-hover);
+}
+
+/* 좁은 화면: 버튼을 글자 아래로 내려 글자가 줄 폭을 다 쓰게 한다. */
+@media (max-width: 560px) {
+  .ts-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .ts-bar__actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    margin: 2px 0;
+  }
+
+  /*
+   * 버튼 줄이 글자 칸(폭이 정해진 칸)으로 내려오므로 그 폭까지만 쓰게 한다.
+   * 버튼을 감싼 메뉴 자리(.menu-anchor)도 같이 줄어들 수 있어야 긴 계정 이름이 창 밖으로 나가지 않는다.
+   */
+  .ts-bar__actions > .menu-anchor {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .account-trigger {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /*
+   * 이 기기 줄도 설명이 붙어 길어지면 버튼을 아래로 내린다. 한 줄짜리 상태에서는 버튼이 오른쪽에 남는다.
+   * 설치 안내는 문장도 링크도 길어서, 나란히 두면 문장이 한두 낱말 폭으로 접힌다. 이것도 아래로 내린다.
+   */
+  .local-host--notInstalled,
+  .local-host:has(.local-host__hint, .local-host__issues, .local-host__error) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .local-host--notInstalled .local-host__actions,
+  .local-host:has(.local-host__hint, .local-host__issues, .local-host__error) .local-host__actions {
+    grid-column: 2;
+    margin: 4px 0 2px;
+  }
+}

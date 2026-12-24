@@ -1,5 +1,7 @@
 //! `store.rs` 의 테스트.
 
+use std::ffi::OsString;
+
 use super::*;
 
 const TAILNET_ORIGIN: &str = "https://desk.tail1234.ts.net:7443";

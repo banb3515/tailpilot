@@ -48,6 +48,46 @@ describe('deriveNotices', () => {
     expect(kinds(settled({ tailnet: { ...TAILNET_OK, httpsEnabled: null } }))).toEqual([]);
   });
 
+  it.each([
+    [{ state: 'notRunning', detail: 'Stopped' }],
+    [{ state: 'notInstalled' }],
+  ] as const)('leaves %j to the Tailscale status line when that line is live', (provider) => {
+    const state = settled({ tailnet: tailnet(provider) });
+
+    expect(deriveNotices(state, { tailscalePhase: 'stopped' })).toEqual([]);
+    expect(deriveNotices(state, { tailscalePhase: 'running' })).toEqual([]);
+    expect(deriveNotices(state, { tailscalePhase: null })).toHaveLength(1);
+    expect(deriveScreenStatus(state, { tailscalePhase: 'needsLogin' }).empty).toEqual({ kind: 'none' });
+  });
+
+  it('says only once that the Tailscale state could not be read', () => {
+    const state = settled({ tailnet: tailnet({ state: 'error', detail: 'timed out' }) });
+
+    expect(deriveNotices(state, { tailscalePhase: 'error' })).toEqual([]);
+    expect(deriveNotices(state, { tailscalePhase: 'running' }).map((n) => n.kind)).toEqual(['providerError']);
+  });
+
+  it('still explains what the status line does not cover', () => {
+    const line = { tailscalePhase: 'running' } as const;
+
+    expect(deriveNotices(settled({ tailnet: tailnet({ state: 'unsupported' }) }), line).map((n) => n.kind)).toEqual([
+      'unsupported',
+    ]);
+    expect(
+      deriveNotices(settled({ tailnet: tailnet({ state: 'error', detail: 'timed out' }) }), line).map((n) => n.kind),
+    ).toEqual(['providerError']);
+    expect(deriveNotices(settled({ tailnet: { ...TAILNET_OK, httpsEnabled: false } }), line).map((n) => n.kind)).toEqual([
+      'httpsOff',
+    ]);
+  });
+
+  it('has nothing to say about a provider state this build does not know', () => {
+    const drifted = tailnet({ state: 'needsLogin' } as unknown as ProviderState);
+
+    expect(deriveNotices(settled({ tailnet: drifted }), { tailscalePhase: 'running' })).toEqual([]);
+    expect(deriveNotices(settled({ tailnet: drifted }))).toEqual([]);
+  });
+
   it('reports a failed refresh first, then an mDNS error last', () => {
     const state = settled({
       error: { code: 'internal', message: 'boom' },

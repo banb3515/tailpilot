@@ -4,7 +4,8 @@ import { COMMANDS, EVENTS } from '../lib/backend';
 import { TAILSCALE_DNS_ADMIN_URL, TAILSCALE_DOWNLOAD_URL } from '../lib/notices';
 import type { DiscoveryReport, ProviderState, TailnetInfo } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
-import { TAILNET_OK, makeDevice, makeLanDevice, makeReport } from '../test/factories';
+import { TAILNET_OK, makeDevice, makeLanDevice, makeReport, makeTailscaleStatus } from '../test/factories';
+import type { FakeBackend } from '../test/fakeBackend';
 import { renderApp } from '../test/renderApp';
 
 function tailnet(provider: ProviderState, httpsEnabled: boolean | null = null): TailnetInfo {
@@ -13,29 +14,23 @@ function tailnet(provider: ProviderState, httpsEnabled: boolean | null = null): 
 
 const desk = makeDevice({ name: 'Desk iMac' });
 
-describe('Tailscale status chip', () => {
-  it.each([
-    [{ state: 'ok' }, 'Tailscale 연결됨'],
-    [{ state: 'notRunning', detail: 'Stopped' }, 'Tailscale 꺼짐'],
-    [{ state: 'notInstalled' }, 'Tailscale 없음'],
-    [{ state: 'unsupported' }, 'Tailscale 목록 미지원'],
-    [{ state: 'error', detail: 'timed out' }, 'Tailscale 오류'],
-  ] as const)('shows %j as "%s"', async (provider, label) => {
-    renderApp({ report: makeReport({ tailnet: { ...TAILNET_OK, provider } }) });
+/** `tailscale_status` 를 읽지 못하는 셸. 상태 줄이 말해 줄 수 없으므로 탐색 결과의 알림이 대신 나온다. */
+function withoutTailscaleStatus(backend: FakeBackend): void {
+  backend.on(COMMANDS.tailscaleStatus, () => Promise.reject({ code: 'internal', message: 'no such command' }));
+}
 
-    expect(await within(screen.getByRole('banner')).findByText(label)).toBeInTheDocument();
-  });
+const tailscaleLine = () => within(screen.getByRole('region', { name: 'Tailscale' }));
 
-  it('shows the tailnet suffix when connected', async () => {
-    renderApp();
+describe('before the first results', () => {
+  it('says it is still checking Tailscale and looking for devices', () => {
+    renderApp({
+      configure: (backend) =>
+        backend
+          .on(COMMANDS.refreshDevices, () => new Promise(() => undefined))
+          .on(COMMANDS.tailscaleStatus, () => new Promise(() => undefined)),
+    });
 
-    expect(await within(screen.getByRole('banner')).findByText('tail1234.ts.net')).toBeInTheDocument();
-  });
-
-  it('says it is still checking before the first report', () => {
-    renderApp({ configure: (backend) => backend.on(COMMANDS.refreshDevices, () => new Promise(() => undefined)) });
-
-    expect(within(screen.getByRole('banner')).getByText('Tailscale 확인 중')).toBeInTheDocument();
+    expect(tailscaleLine().getByText('Tailscale 확인 중')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '장치를 찾는 중입니다' })).toBeInTheDocument();
   });
 });
@@ -52,8 +47,25 @@ describe('empty and degraded states', () => {
     expect(screen.getByRole('dialog', { name: '장치 추가' })).toBeInTheDocument();
   });
 
-  it('explains that Tailscale is not running and offers manual add', async () => {
-    renderApp({ report: makeReport({ tailnet: tailnet({ state: 'notRunning', detail: 'Stopped' }) }) });
+  it('leaves the Tailscale state to the status line instead of repeating it in the list', async () => {
+    renderApp({
+      report: makeReport({ tailnet: tailnet({ state: 'notRunning', detail: 'Stopped' }) }),
+      configure: (backend) =>
+        backend.on(COMMANDS.tailscaleStatus, () => makeTailscaleStatus({ phase: 'stopped', canConnect: true })),
+    });
+
+    expect(await tailscaleLine().findByText('Tailscale 연결이 꺼져 있습니다')).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('heading', { name: '연결할 수 있는 장치가 없습니다' })).toBeInTheDocument();
+    expect(main.queryByRole('heading', { name: 'Tailscale 이 실행 중이 아닙니다' })).not.toBeInTheDocument();
+    expect(main.getByRole('button', { name: '장치 추가' })).toBeInTheDocument();
+  });
+
+  it('explains that Tailscale is not running when the status line cannot say so', async () => {
+    renderApp({
+      report: makeReport({ tailnet: tailnet({ state: 'notRunning', detail: 'Stopped' }) }),
+      configure: withoutTailscaleStatus,
+    });
 
     const main = within(screen.getByRole('main'));
     expect(await main.findByRole('heading', { name: 'Tailscale 이 실행 중이 아닙니다' })).toBeInTheDocument();
@@ -62,8 +74,11 @@ describe('empty and degraded states', () => {
     expect(main.getByRole('button', { name: '장치 추가' })).toBeInTheDocument();
   });
 
-  it('explains that Tailscale is not installed and links to the download page', async () => {
-    const { backend, user } = renderApp({ report: makeReport({ tailnet: tailnet({ state: 'notInstalled' }) }) });
+  it('explains that Tailscale is not installed when the status line cannot say so', async () => {
+    const { backend, user } = renderApp({
+      report: makeReport({ tailnet: tailnet({ state: 'notInstalled' }) }),
+      configure: withoutTailscaleStatus,
+    });
 
     const main = within(screen.getByRole('main'));
     expect(await main.findByRole('heading', { name: 'Tailscale 을 찾지 못했습니다' })).toBeInTheDocument();
@@ -102,6 +117,7 @@ describe('empty and degraded states', () => {
         devices: [makeLanDevice()],
         tailnet: tailnet({ state: 'notRunning', detail: 'NeedsLogin' }),
       }),
+      configure: withoutTailscaleStatus,
     });
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Living room PC' })).toBeInTheDocument();
@@ -121,7 +137,6 @@ describe('empty and degraded states', () => {
     });
 
     expect(await screen.findByRole('heading', { name: '장치를 찾지 못했습니다' })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByText('Tailscale 상태 모름')).toBeInTheDocument();
     expect(screen.getByText('문제가 생겼습니다. 잠시 뒤 다시 시도하세요.')).toBeInTheDocument();
     expect(screen.getByText('자세히: discovery crashed')).toBeInTheDocument();
 

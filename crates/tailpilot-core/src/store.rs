@@ -2,22 +2,22 @@
 //!
 //! 토큰은 저장하지 않는다. LAN 모드 인증은 호스트가 WebView 에 심는 1년짜리 쿠키가 기억한다.
 
-use std::ffi::OsString;
+pub(crate) mod file;
+
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::address::{AddressError, HostAddress};
 use crate::lenient::non_empty;
+#[cfg(test)]
+use file::TEMP_SUFFIX;
+use file::{BACKUP_SUFFIX, move_to_backup, read_if_exists, with_suffix, write_atomically};
 
 /// 파일 형식 버전. 필드 뜻이 바뀌면 올린다.
 const FORMAT_VERSION: u32 = 1;
-/// 깨진 파일을 옮겨 둘 때 파일 이름 뒤에 붙이는 말.
-const BACKUP_SUFFIX: &str = ".bak";
-/// 쓰는 도중의 임시 파일 이름 뒤에 붙이는 말.
-const TEMP_SUFFIX: &str = ".tmp";
 
 /// 저장된 호스트 한 대.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,15 +97,11 @@ impl Store {
     /// 일부 항목만 읽지 못하면 나머지는 살리고, 원본을 `.bak` 으로 복사해 둔다.
     /// 다음에 저장할 때 읽지 못한 항목이 파일에서 사라지기 때문이다.
     pub fn load(path: PathBuf) -> Result<Self, StoreError> {
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(Self {
-                    path,
-                    hosts: Vec::new(),
-                });
-            }
-            Err(error) => return Err(io_error(&path, error)),
+        let Some(bytes) = read_if_exists(&path)? else {
+            return Ok(Self {
+                path,
+                hosts: Vec::new(),
+            });
         };
         let hosts = match decode(&bytes) {
             Ok(decoded) => {
@@ -115,12 +111,7 @@ impl Store {
                 decoded.hosts
             }
             Err(reason) => {
-                let backup = with_suffix(&path, BACKUP_SUFFIX);
-                log::warn!(
-                    "저장 파일을 읽을 수 없어 {} 으로 옮기고 빈 목록으로 시작합니다: {reason}",
-                    backup.display()
-                );
-                fs::rename(&path, &backup).map_err(|error| io_error(&path, error))?;
+                move_to_backup(&path, &reason)?;
                 Vec::new()
             }
         };
@@ -212,20 +203,6 @@ impl Store {
     }
 }
 
-fn io_error(path: &Path, source: io::Error) -> StoreError {
-    StoreError::Io {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
-/// 파일 이름 뒤에 말을 붙인 경로(`hosts.json` → `hosts.json.bak`).
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name: OsString = path.as_os_str().to_os_string();
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
 fn canonical_origin(origin: &str) -> Result<String, AddressError> {
     HostAddress::parse_origin(origin).map(|address| address.origin())
 }
@@ -298,34 +275,6 @@ fn encode(hosts: &[SavedHost]) -> Result<Vec<u8>, StoreError> {
         hosts,
     };
     serde_json::to_vec_pretty(&file).map_err(|error| StoreError::Serialize(error.to_string()))
-}
-
-/// 임시 파일에 쓰고 이름을 바꾼다. 쓰는 도중에 꺼져도 원래 파일은 온전하다.
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-    if let Some(parent) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
-    }
-    let temp = with_suffix(path, TEMP_SUFFIX);
-    let written = write_and_sync(&temp, bytes).and_then(|()| fs::rename(&temp, path));
-    if let Err(error) = written {
-        remove_leftover(&temp);
-        return Err(io_error(path, error));
-    }
-    Ok(())
-}
-
-fn write_and_sync(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = fs::File::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
-fn remove_leftover(temp: &Path) {
-    match fs::remove_file(temp) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => log::warn!("임시 파일 {} 을 지우지 못했습니다: {error}", temp.display()),
-    }
 }
 
 #[cfg(test)]

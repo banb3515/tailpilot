@@ -1,0 +1,96 @@
+//! 권한과 설정 안내 (`docs/ARCHITECTURE.md` 12절).
+//!
+//! 같은 네트워크 검색(mDNS)은 설정이 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로
+//! 안내를 읽기 전에 OS 권한 창이 뜨지 않는다. 항목의 상태를 정하는 규칙은 core 가 가진다.
+
+use tailpilot_core::Platform;
+use tailpilot_core::address::HostKind;
+use tailpilot_core::model::DiscoveryReport;
+use tailpilot_core::setup::{
+    AppSettings, LanDiscovery, SettingsTarget, SetupInputs, SetupStatus, build_setup_status,
+};
+use tailpilot_core::tailscale::TailscaleStatus;
+use tauri::{AppHandle, Manager, State};
+
+use crate::error::{CommandError, CommandResult};
+use crate::state::AppState;
+use crate::{settings_target, tailscale};
+
+/// 이번 탐색에서 같은 네트워크 검색을 돌릴지 정한다. 모바일에는 아직 그 검색이 없다.
+pub fn mdns_enabled(is_desktop: bool, mode: LanDiscovery) -> bool {
+    is_desktop && mode.is_on()
+}
+
+/// 호스트를 직접 추가한 뒤의 설정값. LAN / VPN 모드 주소를 넣었다면 같은 네트워크 검색을 켠다.
+fn lan_discovery_after_add(current: LanDiscovery, added: HostKind) -> LanDiscovery {
+    match added {
+        HostKind::Direct => LanDiscovery::On,
+        HostKind::Tailnet => current,
+    }
+}
+
+/// 호스트를 직접 추가했을 때 부른다. 설정을 쓰지 못해도 추가 자체는 끝난 일이라 기록만 남긴다.
+pub fn note_host_added(state: &AppState, added: HostKind) {
+    let mut settings = state.settings();
+    let next = lan_discovery_after_add(settings.settings().lan_discovery, added);
+    if let Err(err) = settings.set_lan_discovery(next) {
+        log::warn!("같은 네트워크 검색 설정을 저장하지 못함: {err}");
+    }
+}
+
+/// 안내 화면의 상태를 만든다. `finished` 는 마지막으로 끝까지 돈 탐색의 결과다.
+fn assemble(
+    platform: Platform,
+    settings: AppSettings,
+    tailscale: &TailscaleStatus,
+    finished: Option<&DiscoveryReport>,
+) -> SetupStatus {
+    build_setup_status(&SetupInputs::from_report(
+        platform, settings, tailscale, finished,
+    ))
+}
+
+async fn current_status(app: &AppHandle) -> SetupStatus {
+    let tailscale = tailscale::current_status(app).await;
+    let state = app.state::<AppState>();
+    let finished = state.complete_report();
+    assemble(
+        Platform::current(),
+        state.app_settings(),
+        &tailscale,
+        finished.as_ref(),
+    )
+}
+
+#[tauri::command]
+pub async fn get_setup_status(app: AppHandle) -> SetupStatus {
+    current_status(&app).await
+}
+
+/// 같은 네트워크 검색을 켜거나 끈다. 켜면 다음 탐색부터 검색이 돌고, 그때 OS 가 권한을 묻는다.
+#[tauri::command]
+pub async fn set_lan_discovery(app: AppHandle, mode: LanDiscovery) -> CommandResult<SetupStatus> {
+    app.state::<AppState>()
+        .settings()
+        .set_lan_discovery(mode)
+        .map_err(CommandError::internal)?;
+    log::info!("같은 네트워크 검색 설정을 바꿈: {mode:?}");
+    Ok(current_status(&app).await)
+}
+
+#[tauri::command]
+pub fn mark_onboarding_seen(state: State<'_, AppState>) -> CommandResult<()> {
+    state
+        .settings()
+        .mark_onboarding_seen()
+        .map_err(CommandError::internal)
+}
+
+/// OS 설정의 해당 화면을 연다. 주소는 받지 않는다. `settings_target` 의 고정 목록에서 고른다.
+#[tauri::command]
+pub async fn open_settings_target(app: AppHandle, target: SettingsTarget) -> CommandResult<()> {
+    settings_target::open(&app, target).await
+}
+
+#[cfg(test)]
+mod tests;

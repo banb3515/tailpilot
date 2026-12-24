@@ -84,6 +84,11 @@ export class MockViewers {
     this.emit({ ...current, phase: 'closed' });
   }
 
+  /** 계정을 바꿔 tailnet 이 달라지면 열려 있던 창이 모두 끊긴다. */
+  async closeAll(): Promise<void> {
+    for (const id of [...this.states.keys()]) await this.close(id);
+  }
+
   private publish(state: ViewerState): void {
     this.states.set(state.id, state);
     this.emit(state);

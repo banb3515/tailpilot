@@ -1,15 +1,29 @@
 //! TailPilot 앱 셸. 구조는 `docs/ARCHITECTURE.md` 를 따른다.
 
+// Android 에서만 쓴다. 규칙 부분은 데스크톱에서도 테스트하려고 테스트 빌드에 넣는다.
+#[cfg(any(target_os = "android", test))]
+mod android_bridge;
 mod bridge;
 mod commands;
 mod error;
 mod hosts;
+mod local_host;
+mod settings_target;
+mod setup;
 mod shim;
 mod state;
+mod tailscale;
 mod viewer;
 mod viewer_registry;
 
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod tests;
+
+use tailpilot_core::local_host::LocalHost;
 use tailpilot_core::probe::Prober;
+use tailpilot_core::setup::SettingsStore;
 use tailpilot_core::store::Store;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -17,6 +31,7 @@ use crate::state::AppState;
 use crate::viewer::MAIN_LABEL;
 
 const HOSTS_FILE: &str = "hosts.json";
+const SETTINGS_FILE: &str = "settings.json";
 
 #[cfg(desktop)]
 const MAIN_TITLE: &str = "TailPilot";
@@ -35,14 +50,7 @@ pub(crate) const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,m
 /// 모바일에서 목록 화면이 뜨는 출처. 이 출처에서는 shim 이 동작하지 않는다.
 #[cfg(mobile)]
 fn home_origins(app: &AppHandle) -> Vec<String> {
-    let mut origins = vec![
-        "http://tauri.localhost".to_string(),
-        "https://tauri.localhost".to_string(),
-    ];
-    if let Some(dev_url) = &app.config().build.dev_url {
-        origins.push(dev_url.origin().ascii_serialization());
-    }
-    origins
+    viewer::home_origins(app.config().build.dev_url.as_ref(), tauri::is_dev())
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
@@ -144,9 +152,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
     let store = Store::load(data_dir.join(HOSTS_FILE))?;
+    let settings = SettingsStore::load(data_dir.join(SETTINGS_FILE))?;
     let user_agent = format!("TailPilot/{}", app.package_info().version);
     let prober = Prober::new(&user_agent)?;
-    app.manage(AppState::new(store, prober));
+    let local_host = LocalHost::new(&user_agent)?;
+    app.manage(AppState::new(store, settings, prober, local_host));
     create_main_window(app.handle())?;
     #[cfg(all(debug_assertions, desktop))]
     spawn_smoke_open(app.handle());
@@ -174,6 +184,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
         show_main_window(app);
     }));
+    // Tailscale 앱과 OS 설정 화면을 다루는 Kotlin 플러그인을 등록한다.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_bridge::init());
     let app = builder
         .plugin(log_plugin)
         .plugin(tauri_plugin_opener::init())
@@ -190,6 +203,17 @@ pub fn run() {
             commands::close_viewer,
             commands::list_viewers,
             commands::open_external,
+            tailscale::tailscale_status,
+            tailscale::tailscale_connect,
+            tailscale::tailscale_switch_account,
+            tailscale::tailscale_open_app,
+            local_host::local_host_status,
+            local_host::local_host_start,
+            local_host::local_host_open,
+            setup::get_setup_status,
+            setup::set_lan_discovery,
+            setup::mark_onboarding_seen,
+            setup::open_settings_target,
             bridge::viewer_report,
             bridge::viewer_clipboard_read,
             bridge::viewer_clipboard_write,

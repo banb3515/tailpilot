@@ -29,7 +29,8 @@
     "category": "Utility",
     "shortDescription": "TailRemote 호스트 클라이언트",
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-"
     }
   }
 }

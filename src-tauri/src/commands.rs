@@ -14,6 +14,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hosts;
+use crate::setup;
 use crate::state::AppState;
 use crate::viewer::{self, MAIN_LABEL};
 use crate::viewer_registry::ViewerState;
@@ -73,6 +74,11 @@ fn parse_id(id: &str) -> CommandResult<HostAddress> {
 }
 
 fn emit_report(app: &AppHandle, report: &DiscoveryReport) {
+    // 모바일에서는 `main` WebView 가 호스트의 페이지를 보여 주는 동안 장치 목록을 보내지 않는다.
+    #[cfg(mobile)]
+    if viewer::main_shows_host(app) {
+        return;
+    }
     if let Err(err) = app.emit_to(MAIN_LABEL, EVENT_DISCOVERY_UPDATE, report) {
         log::debug!("탐색 결과 전달 실패: {err}");
     }
@@ -134,7 +140,8 @@ pub async fn refresh_devices(
     let saved = state.saved_hosts();
     let options = DiscoveryOptions {
         use_tailscale: true,
-        use_mdns: cfg!(desktop),
+        // 같은 네트워크 검색은 사용자가 켰을 때만 돈다. 그래야 안내 없이 OS 권한 창이 뜨지 않는다.
+        use_mdns: setup::mdns_enabled(cfg!(desktop), state.app_settings().lan_discovery),
         mdns_duration: MDNS_BROWSE,
         concurrency: PROBE_CONCURRENCY,
     };
@@ -151,9 +158,10 @@ pub async fn refresh_devices(
         .filter(|device| device.status == DeviceStatus::Online)
         .count();
     log::info!(
-        "탐색 완료: 장치 {}대, 연결 가능 {}대",
+        "탐색 완료: 장치 {}대, 연결 가능 {}대, 같은 네트워크 검색 {}",
         shown.devices.len(),
-        online
+        online,
+        if options.use_mdns { "켬" } else { "끔" }
     );
     Ok(shown)
 }
@@ -217,6 +225,7 @@ pub async fn add_host(
         Some(token) => state.remember_token(&origin, token),
         None => state.forget_token(&origin),
     }
+    setup::note_host_added(&state, addr.kind());
 
     let device = device_from_probe(&saved, outcome).map_err(address_error)?;
     let shown = patch_report(&app, |report| upsert_device(report, device.clone()));

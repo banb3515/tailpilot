@@ -395,7 +395,151 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다):
 - `.github/workflows/upstream-watch.yml` 이 매일 원본의 새 태그를 확인한다. 새 태그가 있으면 그 태그로 계약 검사를 돌리고 결과를 이 저장소의 이슈로 남긴다.
 - 검사가 통과하면 `contract.json` 의 태그만 올리면 된다. 실패하면 깨진 항목이 이슈에 나오고, 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 로 한정된다.
 
-## 10. 하지 않는 것
+## 10. Tailscale 상태와 연결
+
+첫 화면 위쪽에 이 기기의 Tailscale 상태를 한 줄로 보여 주고, 상태마다 할 수 있는 일 하나를 버튼으로 준다. 아무것도 자동으로 하지 않는다. 연결, 계정 전환, 앱 열기는 모두 사용자가 눌렀을 때만 한다.
+
+```ts
+type TailscalePhase =
+  | 'running'          // 연결됨
+  | 'starting'         // 연결 중이거나 상태를 읽는 중 (BackendState: Starting, NoState, 모르는 값)
+  | 'stopped'          // 로그인돼 있지만 꺼져 있음 → 「연결」
+  | 'needsLogin'       // 로그인 필요 → Tailscale 앱에서
+  | 'needsApproval'    // 관리자 승인 대기 (NeedsMachineAuth)
+  | 'unreachable'      // 설치돼 있지만 Tailscale 앱·서비스가 떠 있지 않음 → 「Tailscale 열기」
+  | 'notInstalled'
+  | 'accessDenied'     // 이 사용자는 상태만 읽을 수 있음
+  | 'inUseOtherUser'   // Windows: 다른 사용자가 쓰는 중
+  | 'unknown'          // Android: 다른 앱의 상태를 읽을 수 없어 VPN 여부로만 짐작
+  | 'error';
+
+interface TailscaleAccount {
+  id: string;             // `switch` 에 넘기는 값
+  label: string;          // 별명이 계정과 다르면 별명, 아니면 계정
+  detail: string | null;  // tailnet 이름
+  current: boolean;
+}
+
+interface TailscaleStatus {
+  phase: TailscalePhase;
+  detail: string | null;        // Tailscale 이 준 설명(있을 때만). 화면에는 「자세히」로만 보인다
+  tailnet: string | null;       // 현재 tailnet 이름
+  authUrl: string | null;       // needsLogin 일 때의 https 로그인 주소
+  accounts: TailscaleAccount[]; // 읽지 못하면 빈 배열
+  installed: boolean;
+  canConnect: boolean;          // 「연결」 버튼을 낼 수 있는가
+  canSwitch: boolean;           // 계정이 2개 이상이고 전환 권한이 있는가
+  canOpenApp: boolean;          // Tailscale 앱을 열 수 있는가
+  vpnActive: boolean | null;              // Android 전용: VPN 이 켜져 있는가
+  vpnLooksLikeTailscale: boolean | null;  // Android 전용: 그 VPN 이 Tailscale 로 보이는가
+  downloadUrl: string;          // 설치 안내 주소(https)
+}
+```
+
+| 명령 | 인자 | 결과 | 설명 |
+| --- | --- | --- | --- |
+| `tailscale_status` | — | `TailscaleStatus` | 상태와 계정 목록 |
+| `tailscale_connect` | — | `TailscaleStatus` | `stopped` 일 때만 연결을 시도하고, 끝난 뒤의 상태를 돌려준다 |
+| `tailscale_switch_account` | `{ id }` | `TailscaleStatus` | 계정을 바꾸고, 꺼져 있으면 이어서 연결한다 |
+| `tailscale_open_app` | — | `void` | Tailscale 앱을 연다 |
+
+이 명령들은 실패해도 가능한 한 오류 대신 바뀐 `TailscaleStatus` 를 돌려준다. 상태가 곧 안내다.
+
+플랫폼별 방법 (근거와 세부는 조사 기록을 따른다):
+
+- macOS, Windows: 지금 쓰는 Tailscale CLI 를 쓴다.
+  - 상태: `status --json` 의 `BackendState`, `AuthURL`, `CurrentTailnet.Name`. CLI 가 0 으로 끝나도 연결됐다는 뜻이 아니다. CLI 가 실패하면 표준 오류 문구로 `unreachable`, `accessDenied`, `inUseOtherUser` 를 가린다.
+  - 연결: `stopped` 일 때만, 인자 없는 `tailscale up`. 어떤 플래그도 붙이지 않는다(붙이면 기존 설정과 달라 실패할 수 있다). 30초를 넘기면 프로세스를 끝내고, 결과는 `status --json` 을 다시 읽어 판단한다. 표준 오류에 로그인 주소 안내가 보이면 바로 끝내고 `needsLogin` 으로 본다.
+  - `needsLogin`, `needsApproval`, `starting` 에서는 `up`, `login`, `logout` 을 실행하지 않는다. Tailscale 앱을 열게 한다.
+  - 계정 목록: `switch --list --json`. 그 플래그를 모르는 버전이면 `switch --list` 의 표를 열 위치로 잘라 읽는다.
+  - 계정 전환: `switch <id>` (id 는 `^[0-9a-f]{1,16}$` 만 허용). 20초 제한. 끝나면 목록과 상태를 다시 읽고, `stopped` 면 연결을 이어서 한다.
+  - 앱 열기: macOS 는 번들 id(`io.tailscale.ipn.macsys` 또는 `io.tailscale.ipn.macos`)로 `open -g -b`, Windows 는 `tailscale.exe` 옆의 `tailscale-ipn.exe`.
+  - Windows 에서는 트레이 앱(`tailscale-ipn.exe`)이 떠 있지 않으면 연결·전환 전에 먼저 띄운다. 트레이 앱이 없으면 CLI 가 끝날 때 연결도 끝난다.
+- Android: 다른 앱이 Tailscale 의 상태나 계정을 읽을 수 없다. 작은 Kotlin 플러그인으로 다음만 한다.
+  - 상태: Tailscale 앱 설치 여부, VPN 이 켜져 있는지, 그 VPN 의 주소·DNS 가 Tailscale 것으로 보이는지. 결과는 `unknown` 단계에 `vpnActive`, `vpnLooksLikeTailscale` 로 싣는다.
+  - 연결: `com.tailscale.ipn.CONNECT_VPN` 을 Tailscale 앱의 `AutomationActivity` 로 보내고, 없는 버전이면 `IPNReceiver` 로 보낸다.
+  - 앱 열기: Tailscale 앱의 실행 인텐트. 계정 전환은 제공하지 않고 Tailscale 앱 안에서 하도록 안내한다.
+
+계정을 바꾸면 tailnet 이 달라지므로 열려 있는 Viewer 가 끊긴다. 열린 Viewer 가 있으면 첫 화면이 먼저 확인을 받는다. 전환이 끝나면 장치 탐색을 다시 돌린다.
+
+## 11. 이 기기의 TailRemote 호스트
+
+이 기기에 설치된 TailRemote 호스트(이 기기를 제어당하게 하는 쪽)가 꺼져 있으면 첫 화면에서 켤 수 있다. Android 에는 TailRemote 호스트가 없으므로 이 항목 자체를 보이지 않는다. 다른 장치의 호스트를 멀리서 켜는 방법은 없다.
+
+```ts
+type LocalHostPhase = 'unsupported' | 'notInstalled' | 'stopped' | 'starting' | 'running' | 'needsAttention';
+type LocalHostIssueKind = 'screenRecording' | 'accessibility' | 'tailscale' | 'noDisplay' | 'other';
+
+interface LocalHostStatus {
+  phase: LocalHostPhase;
+  version: string | null;
+  issues: { kind: LocalHostIssueKind; detail: string | null }[];
+  needsAdminApproval: boolean;  // Windows: 시작할 때 관리자 승인 창이 뜰 수 있다
+  downloadUrl: string;          // 설치 안내 주소(https)
+}
+```
+
+| 명령 | 인자 | 결과 | 설명 |
+| --- | --- | --- | --- |
+| `local_host_status` | — | `LocalHostStatus` | |
+| `local_host_start` | — | `LocalHostStatus` | 호스트를 켜고, 준비되거나 실패한 뒤의 상태를 돌려준다 |
+| `local_host_open` | — | `void` | 호스트의 자체 창을 연다(권한 부여는 그 창에서 한다) |
+
+- 떠 있는지: `http://127.0.0.1:17581/` 에 요청을 보내 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다(연결 0.4초, 전체 1초). 호스트의 비밀 파일(`local.key`)은 읽지 않는다.
+- 준비됐는지: Tailscale 로 이 기기의 이름을 알면 `https://<이 기기>:7443/api/status` 를 읽어 `screenRecording`, `accessibility`, `displays`, `networkError` 로 `needsAttention` 과 `issues` 를 정한다.
+- 설치됐는지: macOS 는 `/Applications/TailRemote.app`(다음으로 `~/Applications`), 번들 id `com.reddawn.tailremote`. Windows 는 `%ProgramFiles%\TailRemote\TailRemote.exe`, 다음으로 레지스트리 `Software\TailRemote` 의 `InstallLocation`. `PATH` 는 찾지 않는다.
+- 켜기: 찾은 실행 파일에 `start` 만 넘긴다. macOS 25초, Windows 45초(관리자 승인이 필요할 수 있으면 120초) 제한. 기다리는 동안 위의 응답 확인으로 `running` 을 먼저 알아챈다.
+- 끄기는 제공하지 않는다. 내려받기·설치도 하지 않고 안내 주소만 연다.
+- 이 기기의 공유 주소와 접속 코드는 읽지도 보여 주지도 않는다.
+
+## 12. 권한과 설정 안내
+
+앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있다.
+
+```ts
+type LanDiscovery = 'ask' | 'on' | 'off';
+type SetupItemId = 'tailscale' | 'lanDiscovery' | 'downloads' | 'paste';
+type SetupState = 'ok' | 'needed' | 'optional' | 'denied' | 'unknown';
+type SettingsTarget = 'localNetwork' | 'filesAndFolders' | 'paste' | 'firewallApps' | 'appDetails' | 'vpn';
+
+interface SetupItem { id: SetupItemId; state: SetupState; }
+
+interface SetupStatus {
+  platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
+  onboardingSeen: boolean;
+  lanDiscovery: LanDiscovery;
+  items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
+}
+```
+
+| 명령 | 인자 | 결과 | 설명 |
+| --- | --- | --- | --- |
+| `get_setup_status` | — | `SetupStatus` | |
+| `set_lan_discovery` | `{ mode: LanDiscovery }` | `SetupStatus` | `on` 으로 바꾸면 다음 탐색부터 같은 네트워크 검색을 한다 |
+| `mark_onboarding_seen` | — | `void` | |
+| `open_settings_target` | `{ target: SettingsTarget }` | `void` | OS 설정의 해당 화면을 연다. 주소는 셸 안의 고정 목록에서만 고른다 |
+
+플랫폼별 항목:
+
+| 플랫폼 | 항목 | 무엇을 위한 것인가 | OS 가 묻는 시점 |
+| --- | --- | --- | --- |
+| 전부 | `tailscale` | Tailscale 모드 장치 목록과 연결 | — (10절의 상태를 그대로 쓴다) |
+| macOS | `lanDiscovery` | 같은 네트워크의 장치 검색(mDNS)과 LAN / VPN 모드 장치 확인. 「로컬 네트워크」 권한 | 앱이 처음 LAN 주소로 나갈 때 |
+| macOS | `downloads` | 원격 장치에서 받은 파일을 다운로드 폴더에 저장 | 처음 저장할 때 |
+| macOS | `paste` | 원격으로 붙여넣기. 「다른 앱에서 붙여넣기」 | 앱이 클립보드를 읽을 때 |
+| Windows | `lanDiscovery` | 같은 네트워크의 장치 검색. 방화벽 허용 | 앱이 처음 네트워크에서 듣기 시작할 때 |
+| Android | `tailscale` | Tailscale VPN 이 켜져 있어야 한다 | — |
+
+- 같은 네트워크 검색은 `lanDiscovery` 가 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로 OS 권한 창도 뜨지 않는다. 안내 창의 버튼이 `on` 으로 바꾸고 탐색을 돌리며, 그때 OS 가 묻는다. LAN / VPN 모드 주소를 직접 추가해도 `on` 이 된다.
+- 권한을 받았는지 OS 가 알려 주지 않는 항목은 `unknown` 으로 두고, 설정 화면을 여는 버튼과 손으로 찾아가는 경로를 같이 보여 준다. 추측해서 「허용됨」이라고 하지 않는다.
+- 설치 단계에서 막히는 것(macOS 의 확인되지 않은 개발자 경고, Windows SmartScreen, Galaxy 의 보안 위험 자동 차단)은 앱이 뜨기 전의 일이라 README 에 적는다.
+- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`onboardingSeenVersion`, `lanDiscovery`).
+
+## 13. 처음 보는 LAN 장치 확인
+
+같은 네트워크 검색으로만 발견됐고 저장된 적 없는 장치는, 그 네트워크의 누군가가 스스로 알린 것일 뿐이다. 이런 장치에 처음 연결할 때는 첫 화면이 주소를 보여 주며 한 번 확인을 받는다. 연결에 성공해 저장된 뒤에는 묻지 않는다.
+
+## 14. 하지 않는 것
 
 - 원본 소스를 넣거나 고치지 않는다. 프로토콜을 직접 구현하지 않는다.
 - LAN 모드 토큰을 저장하지 않는다.

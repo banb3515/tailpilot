@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { COMMANDS } from '../lib/backend';
 import { TAILSCALE_DNS_ADMIN_URL } from '../lib/notices';
-import type { Device, TailnetInfo } from '../lib/types';
-import { TAILNET_OK, makeDevice, makeLanDevice, makeReport } from '../test/factories';
+import type { Device, TailnetInfo, TailscaleStatus } from '../lib/types';
+import { TAILNET_OK, makeDevice, makeLanDevice, makeReport, makeTailscaleStatus } from '../test/factories';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -25,10 +25,17 @@ describe('errors from the shell', () => {
 
   it('keeps the screen up when the shell reports a Tailscale state this build does not know', async () => {
     const drifted = { ...TAILNET_OK, provider: { state: 'needsLogin' } } as unknown as TailnetInfo;
-    renderApp({ report: makeReport({ devices: [desk], tailnet: drifted }) });
+    const driftedStatus = { ...makeTailscaleStatus(), phase: 'hibernating' } as unknown as TailscaleStatus;
+    renderApp({
+      report: makeReport({ devices: [desk], tailnet: drifted }),
+      configure: (backend) => backend.on(COMMANDS.tailscaleStatus, () => driftedStatus),
+    });
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Desk iMac' })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByText('Tailscale 상태 모름')).toBeInTheDocument();
+    const line = within(screen.getByRole('region', { name: 'Tailscale' }));
+    expect(await line.findByText('Tailscale 상태 모름')).toBeInTheDocument();
+    // 모르는 상태에서는 아무 일도 시키지 않는다. 다시 읽어 보는 것만 권한다.
+    expect(line.getByRole('button', { name: '다시 확인' })).toBeInTheDocument();
   });
 
   it('shows a device whose OS this build does not know without an OS label', async () => {

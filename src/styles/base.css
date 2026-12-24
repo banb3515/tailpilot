@@ -127,6 +127,18 @@ input {
   font-weight: 600;
 }
 
+/* 글자만 보이는 조용한 버튼. 「자세히」처럼 덜 중요한 것에 쓴다. */
+.button--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.button--quiet[aria-expanded='true'] {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
 .button:disabled,
 .button[aria-disabled='true'] {
   opacity: 0.55;
@@ -256,6 +268,11 @@ input {
   .button--danger:hover {
     background: var(--danger);
     filter: brightness(0.94);
+  }
+
+  .button--quiet:hover {
+    background: var(--surface-sunken);
+    color: var(--text);
   }
 
   .button:disabled:hover,

@@ -1,6 +1,7 @@
 //! 호스트에 HTTP 로 물어보는 부분: TailRemote 인지 확인, 상세 조회, 다른 장치 목록.
 
 mod parse;
+mod readiness;
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::address::HostAddress;
 use crate::contract;
 use crate::model::HostDetails;
+
+pub(crate) use readiness::HostReadiness;
 
 /// 연결 제한 시간. 원본의 프로브 값(1.5초)을 따른다.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -152,6 +155,15 @@ impl Prober {
             .fetch(&url, self.timeouts.details, MAX_STATUS_BODY_BYTES)
             .await?;
         parse::parse_details(fetched.status, &fetched.body)
+    }
+
+    /// `GET /api/status` 에서 호스트가 쓸 준비가 됐는지 알려 주는 값만 읽는다.
+    pub(crate) async fn readiness(&self, addr: &HostAddress) -> Result<HostReadiness, ProbeError> {
+        let url = addr.url(contract::STATUS_PATH);
+        let fetched = self
+            .fetch(&url, self.timeouts.details, MAX_STATUS_BODY_BYTES)
+            .await?;
+        readiness::parse_readiness(fetched.status, &fetched.body)
     }
 
     /// `GET /api/peers` 로 그 호스트가 아는 다른 장치를 얻는다(Tailscale 모드, v2.4.0 이상).

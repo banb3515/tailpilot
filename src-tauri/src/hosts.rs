@@ -142,6 +142,7 @@ pub fn mark_saved(device: &mut Device, saved: &SavedHost, addr: &HostAddress) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::TempDir;
     use tailpilot_core::model::{ProviderState, TailnetInfo};
 
     const LAN: &str = "http://192.168.0.10:7444";
@@ -189,44 +190,13 @@ mod tests {
         }
     }
 
-    fn store_with(hosts: Vec<SavedHost>) -> (tempdir::Dir, Store) {
-        let dir = tempdir::Dir::new();
-        let mut store = Store::load(dir.path.join("hosts.json")).expect("저장소");
+    fn store_with(hosts: Vec<SavedHost>) -> (TempDir, Store) {
+        let dir = TempDir::new();
+        let mut store = Store::load(dir.path().join("hosts.json")).expect("저장소");
         for host in hosts {
             store.upsert(host).expect("저장");
         }
         (dir, store)
-    }
-
-    /// 의존성을 늘리지 않으려고 둔 최소한의 임시 폴더.
-    mod tempdir {
-        use std::path::PathBuf;
-        use std::sync::atomic::{AtomicU32, Ordering};
-
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-
-        pub struct Dir {
-            pub path: PathBuf,
-        }
-
-        impl Dir {
-            pub fn new() -> Self {
-                let path = std::env::temp_dir().join(format!(
-                    "tailpilot-hosts-{}-{}",
-                    std::process::id(),
-                    NEXT.fetch_add(1, Ordering::Relaxed)
-                ));
-                std::fs::create_dir_all(&path).expect("임시 폴더");
-                Self { path }
-            }
-        }
-
-        impl Drop for Dir {
-            fn drop(&mut self) {
-                // 정리 실패는 테스트 결과와 무관하다.
-                let _ = std::fs::remove_dir_all(&self.path);
-            }
-        }
     }
 
     #[test]

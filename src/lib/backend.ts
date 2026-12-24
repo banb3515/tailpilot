@@ -1,5 +1,5 @@
 // 셸(Tauri)과 가짜 구현이 같이 따르는 가장 얇은 경계.
-// 명령·이벤트 이름은 docs/ARCHITECTURE.md 6절의 표와 같아야 한다.
+// 명령·이벤트 이름은 docs/ARCHITECTURE.md 6절, 10~12절의 표와 같아야 한다.
 
 export const COMMANDS = {
   appInfo: 'app_info',
@@ -13,6 +13,20 @@ export const COMMANDS = {
   closeViewer: 'close_viewer',
   listViewers: 'list_viewers',
   openExternal: 'open_external',
+  // 10절
+  tailscaleStatus: 'tailscale_status',
+  tailscaleConnect: 'tailscale_connect',
+  tailscaleSwitchAccount: 'tailscale_switch_account',
+  tailscaleOpenApp: 'tailscale_open_app',
+  // 11절
+  localHostStatus: 'local_host_status',
+  localHostStart: 'local_host_start',
+  localHostOpen: 'local_host_open',
+  // 12절
+  getSetupStatus: 'get_setup_status',
+  setLanDiscovery: 'set_lan_discovery',
+  markOnboardingSeen: 'mark_onboarding_seen',
+  openSettingsTarget: 'open_settings_target',
 } as const;
 
 export type CommandName = (typeof COMMANDS)[keyof typeof COMMANDS];

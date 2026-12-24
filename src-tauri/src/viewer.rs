@@ -59,6 +59,10 @@ fn parse_origin(origin: &str) -> CommandResult<Url> {
 }
 
 pub fn emit_state(app: &AppHandle, state: &ViewerState) {
+    #[cfg(mobile)]
+    if main_shows_host(app) {
+        return;
+    }
     if let Err(err) = app.emit_to(MAIN_LABEL, EVENT_VIEWER_STATE, state) {
         log::debug!("Viewer 상태 전달 실패: {err}");
     }
@@ -429,8 +433,13 @@ mod desktop {
     }
 }
 
+/// 모바일의 `main` WebView 하나가 갈 수 있는 곳을 정하는 규칙.
+#[cfg(any(mobile, test))]
+mod single_webview;
+
 #[cfg(mobile)]
 mod mobile {
+    use super::single_webview::Navigation;
     use super::*;
 
     pub fn open(
@@ -452,7 +461,13 @@ mod mobile {
             viewers.remove(MAIN_LABEL);
             viewers.insert(MAIN_LABEL, &origin, Some(title.to_string()));
         }
-        main.navigate(url).map_err(CommandError::internal)
+        let moved = main.navigate(url).map_err(CommandError::internal);
+        if moved.is_err() {
+            // 이동을 시작하지 못했으면 목록 화면이 그대로 떠 있다. 등록을 되돌려야
+            // 목록 화면이 계속 이벤트를 받는다.
+            app.state::<AppState>().viewers().remove(MAIN_LABEL);
+        }
+        moved
     }
 
     pub fn close(app: &AppHandle, _origin: &str) -> CommandResult<()> {
@@ -473,6 +488,14 @@ mod mobile {
         true
     }
 
+    /// `main` WebView 가 호스트의 페이지를 맡고 있는가. 그동안에는 첫 화면용 이벤트를 보내지 않는다.
+    /// Tauri 는 이벤트를 그 WebView 의 지금 문서에 스크립트로 넣으므로, 보내면 장치 목록 같은
+    /// 내용이 호스트가 내려준 페이지에 들어간다.
+    pub fn main_shows_host(app: &AppHandle) -> bool {
+        let state = app.state::<AppState>();
+        state.viewers().origin_of(MAIN_LABEL).is_some()
+    }
+
     /// 목록 화면이 다시 떴을 때 남아 있는 Viewer 기록을 지운다.
     pub fn forget_viewer(app: &AppHandle) {
         let next = app.state::<AppState>().viewers().remove(MAIN_LABEL);
@@ -483,21 +506,27 @@ mod mobile {
 
     /// `main` WebView 는 목록 화면과, 지금 열어 둔 호스트로만 갈 수 있다.
     pub fn allow_main_navigation(app: &AppHandle, target: &Url, home_origins: &[String]) -> bool {
-        if !matches!(target.scheme(), "http" | "https") {
-            return true;
-        }
-        if home_origins.contains(&target.origin().ascii_serialization()) {
-            return true;
-        }
         let state = app.state::<AppState>();
-        let registered = state.viewers().origin_of(MAIN_LABEL).map(str::to_string);
-        let allowed = registered
-            .and_then(|origin| Url::parse(&origin).ok())
-            .is_some_and(|origin| origin.origin() == target.origin());
-        if !allowed {
-            open_external(app, target);
+        let viewer_origin = state.viewers().origin_of(MAIN_LABEL).map(str::to_string);
+        match single_webview::judge(target, home_origins, viewer_origin.as_deref()) {
+            Navigation::Allow => true,
+            Navigation::External => {
+                open_external_off_ui_thread(app, target);
+                false
+            }
+            Navigation::Block => {
+                log::warn!("웹 주소가 아닌 탐색을 막음: {}", target.scheme());
+                false
+            }
         }
-        allowed
+    }
+
+    /// 탐색 판단은 Android 의 화면(UI) 스레드에서 불린다. 외부 앱을 여는 호출은 그 스레드에 일을
+    /// 맡기고 끝나기를 기다리므로, 여기서 바로 부르면 서로를 기다리며 앱이 멈춘다.
+    fn open_external_off_ui_thread(app: &AppHandle, target: &Url) {
+        let app = app.clone();
+        let target = target.clone();
+        tauri::async_runtime::spawn_blocking(move || open_external(&app, &target));
     }
 
     fn go_home(app: &AppHandle) -> CommandResult<()> {
@@ -508,7 +537,8 @@ mod mobile {
         let main = app
             .get_webview_window(MAIN_LABEL)
             .ok_or_else(|| CommandError::internal("main 창이 없습니다"))?;
-        forget_viewer(app);
+        // Viewer 기록은 여기서 지우지 않는다. 목록 화면이 실제로 뜰 때 `forget_viewer` 가 지운다.
+        // 그때까지는 호스트의 페이지가 떠 있으므로 첫 화면용 이벤트가 계속 막혀 있어야 한다.
         main.navigate(home).map_err(CommandError::internal)
     }
 }
@@ -517,8 +547,11 @@ mod mobile {
 pub use desktop::{close, exit, is_focused, open, set_fullscreen};
 #[cfg(mobile)]
 pub use mobile::{
-    allow_main_navigation, close, exit, forget_viewer, is_focused, open, set_fullscreen,
+    allow_main_navigation, close, exit, forget_viewer, is_focused, main_shows_host, open,
+    set_fullscreen,
 };
+#[cfg(mobile)]
+pub use single_webview::home_origins;
 
 #[cfg(test)]
 mod tests {
@@ -526,6 +559,16 @@ mod tests {
 
     fn address(origin: &str) -> HostAddress {
         HostAddress::parse_origin(origin).expect("주소")
+    }
+
+    #[test]
+    fn viewer_windows_are_granted_only_shim_commands() {
+        // 첫 화면용 명령(Tailscale 연결, 호스트 켜기, 설정 열기 등)은 호스트가 내려준 페이지에 주지 않는다.
+        assert!(
+            VIEWER_PERMISSIONS
+                .iter()
+                .all(|permission| permission.starts_with("allow-viewer-"))
+        );
     }
 
     #[test]

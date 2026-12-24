@@ -1,4 +1,4 @@
-// 첫 화면과 셸 사이 형식. docs/ARCHITECTURE.md 6절과 글자 그대로 같아야 한다.
+// 첫 화면과 셸 사이 형식. docs/ARCHITECTURE.md 6절, 10~12절과 글자 그대로 같아야 한다.
 // 여기를 고치려면 먼저 문서와 Rust 쪽(crates/tailpilot-core 의 model)을 같이 바꿔야 한다.
 
 export type HostKind = 'tailnet' | 'direct';
@@ -77,3 +77,74 @@ export interface CommandError {
 }
 
 export type CommandErrorCode = CommandError['code'];
+
+// ── 10절: Tailscale 상태와 연결 ──
+
+export type TailscalePhase =
+  | 'running'          // 연결됨
+  | 'starting'         // 연결 중이거나 상태를 읽는 중 (BackendState: Starting, NoState, 모르는 값)
+  | 'stopped'          // 로그인돼 있지만 꺼져 있음 → 「연결」
+  | 'needsLogin'       // 로그인 필요 → Tailscale 앱에서
+  | 'needsApproval'    // 관리자 승인 대기 (NeedsMachineAuth)
+  | 'unreachable'      // 설치돼 있지만 Tailscale 앱·서비스가 떠 있지 않음 → 「Tailscale 열기」
+  | 'notInstalled'
+  | 'accessDenied'     // 이 사용자는 상태만 읽을 수 있음
+  | 'inUseOtherUser'   // Windows: 다른 사용자가 쓰는 중
+  | 'unknown'          // Android: 다른 앱의 상태를 읽을 수 없어 VPN 여부로만 짐작
+  | 'error';
+
+export interface TailscaleAccount {
+  id: string;             // `switch` 에 넘기는 값
+  label: string;          // 별명이 계정과 다르면 별명, 아니면 계정
+  detail: string | null;  // tailnet 이름
+  current: boolean;
+}
+
+export interface TailscaleStatus {
+  phase: TailscalePhase;
+  detail: string | null;        // Tailscale 이 준 설명(있을 때만). 화면에는 「자세히」로만 보인다
+  tailnet: string | null;       // 현재 tailnet 이름
+  authUrl: string | null;       // needsLogin 일 때의 https 로그인 주소
+  accounts: TailscaleAccount[]; // 읽지 못하면 빈 배열
+  installed: boolean;
+  canConnect: boolean;          // 「연결」 버튼을 낼 수 있는가
+  canSwitch: boolean;           // 계정이 2개 이상이고 전환 권한이 있는가
+  canOpenApp: boolean;          // Tailscale 앱을 열 수 있는가
+  vpnActive: boolean | null;              // Android 전용: VPN 이 켜져 있는가
+  vpnLooksLikeTailscale: boolean | null;  // Android 전용: 그 VPN 이 Tailscale 로 보이는가
+  downloadUrl: string;          // 설치 안내 주소(https)
+}
+
+// ── 11절: 이 기기의 TailRemote 호스트 ──
+
+export type LocalHostPhase = 'unsupported' | 'notInstalled' | 'stopped' | 'starting' | 'running' | 'needsAttention';
+export type LocalHostIssueKind = 'screenRecording' | 'accessibility' | 'tailscale' | 'noDisplay' | 'other';
+
+export interface LocalHostIssue {
+  kind: LocalHostIssueKind;
+  detail: string | null;
+}
+
+export interface LocalHostStatus {
+  phase: LocalHostPhase;
+  version: string | null;
+  issues: LocalHostIssue[];
+  needsAdminApproval: boolean;  // Windows: 시작할 때 관리자 승인 창이 뜰 수 있다
+  downloadUrl: string;          // 설치 안내 주소(https)
+}
+
+// ── 12절: 권한과 설정 안내 ──
+
+export type LanDiscovery = 'ask' | 'on' | 'off';
+export type SetupItemId = 'tailscale' | 'lanDiscovery' | 'downloads' | 'paste';
+export type SetupState = 'ok' | 'needed' | 'optional' | 'denied' | 'unknown';
+export type SettingsTarget = 'localNetwork' | 'filesAndFolders' | 'paste' | 'firewallApps' | 'appDetails' | 'vpn';
+
+export interface SetupItem { id: SetupItemId; state: SetupState; }
+
+export interface SetupStatus {
+  platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
+  onboardingSeen: boolean;
+  lanDiscovery: LanDiscovery;
+  items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
+}

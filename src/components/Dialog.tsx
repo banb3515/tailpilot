@@ -12,6 +12,8 @@ type Props = {
   isBusy?: boolean;
   /** 열릴 때 포커스를 줄 요소. 없으면 대화상자 안의 첫 조작 요소다. */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  /** 읽을 것이 많은 대화상자는 `wide` 로 폭과 높이를 더 쓴다. */
+  size?: 'default' | 'wide';
   children: ReactNode;
 };
 
@@ -67,7 +69,15 @@ function currentlyFocused(): HTMLElement | null {
  * 뒤의 화면을 못 쓰게 막는 일(`inert`)은 대화상자를 띄우는 쪽이 한다.
  * 돌아갈 곳이 사라졌을 때(예: 그 줄을 지웠을 때) 포커스를 어디에 둘지도 띄우는 쪽이 정한다.
  */
-export function Dialog({ title, subtitle, onClose, isBusy = false, initialFocusRef, children }: Props) {
+export function Dialog({
+  title,
+  subtitle,
+  onClose,
+  isBusy = false,
+  initialFocusRef,
+  size = 'default',
+  children,
+}: Props) {
   const { t } = useI18n();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -116,7 +126,10 @@ export function Dialog({ title, subtitle, onClose, isBusy = false, initialFocusR
   };
 
   return (
-    <div className="dialog-backdrop" onMouseDown={handleBackdropMouseDown}>
+    <div
+      className={size === 'wide' ? 'dialog-backdrop dialog-backdrop--wide' : 'dialog-backdrop'}
+      onMouseDown={handleBackdropMouseDown}
+    >
       <div
         ref={panelRef}
         className="dialog"

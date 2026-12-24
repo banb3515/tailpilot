@@ -1,6 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.tailpilot" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- 목록 화면이 그려지기 전과 시스템 막대 자리에 보이는 색. 목록 화면의 바탕색과 맞춘다. -->
+        <item name="android:windowBackground">@color/launcher_background</item>
     </style>
 </resources>

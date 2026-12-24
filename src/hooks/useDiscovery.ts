@@ -14,6 +14,11 @@ export interface Discovery {
   refresh: (request?: RefreshRequest) => Promise<void>;
   /** 명령이 성공한 직후 목록에 먼저 반영한다. 다음 탐색 결과가 오면 그 값이 이긴다. */
   applyEdit: (apply: DeviceEdit) => void;
+  /**
+   * 지금까지 시작한 탐색의 횟수. 탐색이 시작될 때마다 1씩 는다.
+   * Tailscale·이 기기의 호스트 같은 다른 상태가 따로 타이머를 두지 않고 같은 박자로 다시 읽는 데 쓴다.
+   */
+  cycle: number;
 }
 
 const STARTING_STATE: DiscoveryState = { ...INITIAL_DISCOVERY_STATE, refreshing: true };
@@ -29,11 +34,13 @@ function isWindowVisible(): boolean {
 export function useDiscovery(): Discovery {
   // 화면이 붙자마자 탐색을 시작하므로 처음부터 「찾는 중」으로 그린다. 첫 프레임이 깜빡이지 않는다.
   const [state, dispatch] = useReducer(discoveryReducer, STARTING_STATE);
+  const [cycle, setCycle] = useState(0);
 
   const [scheduler] = useState(
     () =>
       new RefreshScheduler({
         run: async () => {
+          setCycle((count) => count + 1);
           try {
             dispatch({ type: 'report', report: await refreshDevices() });
           } catch (error: unknown) {
@@ -84,5 +91,5 @@ export function useDiscovery(): Discovery {
     [],
   );
 
-  return { state, refresh, applyEdit };
+  return { state, refresh, applyEdit, cycle };
 }

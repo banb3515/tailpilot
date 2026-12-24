@@ -1,0 +1,115 @@
+// 가짜 「권한과 설정」 상태. OS 설정은 열지 않고, 권한 창이 어떻게 끝났는지는 시나리오가 정한다.
+
+import { commandError } from '../errors';
+import type {
+  AppInfo,
+  LanDiscovery,
+  SettingsTarget,
+  SetupItem,
+  SetupItemId,
+  SetupState,
+  SetupStatus,
+  TailscaleStatus,
+} from '../types';
+
+/** 같은 네트워크 검색을 켰을 때 OS 쪽에서 어떻게 끝나는가. `?lanResult=<이름>` 으로 고른다. */
+export const MOCK_LAN_OUTCOMES = ['ok', 'denied', 'unknown'] as const;
+export type MockLanOutcome = (typeof MOCK_LAN_OUTCOMES)[number];
+
+export const MOCK_LAN_MODES: readonly LanDiscovery[] = ['ask', 'on', 'off'];
+
+export function isLanOutcome(value: string | null): value is MockLanOutcome {
+  return value !== null && (MOCK_LAN_OUTCOMES as readonly string[]).includes(value);
+}
+
+export function isLanMode(value: string | null): value is LanDiscovery {
+  return value !== null && (MOCK_LAN_MODES as readonly string[]).includes(value);
+}
+
+export interface MockSetupOptions {
+  onboardingSeen: boolean;
+  lanDiscovery: LanDiscovery;
+  lanOutcome: MockLanOutcome;
+}
+
+const SETTINGS_TARGETS: readonly SettingsTarget[] = [
+  'localNetwork',
+  'filesAndFolders',
+  'paste',
+  'firewallApps',
+  'appDetails',
+  'vpn',
+];
+
+/** 플랫폼마다 보여 줄 항목과 순서. docs/ARCHITECTURE.md 12절의 표와 같다. */
+const ITEMS_BY_PLATFORM: Record<AppInfo['platform'], readonly SetupItemId[]> = {
+  macos: ['tailscale', 'lanDiscovery', 'downloads', 'paste'],
+  windows: ['tailscale', 'lanDiscovery'],
+  linux: ['tailscale', 'lanDiscovery'],
+  android: ['tailscale'],
+  ios: ['tailscale'],
+};
+
+function tailscaleState(tailscale: TailscaleStatus): SetupState {
+  if (tailscale.phase === 'running') return 'ok';
+  if (tailscale.phase !== 'unknown') return 'needed';
+  // Android: VPN 모양으로만 짐작한다. 켜져 있고 Tailscale 로 보일 때만 준비됐다고 한다.
+  if (tailscale.vpnActive === null) return 'unknown';
+  return tailscale.vpnActive && tailscale.vpnLooksLikeTailscale ? 'ok' : 'needed';
+}
+
+export class MockSetup {
+  private onboardingSeen: boolean;
+  private lanDiscovery: LanDiscovery;
+
+  constructor(
+    private readonly platform: AppInfo['platform'],
+    private readonly options: MockSetupOptions,
+  ) {
+    this.onboardingSeen = options.onboardingSeen;
+    this.lanDiscovery = options.lanDiscovery;
+  }
+
+  status(tailscale: TailscaleStatus): SetupStatus {
+    return {
+      platform: this.platform,
+      onboardingSeen: this.onboardingSeen,
+      lanDiscovery: this.lanDiscovery,
+      items: ITEMS_BY_PLATFORM[this.platform].map((id) => this.item(id, tailscale)),
+    };
+  }
+
+  /** 셸처럼 인자를 믿지 않고 확인한다. */
+  setLanDiscovery(mode: string): void {
+    if (!isLanMode(mode)) throw commandError('internal', `bad argument: mode=${mode}`);
+    this.lanDiscovery = mode;
+  }
+
+  markSeen(): void {
+    this.onboardingSeen = true;
+  }
+
+  /** 주소는 고정 목록에서만 고른다. 브라우저에서는 OS 설정을 열 수 없으므로 목록에 있는지만 본다. */
+  openSettings(target: string): void {
+    if (!(SETTINGS_TARGETS as readonly string[]).includes(target)) {
+      throw commandError('internal', `unknown settings target: ${target}`);
+    }
+  }
+
+  /** 같은 네트워크 검색이 실제로 장치를 찾고 있는가. 켜져 있고 OS 가 허용했을 때만이다. */
+  isLanSearchWorking(): boolean {
+    return this.lanDiscovery === 'on' && this.options.lanOutcome === 'ok';
+  }
+
+  private item(id: SetupItemId, tailscale: TailscaleStatus): SetupItem {
+    if (id === 'tailscale') return { id, state: tailscaleState(tailscale) };
+    if (id === 'lanDiscovery') return { id, state: this.lanState() };
+    // 파일 받기와 붙여넣기는 OS 가 허용 여부를 알려 주지 않는다.
+    return { id, state: 'unknown' };
+  }
+
+  private lanState(): SetupState {
+    if (this.lanDiscovery !== 'on') return 'optional';
+    return this.options.lanOutcome;
+  }
+}

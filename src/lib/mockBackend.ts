@@ -1,5 +1,11 @@
 // Tauri 밖(브라우저의 `pnpm dev`)에서 셸을 대신하는 가짜 구현.
 // 주소 표시줄의 `?mock=<시나리오>` 로 상태를 고른다. 목록은 mock/scenarios.ts 의 MOCK_SCENARIOS.
+// 그 위에 한 가지씩 덮어쓸 수 있다(예: `?mock=default&ts=needsLogin&host=needsAttention`):
+//   ts=<이름>         이 기기의 Tailscale 상태 (mock/tailscale.ts 의 MOCK_TAILSCALE_PRESETS)
+//   host=<이름>       이 기기의 TailRemote 호스트 (mock/localHost.ts 의 MOCK_LOCAL_HOST_PRESETS)
+//   setup=first|seen  처음 실행 안내를 본 적이 있는가
+//   lan=ask|on|off    같은 네트워크 검색 설정
+//   lanResult=ok|denied|unknown  검색을 켰을 때 OS 쪽에서 어떻게 끝나는가
 //
 // 추가 대화상자에서 실패를 보고 싶을 때 쓰는 입력:
 //   호스트 이름이 `down` 으로 시작    → unreachable
@@ -8,27 +14,41 @@
 import { COMMANDS, EVENTS } from './backend';
 import type { Backend, CommandArgs, CommandName, EventName, Unlisten } from './backend';
 import { commandError } from './errors';
+import { optionalStringArg, stringArg } from './mock/args';
 import { finalReport, partialReport } from './mock/discovery';
 import type { ReportContext } from './mock/discovery';
-import { lanHost, tailnetHost } from './mock/fixtures';
+import { MOCK_SECOND_TAILNET_SUFFIX, secondAccountHosts } from './mock/fixtures';
 import type { MockHost } from './mock/fixtures';
+import { hostFromInput, withSavedSource, withoutMdns } from './mock/hosts';
+import { MockLocalHost, isLocalHostPreset } from './mock/localHost';
 import { parseMockInput } from './mock/parseInput';
 import type { MockParsedInput } from './mock/parseInput';
-import { DEFAULT_SCENARIO, buildScenario, isScenarioName } from './mock/scenarios';
-import type { MockScenario, MockScenarioName } from './mock/scenarios';
+import { DEFAULT_SCENARIO, MOCK_TAILNET_OK, buildScenario, isScenarioName } from './mock/scenarios';
+import type { MockOverrides, MockScenario, MockScenarioName } from './mock/scenarios';
+import { MockSetup, isLanMode, isLanOutcome } from './mock/setup';
+import { MOCK_PRIMARY_ACCOUNT_ID, MockTailscale, isTailscalePreset } from './mock/tailscale';
 import { MockViewers } from './mock/viewers';
-import type { Device, DeviceSource, DiscoveryReport, HostDetails } from './types';
+import type { Device, DiscoveryReport, HostDetails, TailnetInfo, TailscaleStatus } from './types';
 
 export { MOCK_SCENARIOS } from './mock/scenarios';
-export type { MockScenarioName } from './mock/scenarios';
+export type { MockOverrides, MockScenarioName } from './mock/scenarios';
 
 export interface MockBackendOptions {
   /** 모든 지연에 곱하는 값. 테스트는 0 을 줘서 기다림을 없앤다. */
   timeScale?: number;
   now?: () => number;
+  /** 시나리오 위에 한 가지씩 덮어쓰는 값. */
+  overrides?: MockOverrides;
 }
 
 const MOCK_QUERY_KEY = 'mock';
+const TAILSCALE_QUERY_KEY = 'ts';
+const LOCAL_HOST_QUERY_KEY = 'host';
+const SETUP_QUERY_KEY = 'setup';
+const LAN_QUERY_KEY = 'lan';
+const LAN_RESULT_QUERY_KEY = 'lanResult';
+const SETUP_FIRST_RUN = 'first';
+const SETUP_SEEN = 'seen';
 const DISCOVERY_WAVES = 3;
 const DISCOVERY_STEP_MS = 375; // 중간 결과 4번 × 375ms = 약 1.5초 뒤에 끝난다
 const ADD_HOST_DELAY_MS = 700;
@@ -40,50 +60,15 @@ const EXTERNAL_URL_PATTERN = /^https?:\/\//i;
 
 type Listener = (payload: unknown) => void;
 
-function stringArg(args: CommandArgs, key: string): string {
-  const value = args[key];
-  if (typeof value !== 'string') throw commandError('internal', `missing argument: ${key}`);
-  return value;
-}
-
-function optionalStringArg(args: CommandArgs, key: string): string | null {
-  const value = args[key];
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw commandError('internal', `bad argument: ${key}`);
-  return value.trim() || null;
-}
-
-/** 직접 추가한 새 장치. 탐색으로 찾은 것이 아니므로 출처는 `saved` 뿐이다. */
-function hostFromInput(parsed: MockParsedInput, now: number): MockHost {
-  const label = parsed.host.split('.')[0];
-  const host =
-    parsed.kind === 'tailnet'
-      ? tailnetHost(label, label, now, { deviceType: 'desktop', latencyMs: 28, networkPath: 'direct' })
-      : lanHost(parsed.host, parsed.host, now, {
-          deviceType: 'desktop',
-          latencyMs: 5,
-          status: parsed.token ? 'online' : 'needsPairing',
-        });
-  return {
-    ...host,
-    device: {
-      ...host.device,
-      id: parsed.origin,
-      origin: parsed.origin,
-      hostLabel: parsed.hostLabel,
-      sources: ['saved'],
-      saved: true,
-    },
-  };
-}
-
-function withSavedSource(sources: readonly DeviceSource[]): DeviceSource[] {
-  return sources.includes('saved') ? [...sources] : [...sources, 'saved'];
-}
-
 class MockBackend implements Backend {
   private hosts: MockHost[];
+  private tailnet: TailnetInfo;
   private readonly viewers: MockViewers;
+  private readonly tailscale: MockTailscale;
+  private readonly localHost: MockLocalHost;
+  private readonly setup: MockSetup;
+  /** 계정마다 보이는 장치. 계정을 바꿨다가 돌아오면 그 사이 바꾼 것(별칭, 추가)이 남아 있다. */
+  private readonly hostsByAccount = new Map<string, MockHost[]>();
   private readonly listeners = new Map<EventName, Set<Listener>>();
   private lastReport: DiscoveryReport | null = null;
   private inFlight: Promise<DiscoveryReport> | null = null;
@@ -94,10 +79,12 @@ class MockBackend implements Backend {
     private readonly now: () => number,
   ) {
     this.hosts = scenario.hosts;
-    this.viewers = new MockViewers(
-      (state) => this.emit(EVENTS.viewerState, state),
-      (ms) => this.delay(ms),
-    );
+    this.tailnet = scenario.tailnet;
+    const delay = (ms: number) => this.delay(ms);
+    this.tailscale = new MockTailscale(scenario.tailscale, delay);
+    this.localHost = new MockLocalHost(scenario.localHost, delay);
+    this.setup = new MockSetup(scenario.appInfo.platform, scenario.setup);
+    this.viewers = new MockViewers((state) => this.emit(EVENTS.viewerState, state), delay);
     for (const id of scenario.connectedViewerIds) {
       const host = this.hosts.find((candidate) => candidate.device.id === id);
       if (host) this.viewers.seedConnected(host);
@@ -142,6 +129,29 @@ class MockBackend implements Backend {
         return this.viewers.list();
       case COMMANDS.openExternal:
         return this.openExternal(stringArg(args, 'url'));
+      case COMMANDS.tailscaleStatus:
+        return this.tailscale.read();
+      case COMMANDS.tailscaleConnect:
+        return this.connectTailscale();
+      case COMMANDS.tailscaleSwitchAccount:
+        return this.switchAccount(stringArg(args, 'id'));
+      case COMMANDS.tailscaleOpenApp:
+        return this.tailscale.openApp();
+      case COMMANDS.localHostStatus:
+        return this.localHost.read();
+      case COMMANDS.localHostStart:
+        return this.localHost.start();
+      case COMMANDS.localHostOpen:
+        return this.localHost.open();
+      case COMMANDS.getSetupStatus:
+        return this.setup.status(this.tailscale.read());
+      case COMMANDS.setLanDiscovery:
+        this.setup.setLanDiscovery(stringArg(args, 'mode'));
+        return this.setup.status(this.tailscale.read());
+      case COMMANDS.markOnboardingSeen:
+        return this.setup.markSeen();
+      case COMMANDS.openSettingsTarget:
+        return this.setup.openSettings(stringArg(args, 'target'));
     }
   }
 
@@ -172,9 +182,14 @@ class MockBackend implements Backend {
     this.hosts = this.hosts.map((host) => (host.device.id === next.device.id ? next : host));
   }
 
+  /** 탐색이 지금 찾을 수 있는 장치. 같은 네트워크 검색이 돌지 않으면 그것으로만 알던 장치는 빠진다. */
+  private discoverableHosts(): MockHost[] {
+    return this.setup.isLanSearchWorking() ? this.hosts : this.hosts.flatMap(withoutMdns);
+  }
+
   private reportContext(startedAt: number): ReportContext {
     return {
-      tailnet: this.scenario.tailnet,
+      tailnet: this.tailnet,
       mdns: this.scenario.mdns,
       startedAt,
       viewingIds: this.viewers.connectedIds(),
@@ -197,7 +212,7 @@ class MockBackend implements Backend {
       await this.delay(DISCOVERY_STEP_MS);
       throw this.scenario.refreshError;
     }
-    const hosts = this.hosts;
+    const hosts = this.discoverableHosts();
     for (let revealed = 0; revealed <= DISCOVERY_WAVES; revealed += 1) {
       this.emit(
         EVENTS.discoveryUpdate,
@@ -213,7 +228,7 @@ class MockBackend implements Backend {
 
   private async addHost(input: string, alias: string | null): Promise<Device> {
     await this.delay(ADD_HOST_DELAY_MS);
-    const parsed = parseMockInput(input, this.scenario.tailnet.suffix);
+    const parsed = parseMockInput(input, this.tailnet.suffix);
     if (parsed.host.startsWith(UNREACHABLE_PREFIX)) {
       throw commandError('unreachable', `no answer from ${parsed.origin}`);
     }
@@ -238,6 +253,8 @@ class MockBackend implements Backend {
     if (known) this.replaceHost(saved);
     else this.hosts = [...this.hosts, saved];
     this.unlockPeers(parsed);
+    // LAN / VPN 모드 주소를 직접 추가하면 같은 네트워크 검색도 켜진다.
+    if (parsed.kind === 'direct') this.setup.setLanDiscovery('on');
     return saved.device;
   }
 
@@ -297,6 +314,31 @@ class MockBackend implements Backend {
     if (!EXTERNAL_URL_PATTERN.test(url)) throw commandError('internal', `refusing to open: ${url}`);
     window.open(url, '_blank', 'noopener,noreferrer');
   }
+
+  /** 연결되면 tailnet 의 장치가 보이기 시작한다. */
+  private async connectTailscale(): Promise<TailscaleStatus> {
+    const wasConnected = this.tailscale.isConnected();
+    const status = await this.tailscale.connect();
+    if (!wasConnected && this.tailscale.isConnected()) {
+      this.hosts = this.scenario.hostsWhenConnected ?? this.hosts;
+      this.tailnet = MOCK_TAILNET_OK;
+    }
+    return status;
+  }
+
+  /** 계정을 바꾸면 tailnet 이 달라진다. 열려 있던 Viewer 는 끊기고 장치 목록이 그 계정의 것으로 바뀐다. */
+  private async switchAccount(id: string): Promise<TailscaleStatus> {
+    const previous = this.tailscale.read().accounts.find((account) => account.current);
+    const status = await this.tailscale.switchAccount(id);
+    await this.viewers.closeAll();
+    if (previous) this.hostsByAccount.set(previous.id, this.hosts);
+    const isPrimary = id === MOCK_PRIMARY_ACCOUNT_ID;
+    const fallback = isPrimary ? (this.scenario.hostsWhenConnected ?? this.scenario.hosts) : secondAccountHosts(this.now());
+    this.hosts = this.hostsByAccount.get(id) ?? fallback;
+    const suffix = isPrimary ? MOCK_TAILNET_OK.suffix : MOCK_SECOND_TAILNET_SUFFIX;
+    this.tailnet = { ...MOCK_TAILNET_OK, suffix, selfName: `my-laptop.${suffix}` };
+    return status;
+  }
 }
 
 export function scenarioFromSearch(search: string): MockScenarioName {
@@ -304,14 +346,32 @@ export function scenarioFromSearch(search: string): MockScenarioName {
   return isScenarioName(requested) ? requested : DEFAULT_SCENARIO;
 }
 
+/** 주소 표시줄에서 덮어쓸 값을 읽는다. 모르는 값은 버리고 시나리오의 값을 쓴다. */
+export function overridesFromSearch(search: string): MockOverrides {
+  const params = new URLSearchParams(search);
+  const tailscale = params.get(TAILSCALE_QUERY_KEY);
+  const localHost = params.get(LOCAL_HOST_QUERY_KEY);
+  const lanDiscovery = params.get(LAN_QUERY_KEY);
+  const lanOutcome = params.get(LAN_RESULT_QUERY_KEY);
+  const setup = params.get(SETUP_QUERY_KEY);
+  return {
+    ...(isTailscalePreset(tailscale) ? { tailscale } : {}),
+    ...(isLocalHostPreset(localHost) ? { localHost } : {}),
+    ...(isLanMode(lanDiscovery) ? { lanDiscovery } : {}),
+    ...(isLanOutcome(lanOutcome) ? { lanOutcome } : {}),
+    ...(setup === SETUP_FIRST_RUN || setup === SETUP_SEEN ? { onboardingSeen: setup === SETUP_SEEN } : {}),
+  };
+}
+
 export function createMockBackend(
   scenario: MockScenarioName = DEFAULT_SCENARIO,
   options: MockBackendOptions = {},
 ): Backend {
   const now = options.now ?? Date.now;
-  return new MockBackend(buildScenario(scenario, now()), options.timeScale ?? 1, now);
+  return new MockBackend(buildScenario(scenario, now(), options.overrides), options.timeScale ?? 1, now);
 }
 
 export function createMockBackendFromLocation(): Backend {
-  return createMockBackend(scenarioFromSearch(window.location.search));
+  const { search } = window.location;
+  return createMockBackend(scenarioFromSearch(search), { overrides: overridesFromSearch(search) });
 }

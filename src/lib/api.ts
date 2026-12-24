@@ -10,6 +10,11 @@ import type {
   Device,
   DiscoveryReport,
   HostDetails,
+  LanDiscovery,
+  LocalHostStatus,
+  SettingsTarget,
+  SetupStatus,
+  TailscaleStatus,
   ViewerState,
 } from './types';
 
@@ -125,6 +130,58 @@ export function listViewers(): Promise<ViewerState[]> {
 /** 도움말 링크를 기본 브라우저로 연다. */
 export function openExternal(url: string): Promise<void> {
   return call<void>(COMMANDS.openExternal, { url });
+}
+
+/** 이 기기의 Tailscale 상태와 계정 목록. */
+export function tailscaleStatus(): Promise<TailscaleStatus> {
+  return call<TailscaleStatus>(COMMANDS.tailscaleStatus);
+}
+
+/** 꺼져 있을 때만 연결을 시도하고, 끝난 뒤의 상태를 돌려준다. 오래 걸릴 수 있다. */
+export function tailscaleConnect(): Promise<TailscaleStatus> {
+  return call<TailscaleStatus>(COMMANDS.tailscaleConnect);
+}
+
+/** 계정을 바꾸고, 꺼져 있으면 이어서 연결한다. `id` 는 `TailscaleAccount.id` 다. */
+export function tailscaleSwitchAccount(id: string): Promise<TailscaleStatus> {
+  return call<TailscaleStatus>(COMMANDS.tailscaleSwitchAccount, { id });
+}
+
+export function tailscaleOpenApp(): Promise<void> {
+  return call<void>(COMMANDS.tailscaleOpenApp);
+}
+
+/** 이 기기에 설치된 TailRemote 호스트의 상태. */
+export function localHostStatus(): Promise<LocalHostStatus> {
+  return call<LocalHostStatus>(COMMANDS.localHostStatus);
+}
+
+/** 호스트를 켜고, 준비되거나 실패한 뒤의 상태를 돌려준다. Windows 에서는 2분까지 걸릴 수 있다. */
+export function localHostStart(): Promise<LocalHostStatus> {
+  return call<LocalHostStatus>(COMMANDS.localHostStart);
+}
+
+/** 호스트의 자체 창을 연다. 권한 부여는 그 창에서 한다. */
+export function localHostOpen(): Promise<void> {
+  return call<void>(COMMANDS.localHostOpen);
+}
+
+export function getSetupStatus(): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.getSetupStatus);
+}
+
+/** `on` 으로 바꾸면 다음 탐색부터 같은 네트워크 검색을 한다. 그때 OS 가 권한을 묻는다. */
+export function setLanDiscovery(mode: LanDiscovery): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.setLanDiscovery, { mode });
+}
+
+export function markOnboardingSeen(): Promise<void> {
+  return call<void>(COMMANDS.markOnboardingSeen);
+}
+
+/** OS 설정의 해당 화면을 연다. 주소는 셸이 고정 목록에서 고른다. */
+export function openSettingsTarget(target: SettingsTarget): Promise<void> {
+  return call<void>(COMMANDS.openSettingsTarget, { target });
 }
 
 export function onDiscoveryUpdate(handler: (report: DiscoveryReport) => void): Promise<Unlisten> {

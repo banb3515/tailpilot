@@ -3,6 +3,8 @@
 import type { Device, DeviceSource, DeviceStatus, DisplayInfo } from '../types';
 
 export const MOCK_TAILNET_SUFFIX = 'tail1234.ts.net';
+/** 계정을 바꿨을 때의 다른 tailnet. */
+export const MOCK_SECOND_TAILNET_SUFFIX = 'tail5678.ts.net';
 export const TAILNET_PORT = 7443;
 export const DIRECT_PORT = 7444;
 
@@ -27,6 +29,8 @@ interface HostOptions {
   sources?: DeviceSource[];
   offlineDays?: number;
   displays?: DisplayInfo[];
+  /** 주지 않으면 기본 tailnet 이다. */
+  suffix?: string;
 }
 
 const DESKTOP_DISPLAYS: DisplayInfo[] = [
@@ -83,7 +87,7 @@ function buildHost(
 }
 
 export function tailnetHost(shortName: string, hostName: string, now: number, options: HostOptions = {}): MockHost {
-  const hostLabel = `${shortName}.${MOCK_TAILNET_SUFFIX}`;
+  const hostLabel = `${shortName}.${options.suffix ?? MOCK_TAILNET_SUFFIX}`;
   return buildHost(
     { origin: `https://${hostLabel}:${TAILNET_PORT}`, kind: 'tailnet', hostLabel },
     hostName,
@@ -128,6 +132,22 @@ export function defaultHosts(now: number): MockHost[] {
     tailnetHost('travel-book', 'Travel MacBook', now, {
       os: 'macos', deviceType: 'laptop', status: 'offline', offlineDays: 3,
       saved: true, sources: ['tailscale', 'saved'],
+    }),
+  ];
+}
+
+/** 다른 계정으로 바꿨을 때 보이는 목록: 그 tailnet 의 장치와, 계정과 상관없는 같은 네트워크의 장치. */
+export function secondAccountHosts(now: number): MockHost[] {
+  const suffix = MOCK_SECOND_TAILNET_SUFFIX;
+  return [
+    tailnetHost('lab-mac', 'Lab Mac mini', now, {
+      os: 'macos', deviceType: 'desktop', latencyMs: 21, networkPath: 'direct', suffix,
+    }),
+    tailnetHost('render-pc', 'RENDER-PC', now, {
+      os: 'windows', deviceType: 'desktop', latencyMs: 88, networkPath: 'relay:tok', suffix,
+    }),
+    lanHost('192.168.0.24', 'Mac mini', now, {
+      os: 'macos', deviceType: 'desktop', latencyMs: 3,
     }),
   ];
 }

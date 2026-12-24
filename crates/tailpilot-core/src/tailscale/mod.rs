@@ -1,13 +1,23 @@
 //! 이 기기의 Tailscale 상태. 원본과 같이 Tailscale CLI 의 `status --json` 을 읽는다.
 //!
 //! LocalAPI 는 쓰지 않는다. Android 와 iOS 에는 CLI 가 없어서 `snapshot()` 이 `Unsupported` 를 돌려준다.
+//! 그 분기는 컴파일 조건이 아니라 실행 중에 고른다. 모든 플랫폼에서 같은 코드가 컴파일된다.
+//!
+//! 장치 탐색용 스냅숏(`snapshot`)과 따로, 첫 화면에 보이는 상태와 연결·계정 전환은 `control` 이 맡는다.
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod cli;
+mod control;
 mod parse;
 
 use std::path::PathBuf;
 
+use crate::platform::DesktopOs;
+use crate::process::SystemRunner;
+
+pub use control::{
+    AndroidVpnFacts, TailscaleAccount, TailscaleControlError, TailscalePhase, TailscaleStatus,
+    android_status, connect, download_url, open_app, status, switch_account,
+};
 pub use parse::parse_status;
 
 /// `tailscale status --json` 에서 탐색에 쓰는 부분.
@@ -104,34 +114,22 @@ fn windows_candidate_paths(
     program_files: Option<std::ffi::OsString>,
     program_w6432: Option<std::ffi::OsString>,
 ) -> Vec<PathBuf> {
-    const DEFAULT_PROGRAM_FILES: &str = r"C:\Program Files";
-    let roots = [
-        program_files,
-        program_w6432,
-        Some(std::ffi::OsString::from(DEFAULT_PROGRAM_FILES)),
-    ];
-    let mut paths: Vec<PathBuf> = Vec::new();
-    for root in roots.into_iter().flatten().filter(|root| !root.is_empty()) {
-        let path = PathBuf::from(root).join("Tailscale").join("tailscale.exe");
-        if !paths.contains(&path) {
-            paths.push(path);
-        }
-    }
-    paths
+    crate::platform::program_files_from(program_files, program_w6432)
+        .into_iter()
+        .map(|root| root.join("Tailscale").join("tailscale.exe"))
+        .collect()
 }
 
 /// Tailscale CLI 를 실행해 현재 상태를 읽는다.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+///
+/// Android 와 iOS 에는 다른 앱이 쓸 수 있는 Tailscale CLI 가 없어서 바로 `Unsupported` 를 돌려준다.
 pub async fn snapshot() -> Result<TailnetSnapshot, TailscaleError> {
+    if DesktopOs::current().is_none() {
+        return Err(TailscaleError::Unsupported);
+    }
     let path = cli::locate().ok_or(TailscaleError::NotInstalled)?;
-    let output = cli::run_status(&path, cli::CLI_TIMEOUT, cli::MAX_OUTPUT_BYTES).await?;
+    let output = cli::run_status(&SystemRunner, &path).await?;
     parse_status(&output)
-}
-
-/// Android 와 iOS 에는 다른 앱이 쓸 수 있는 Tailscale CLI 가 없다.
-#[cfg(any(target_os = "android", target_os = "ios"))]
-pub async fn snapshot() -> Result<TailnetSnapshot, TailscaleError> {
-    Err(TailscaleError::Unsupported)
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tailscale-switch-account"
+description = "Enables the tailscale_switch_account command without any pre-configured scope."
+commands.allow = ["tailscale_switch_account"]
+
+[[permission]]
+identifier = "deny-tailscale-switch-account"
+description = "Denies the tailscale_switch_account command without any pre-configured scope."
+commands.deny = ["tailscale_switch_account"]

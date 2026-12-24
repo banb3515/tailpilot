@@ -103,7 +103,7 @@ fn parse_peer_row(row: &Value) -> Option<PeerRow> {
 }
 
 /// 200 응답의 JSON 을 돌려준다. 그 밖의 상태는 종류에 맞는 오류로 바꾼다.
-fn success_json(status: u16, body: &[u8]) -> Result<Value, ProbeError> {
+pub(super) fn success_json(status: u16, body: &[u8]) -> Result<Value, ProbeError> {
     let json = parse_json(body);
     if is_auth_required(status, json.as_ref()) {
         return Err(ProbeError::NeedsPairing);

@@ -1,10 +1,8 @@
 import { useI18n } from '../i18n';
-import type { AppInfo, TailnetInfo } from '../lib/types';
-import { TailscaleChip } from './TailscaleChip';
+import type { AppInfo } from '../lib/types';
 import { AppMark, PlusIcon, RefreshIcon, Spinner } from './icons';
 
 type Props = {
-  tailnet: TailnetInfo | null;
   isRefreshing: boolean;
   /** 단축키 표기를 플랫폼에 맞추는 데 쓴다. 아직 모르면 `null`. */
   platform: AppInfo['platform'] | null;
@@ -21,7 +19,7 @@ function withHint(label: string, hint: string | null): string {
   return hint ? `${label} (${hint})` : label;
 }
 
-export function Header({ tailnet, isRefreshing, platform, onRefresh, onAddDevice }: Props) {
+export function Header({ isRefreshing, platform, onRefresh, onAddDevice }: Props) {
   const { t } = useI18n();
   const refreshLabel = isRefreshing ? t('header.refreshing') : t('header.refresh');
 
@@ -31,7 +29,6 @@ export function Header({ tailnet, isRefreshing, platform, onRefresh, onAddDevice
         <AppMark />
         <h1 className="app-header__title">{t('app.name')}</h1>
       </div>
-      <TailscaleChip tailnet={tailnet} isRefreshing={isRefreshing} />
       <div className="app-header__actions">
         <button
           type="button"

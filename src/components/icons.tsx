@@ -168,6 +168,41 @@ export function InfoIcon(props: IconProps) {
   );
 }
 
+/** 앱이 알 수 없는 상태. 「허용됨」으로 보이지 않도록 물음표를 쓴다. */
+export function HelpCircleIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M8 8.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.3M10 13.6v.1" />
+    </Svg>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+    </Svg>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5.5 8l4.5 4.5L14.5 8" />
+    </Svg>
+  );
+}
+
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M10 2.8l5.5 2v4.6c0 3.4-2.2 6.3-5.5 7.8-3.3-1.5-5.5-4.4-5.5-7.8V4.8z" />
+      <path d="M7.6 10.1l1.7 1.7 3.2-3.5" />
+    </Svg>
+  );
+}
+
 export function LockIcon(props: IconProps) {
   return (
     <Svg {...props}>

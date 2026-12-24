@@ -1,10 +1,11 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import type { Translate } from '../i18n';
 import type { EmptyContent, Notice } from '../lib/notices';
+import { ExternalLink } from './ExternalLink';
 import { noticeText } from './noticeContent';
 import type { NoticeAction, NoticeText, NoticeTone } from './noticeContent';
-import { AlertIcon, DisplayIcon, ExternalIcon, InfoIcon, Spinner } from './icons';
+import { AlertIcon, DisplayIcon, InfoIcon, Spinner } from './icons';
 
 export interface NoticeHandlers {
   onAddDevice: () => void;
@@ -19,7 +20,6 @@ const TONE_ICONS: Record<NoticeTone, (size: number) => ReactNode> = {
   danger: (size) => <AlertIcon size={size} />,
 };
 
-const MIDDLE_MOUSE_BUTTON = 1;
 const BANNER_ICON_SIZE = 18;
 const EMPTY_ICON_SIZE = 32;
 
@@ -34,16 +34,6 @@ type ActionsProps = {
 function NoticeActions({ actions, handlers, isRefreshing, isProminent }: ActionsProps) {
   const { t } = useI18n();
   if (actions.length === 0) return null;
-
-  const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string) => {
-    // 앱 창이 그 주소로 옮겨 가지 않게 막고 기본 브라우저에 넘긴다.
-    event.preventDefault();
-    handlers.onOpenExternal(url);
-  };
-  const openLinkFromAuxClick = (event: MouseEvent<HTMLAnchorElement>, url: string) => {
-    // 가운데 버튼은 click 이 아니라 auxclick 으로 온다. 그대로 두면 WebView 가 새 창으로 그 주소를 연다.
-    if (event.button === MIDDLE_MOUSE_BUTTON) openLink(event, url);
-  };
 
   return (
     <div className="notice__actions">
@@ -64,17 +54,7 @@ function NoticeActions({ actions, handlers, isRefreshing, isProminent }: Actions
           );
         }
         return (
-          <a
-            key={action.url}
-            className="link"
-            href={action.url}
-            rel="noopener noreferrer"
-            onClick={(event) => openLink(event, action.url)}
-            onAuxClick={(event) => openLinkFromAuxClick(event, action.url)}
-          >
-            <span>{t(action.labelKey)}</span>
-            <ExternalIcon size={14} />
-          </a>
+          <ExternalLink key={action.url} url={action.url} label={t(action.labelKey)} onOpen={handlers.onOpenExternal} />
         );
       })}
     </div>

@@ -1,0 +1,138 @@
+/* 권한과 설정 안내: 항목마다 무엇을 위한 것인지, 언제 묻는지, 어디서 바꾸는지를 한 상자에 담는다. */
+.setup-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-item {
+  padding: 12px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.setup-item > [role='group'] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-item__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.setup-item__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.setup-item__why {
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.setup-item__line {
+  color: var(--text-muted);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.setup-item__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.setup-item__status > .icon {
+  color: var(--text-muted);
+}
+
+.setup-item__status--ok > .icon {
+  color: var(--success);
+}
+
+.setup-item__status--warning > .icon {
+  color: var(--warning);
+}
+
+.setup-item__status--danger > .icon {
+  color: var(--danger);
+}
+
+.setup-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 2px;
+}
+
+.setup-item__actions:empty {
+  display: none;
+}
+
+/* 설정 화면을 여는 버튼이 듣지 않을 때 손으로 찾아갈 경로. 옮겨 적을 수 있게 선택을 허용한다. */
+.setup-item__path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: var(--text-sm);
+}
+
+.setup-item__path-label {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.setup-item__path-value {
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* 항목의 상태. 색은 덤이고, 뜻은 아이콘 모양과 글자가 전한다. */
+.state-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.state-badge--ok {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.state-badge--needed {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.state-badge--denied {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* 알 수 없는 상태는 「정해지지 않음」이 보이게 점선으로 둔다. */
+.state-badge--unknown {
+  border-style: dashed;
+}

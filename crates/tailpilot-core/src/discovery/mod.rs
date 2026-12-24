@@ -28,6 +28,7 @@ use crate::store::SavedHost;
 use crate::tailscale::{self, TailnetSnapshot, TailscaleError};
 use session::{Action, Event, Session};
 
+pub(crate) use candidates::tailnet_address;
 pub use candidates::{
     Candidate, mdns_candidates, network_path, peer_candidates, tailnet_candidates,
 };

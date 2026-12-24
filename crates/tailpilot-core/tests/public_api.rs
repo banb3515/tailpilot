@@ -11,16 +11,27 @@ use tailpilot_core::address::{
     parse_host_input,
 };
 use tailpilot_core::discovery::{DiscoveryOptions, device_from_probe, discover};
+use tailpilot_core::local_host::{self, LocalHost, LocalHostError, LocalHostStatus};
 use tailpilot_core::mdns::{self, MdnsError, MdnsHost};
 use tailpilot_core::model::{DeviceStatus, DiscoveryReport, HostDetails, ProviderState};
 use tailpilot_core::probe::{PeerRow, ProbeError, ProbeOutcome, Prober};
+use tailpilot_core::setup::{
+    AppSettings, LanDiscovery, ONBOARDING_VERSION, SettingsStore, SettingsTarget, SetupInputs,
+    SetupStatus, build_setup_status,
+};
 use tailpilot_core::store::{SavedHost, Store, StoreError};
-use tailpilot_core::tailscale::{self, TailnetSnapshot, TailscaleError};
-use tailpilot_core::{contract, normalize_os};
+use tailpilot_core::tailscale::{
+    self, AndroidVpnFacts, TailnetSnapshot, TailscaleControlError, TailscaleError, TailscaleStatus,
+};
+use tailpilot_core::{Platform, contract, normalize_os};
 
 const USER_AGENT: &str = "TailPilot-test/0.0";
 
 fn assert_send<T: Send>(_: &T) {}
+
+/// 부르면 `T` 를 내는 `Send` 퓨처가 나오는지 타입만 확인한다. 넘겨받은 것을 부르지 않으므로
+/// 퓨처가 만들어지지도 않는다. 시스템 상태를 바꾸는 함수의 모양을 안전하게 확인하는 데 쓴다.
+fn assert_returns_send_future<T, F: Future<Output = T> + Send>(_: impl Fn() -> F) {}
 
 #[test]
 fn spec_signatures_are_kept() {
@@ -70,6 +81,83 @@ fn async_entry_points_return_the_spec_types_and_are_send() {
     let _: &dyn Future<Output = Result<Vec<MdnsHost>, MdnsError>> = &browsing;
 }
 
+/// 10~12절에서 셸이 부르는 함수들. 여기서는 아무것도 실행하지 않는다.
+#[test]
+fn control_entry_points_keep_their_shapes_and_are_send() {
+    let _: fn(AndroidVpnFacts) -> TailscaleStatus = tailscale::android_status;
+    let _: fn(Platform) -> &'static str = tailscale::download_url;
+    let _: fn(Platform) -> TailscaleStatus = TailscaleStatus::unknown;
+    assert_returns_send_future::<TailscaleStatus, _>(tailscale::status);
+    assert_returns_send_future::<TailscaleStatus, _>(tailscale::connect);
+    assert_returns_send_future::<Result<TailscaleStatus, TailscaleControlError>, _>(|| {
+        tailscale::switch_account("1a2b")
+    });
+    assert_returns_send_future::<Result<(), TailscaleControlError>, _>(tailscale::open_app);
+
+    let _: fn(&str) -> Result<LocalHost, ProbeError> = LocalHost::new;
+    let prober = Prober::new(USER_AGENT).expect("조회기");
+    let host = LocalHost::new(USER_AGENT).expect("호스트 창구");
+    assert_send(&host);
+    assert_returns_send_future::<LocalHostStatus, _>(|| host.status(&prober, None));
+    assert_returns_send_future::<LocalHostStatus, _>(|| {
+        host.start(&prober, Some("desk.tail1234.ts.net"))
+    });
+    assert_returns_send_future::<Result<(), LocalHostError>, _>(|| host.open_window());
+
+    let _: fn(PathBuf) -> Result<SettingsStore, StoreError> = SettingsStore::load;
+    let _: fn(&SettingsStore) -> AppSettings = SettingsStore::settings;
+    let _: fn(&mut SettingsStore, LanDiscovery) -> Result<(), StoreError> =
+        SettingsStore::set_lan_discovery;
+    let _: fn(&mut SettingsStore) -> Result<(), StoreError> = SettingsStore::mark_onboarding_seen;
+    let _: fn(&SetupInputs<'_>) -> SetupStatus = build_setup_status;
+}
+
+/// 안내 흐름: 설정 파일 → 같은 네트워크 검색 켜기 → 안내 항목 → 첫 화면용 JSON.
+#[test]
+fn setup_flow_works_end_to_end_without_network() {
+    let dir = tempfile::tempdir().expect("임시 폴더");
+    let mut settings = SettingsStore::load(dir.path().join("settings.json")).expect("불러오기");
+    assert!(!settings.settings().lan_discovery.is_on());
+    settings
+        .set_lan_discovery(LanDiscovery::On)
+        .expect("설정 저장");
+    settings.mark_onboarding_seen().expect("설정 저장");
+    assert!(settings.settings().lan_discovery.is_on());
+    assert_eq!(
+        settings.settings().onboarding_seen_version,
+        ONBOARDING_VERSION
+    );
+
+    // Android: Tailscale 은 깔려 있지만 VPN 이 꺼져 있다.
+    let tailscale_status = tailscale::android_status(AndroidVpnFacts {
+        installed: true,
+        vpn_active: false,
+        vpn_looks_like_tailscale: false,
+    });
+    let setup = build_setup_status(&SetupInputs::from_report(
+        Platform::Android,
+        settings.settings(),
+        &tailscale_status,
+        None,
+    ));
+    assert_eq!(
+        serde_json::to_value(&setup).expect("직렬화"),
+        serde_json::json!({
+            "platform": "android",
+            "onboardingSeen": true,
+            "lanDiscovery": "on",
+            "items": [{ "id": "tailscale", "state": "needed" }]
+        })
+    );
+    let status_json = serde_json::to_value(&tailscale_status).expect("직렬화");
+    assert_eq!(status_json["phase"], "unknown");
+    assert_eq!(status_json["canConnect"], true);
+    assert_eq!(status_json["vpnActive"], false);
+
+    let target: SettingsTarget = serde_json::from_value(serde_json::json!("vpn")).expect("해석");
+    assert_eq!(target, SettingsTarget::Vpn);
+}
+
 #[test]
 fn contract_values_match_the_architecture_document() {
     assert_eq!(contract::TESTED_UPSTREAM, "v2.4.0");
@@ -87,6 +175,20 @@ fn contract_values_match_the_architecture_document() {
     );
     assert_eq!(contract::viewer_path(None), "/");
     assert_eq!(contract::viewer_path(Some("2")), "/display/2");
+    assert_eq!(contract::local_host::LOOPBACK_PORT, 17581);
+    assert_eq!(
+        contract::local_host::MACOS_BUNDLE_ID,
+        "com.reddawn.tailremote"
+    );
+    assert_eq!(
+        contract::local_host::WINDOWS_REGISTRY_KEY,
+        r"Software\TailRemote"
+    );
+    assert_eq!(contract::local_host::CLI_START, "start");
+    assert_eq!(
+        local_host::ADMIN_APPROVAL_CANCELLED,
+        "Administrator approval was cancelled."
+    );
 }
 
 /// 주소를 직접 추가하는 흐름: 입력 해석 → 저장 → 장치 한 줄 → 첫 화면용 JSON.

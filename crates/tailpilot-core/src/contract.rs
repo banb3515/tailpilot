@@ -39,6 +39,12 @@ pub mod status_fields {
     pub const UPDATE_CURRENT: &str = "current";
     pub const CONNECTIONS: &str = "connections";
     pub const SAME_DEVICE: &str = "sameDevice";
+    /// macOS: 화면 기록 권한이 있는가. Windows: 모니터가 하나라도 있는가.
+    pub const SCREEN_RECORDING: &str = "screenRecording";
+    /// macOS: 손쉬운 사용 권한이 있는가. Windows 는 늘 `true` 다.
+    pub const ACCESSIBILITY: &str = "accessibility";
+    /// Tailscale 쪽 문제가 있을 때의 설명. 없으면 `null` 이거나 빈 문자열이다.
+    pub const NETWORK_ERROR: &str = "networkError";
 }
 
 /// `/api/status` 의 `displays[]` 한 줄에서 읽는 필드.
@@ -114,6 +120,51 @@ pub const HOST_OS_NAMES: [&str; 3] = ["macos", "windows", "linux"];
 /// 호스트가 알려 주는 장치 종류.
 pub const DEVICE_TYPES: [&str; 2] = ["laptop", "desktop"];
 
+/// 이 기기에 설치된 호스트를 찾고 켜는 데 쓰는 값(`docs/ARCHITECTURE.md` 11절).
+pub mod local_host {
+    /// 호스트가 이 기기 안에서만 여는 포트(macOS·Windows). Linux 는 7442 다.
+    pub const LOOPBACK_PORT: u16 = 17581;
+    /// 그 포트를 여는 주소. `localhost` 가 아니라 숫자 주소를 쓴다.
+    pub const LOOPBACK_HOST: &str = "127.0.0.1";
+
+    /// macOS 번들 id.
+    pub const MACOS_BUNDLE_ID: &str = "com.reddawn.tailremote";
+    /// macOS 번들 폴더 이름. `/Applications`, 다음으로 `~/Applications` 에 있다.
+    pub const MACOS_BUNDLE_NAME: &str = "TailRemote.app";
+    /// 번들 안의 실행 파일.
+    pub const MACOS_EXECUTABLE: &str = "Contents/MacOS/TailRemote";
+    /// 번들 안의 정보 파일. 원본은 XML 형식으로 넣는다.
+    pub const MACOS_INFO_PLIST: &str = "Contents/Info.plist";
+    /// 정보 파일에서 번들 id 가 든 키.
+    pub const PLIST_BUNDLE_ID_KEY: &str = "CFBundleIdentifier";
+    /// 정보 파일에서 버전이 든 키.
+    pub const PLIST_VERSION_KEY: &str = "CFBundleShortVersionString";
+
+    /// Windows 설치 폴더 이름(`%ProgramFiles%` 아래).
+    pub const WINDOWS_INSTALL_DIR: &str = "TailRemote";
+    /// Windows 실행 파일. 호스트, 트레이, 패널, CLI 가 이 하나다.
+    pub const WINDOWS_EXECUTABLE: &str = "TailRemote.exe";
+    /// 설치 프로그램이 쓰는 레지스트리 키. `HKLM` 을 먼저, 다음으로 `HKCU` 를 본다.
+    pub const WINDOWS_REGISTRY_KEY: &str = r"Software\TailRemote";
+    /// 그 키에서 설치 폴더가 든 값.
+    pub const WINDOWS_REGISTRY_INSTALL_LOCATION: &str = "InstallLocation";
+    /// 그 키에서 버전이 든 값.
+    pub const WINDOWS_REGISTRY_VERSION: &str = "Version";
+    /// 원격 잠금 해제 서비스 이름. 이 서비스가 멈춰 있으면 켤 때 관리자 승인 창이 뜰 수 있다.
+    pub const WINDOWS_SERVICE_NAME: &str = "TailRemote";
+
+    /// 호스트를 켜는 CLI 동사. 실행 파일에는 이것만 넘긴다.
+    /// 인자가 없거나 모르는 인자면 그 프로세스가 호스트 앱이 되어 버린다.
+    pub const CLI_START: &str = "start";
+    /// CLI 가 실패 이유 앞에 붙이는 말(표준 오류).
+    pub const CLI_ERROR_PREFIX: &str = "Error:";
+    /// Windows 에서 관리자 승인 창을 취소했을 때 CLI 가 내는 문구(소문자).
+    pub const ADMIN_APPROVAL_CANCELLED_HINT: &str = "administrator approval was cancelled";
+
+    /// 설치 안내 주소.
+    pub const DOWNLOAD_URL: &str = "https://tailremote.com/download";
+}
+
 /// Viewer 기본 경로.
 pub const VIEWER_ROOT_PATH: &str = "/";
 /// 모니터를 지정한 Viewer 경로 앞부분. 뒤에 모니터 id 가 붙는다.
@@ -175,6 +226,20 @@ mod tests {
         assert_eq!(DIRECT_AUTH_COOKIE_MAX_AGE_SECS, 365 * 24 * 60 * 60);
         assert!(DIRECT_AUTH_COOKIE_NAMES.contains(&"tr_direct"));
         assert!(DIRECT_AUTH_COOKIE_NAMES.contains(&"tr_auth"));
+    }
+
+    #[test]
+    fn local_host_values_match_upstream() {
+        assert_eq!(local_host::LOOPBACK_PORT, 17581);
+        assert_eq!(local_host::LOOPBACK_HOST, "127.0.0.1");
+        assert_eq!(local_host::MACOS_BUNDLE_ID, "com.reddawn.tailremote");
+        assert_eq!(local_host::WINDOWS_REGISTRY_KEY, "Software\\TailRemote");
+        assert_eq!(local_host::CLI_START, "start");
+        assert!(local_host::DOWNLOAD_URL.starts_with("https://"));
+        assert_eq!(
+            local_host::ADMIN_APPROVAL_CANCELLED_HINT,
+            local_host::ADMIN_APPROVAL_CANCELLED_HINT.to_ascii_lowercase()
+        );
     }
 
     #[test]

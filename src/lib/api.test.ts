@@ -54,6 +54,42 @@ describe('commands', () => {
     ]);
   });
 
+  it('sends the Tailscale, local host and setup commands with the names and argument keys from the spec', async () => {
+    const backend = install();
+    for (const command of Object.values(COMMANDS)) backend.on(command, () => null);
+
+    await api.tailscaleStatus();
+    await api.tailscaleConnect();
+    await api.tailscaleSwitchAccount('1a2b');
+    await api.tailscaleOpenApp();
+    await api.localHostStatus();
+    await api.localHostStart();
+    await api.localHostOpen();
+    await api.getSetupStatus();
+    await api.setLanDiscovery('on');
+    await api.markOnboardingSeen();
+    await api.openSettingsTarget('localNetwork');
+
+    expect(backend.calls).toEqual([
+      { command: 'tailscale_status', args: undefined },
+      { command: 'tailscale_connect', args: undefined },
+      { command: 'tailscale_switch_account', args: { id: '1a2b' } },
+      { command: 'tailscale_open_app', args: undefined },
+      { command: 'local_host_status', args: undefined },
+      { command: 'local_host_start', args: undefined },
+      { command: 'local_host_open', args: undefined },
+      { command: 'get_setup_status', args: undefined },
+      { command: 'set_lan_discovery', args: { mode: 'on' } },
+      { command: 'mark_onboarding_seen', args: undefined },
+      { command: 'open_settings_target', args: { target: 'localNetwork' } },
+    ]);
+  });
+
+  it('has a wrapper for every command name', () => {
+    expect(Object.values(COMMANDS)).toHaveLength(22);
+    expect(new Set(Object.values(COMMANDS)).size).toBe(22);
+  });
+
   it('returns what the command resolved with', async () => {
     const device = makeDevice();
     install().on(COMMANDS.addHost, () => device);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-lan-discovery"
+description = "Enables the set_lan_discovery command without any pre-configured scope."
+commands.allow = ["set_lan_discovery"]
+
+[[permission]]
+identifier = "deny-set-lan-discovery"
+description = "Denies the set_lan_discovery command without any pre-configured scope."
+commands.deny = ["set_lan_discovery"]

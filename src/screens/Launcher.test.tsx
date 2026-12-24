@@ -57,7 +57,8 @@ describe('device list', () => {
     expect(namesIn(/인증 필요/)).toEqual(['Living room PC']);
     expect(namesIn(/확인 중/)).toEqual(['New box']);
     expect(namesIn(/오프라인/)).toEqual(['Travel MacBook']);
-    expect(screen.getAllByRole('region').map((group) => group.getAttribute('class'))).toEqual([
+    const groups = within(screen.getByRole('main')).getAllByRole('region');
+    expect(groups.map((group) => group.getAttribute('class'))).toEqual([
       'device-group device-group--online',
       'device-group device-group--needsPairing',
       'device-group device-group--probing',

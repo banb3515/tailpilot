@@ -1,9 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { COMMANDS, EVENTS } from './backend';
 import type { Backend } from './backend';
-import { MOCK_SCENARIOS, createMockBackend, scenarioFromSearch } from './mockBackend';
-import type { MockScenarioName } from './mockBackend';
-import type { AppInfo, Device, DiscoveryReport, HostDetails, ViewerState } from './types';
+import { MOCK_SCENARIOS, createMockBackend, overridesFromSearch, scenarioFromSearch } from './mockBackend';
+import type { MockOverrides, MockScenarioName } from './mockBackend';
+import type {
+  AppInfo,
+  Device,
+  DiscoveryReport,
+  HostDetails,
+  LocalHostStatus,
+  SetupStatus,
+  TailscaleStatus,
+  ViewerState,
+} from './types';
 
 const DESK_ID = 'https://desk.tail1234.ts.net:7443';
 const LAN_ID = 'http://192.168.0.10:7444';
@@ -44,6 +53,9 @@ describe('scenario selection', () => {
       await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ testedUpstream: 'v2.4.0' });
       await expect(backend.invoke(COMMANDS.getDevices)).resolves.toBeNull();
       await expect(backend.invoke(COMMANDS.listViewers)).resolves.toBeInstanceOf(Array);
+      await expect(backend.invoke<TailscaleStatus>(COMMANDS.tailscaleStatus)).resolves.toHaveProperty('phase');
+      await expect(backend.invoke<LocalHostStatus>(COMMANDS.localHostStatus)).resolves.toHaveProperty('phase');
+      await expect(backend.invoke<SetupStatus>(COMMANDS.getSetupStatus)).resolves.toHaveProperty('items');
     }
   });
 });
@@ -291,5 +303,250 @@ describe('host_details and open_external', () => {
 
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith('https://login.tailscale.com/admin/dns', '_blank', 'noopener,noreferrer');
+  });
+});
+
+describe('scenario overrides', () => {
+  it('reads the override parameters and ignores values it does not know', () => {
+    expect(overridesFromSearch('?mock=default&ts=needsLogin&host=needsAttention&setup=first&lan=off&lanResult=denied')).toEqual({
+      tailscale: 'needsLogin',
+      localHost: 'needsAttention',
+      onboardingSeen: false,
+      lanDiscovery: 'off',
+      lanOutcome: 'denied',
+    });
+    expect(overridesFromSearch('?setup=seen')).toEqual({ onboardingSeen: true });
+    expect(overridesFromSearch('?ts=bogus&host=&lan=maybe&setup=later')).toEqual({});
+  });
+
+  it('hides tailnet devices when the overridden Tailscale state is not connected', async () => {
+    const backend = createMockBackend('default', { timeScale: 0, overrides: { tailscale: 'needsLogin' } });
+
+    const report = await refresh(backend);
+
+    expect(report.tailnet.provider).toEqual({ state: 'notRunning', detail: 'NeedsLogin' });
+    expect(report.devices.filter((device) => device.status === 'online').every((device) => device.kind === 'direct')).toBe(true);
+    await expect(backend.invoke(COMMANDS.listViewers)).resolves.toEqual([]);
+  });
+});
+
+describe('tailscale commands', () => {
+  const status = (backend: Backend) => backend.invoke<TailscaleStatus>(COMMANDS.tailscaleStatus);
+
+  it.each([
+    ['default', 'running'],
+    ['tailscale-off', 'stopped'],
+    ['not-installed', 'notInstalled'],
+    ['error', 'error'],
+    ['android', 'unknown'],
+  ] as const)('scenario %s starts in phase %s', async (scenario, phase) => {
+    await expect(status(instant(scenario))).resolves.toMatchObject({ phase });
+  });
+
+  it('offers account switching with two placeholder accounts in the default scenario', async () => {
+    const current = await status(instant());
+
+    expect(current.canSwitch).toBe(true);
+    expect(current.accounts.map((account) => [account.id, account.current])).toEqual([
+      ['1a2b', true],
+      ['3c4d', false],
+    ]);
+    expect(current.downloadUrl).toMatch(/^https:\/\//);
+  });
+
+  it('connects from stopped and then finds the tailnet devices', async () => {
+    const backend = instant('tailscale-off');
+
+    const connected = await backend.invoke<TailscaleStatus>(COMMANDS.tailscaleConnect);
+    const report = await refresh(backend);
+
+    expect(connected).toMatchObject({ phase: 'running', canConnect: false });
+    expect(report.tailnet.provider.state).toBe('ok');
+    expect(report.devices.some((device) => device.kind === 'tailnet' && device.status === 'online')).toBe(true);
+  });
+
+  it('does not connect from a state that needs the Tailscale app', async () => {
+    const backend = createMockBackend('default', { timeScale: 0, overrides: { tailscale: 'needsLogin' } });
+
+    await expect(backend.invoke<TailscaleStatus>(COMMANDS.tailscaleConnect)).resolves.toMatchObject({ phase: 'needsLogin' });
+  });
+
+  it('switches the account, closes the open viewers and shows the devices of the other tailnet', async () => {
+    const backend = instant();
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+
+    const switched = await backend.invoke<TailscaleStatus>(COMMANDS.tailscaleSwitchAccount, { id: '3c4d' });
+    const report = await refresh(backend);
+
+    expect(switched.accounts.find((account) => account.current)?.id).toBe('3c4d');
+    expect(switched.tailnet).toBe('example-tailnet');
+    expect(last(states)).toMatchObject({ id: DESK_ID, phase: 'closed' });
+    expect(report.tailnet.suffix).toBe('tail5678.ts.net');
+    expect(report.devices.some((device) => device.id === DESK_ID)).toBe(false);
+
+    await backend.invoke(COMMANDS.tailscaleSwitchAccount, { id: '1a2b' });
+    expect((await refresh(backend)).devices.some((device) => device.id === DESK_ID)).toBe(true);
+  });
+
+  it('rejects switching to an account it does not know', async () => {
+    await expect(instant().invoke(COMMANDS.tailscaleSwitchAccount, { id: 'ffff' })).rejects.toMatchObject({
+      code: 'notFound',
+    });
+  });
+
+  it('brings an unreachable Tailscale up, but still disconnected, when the app is opened', async () => {
+    const backend = createMockBackend('default', { timeScale: 0, overrides: { tailscale: 'unreachable' } });
+
+    await backend.invoke(COMMANDS.tailscaleOpenApp);
+
+    await expect(status(backend)).resolves.toMatchObject({ phase: 'stopped', canConnect: true });
+  });
+
+  it('turns the VPN on when asked on android', async () => {
+    const backend = createMockBackend('android', { timeScale: 0, overrides: { tailscale: 'vpnOff' } });
+
+    await expect(backend.invoke<TailscaleStatus>(COMMANDS.tailscaleConnect)).resolves.toMatchObject({
+      phase: 'unknown',
+      vpnActive: true,
+      vpnLooksLikeTailscale: true,
+    });
+  });
+
+  it('keeps the phase unknown on android when the Tailscale app is missing, and says so only through installed', async () => {
+    // 실제 Android 셸도 이렇게 보낸다. 단계가 `notInstalled` 로 바뀌지 않는다.
+    const backend = createMockBackend('android', { timeScale: 0, overrides: { tailscale: 'vpnNoApp' } });
+
+    const missing = await status(backend);
+
+    expect(missing).toMatchObject({ phase: 'unknown', installed: false, canConnect: false, canOpenApp: false });
+    expect(missing.downloadUrl).toMatch(/^https:\/\/play\.google\.com\//);
+  });
+});
+
+describe('local host commands', () => {
+  const hostStatus = (backend: Backend) => backend.invoke<LocalHostStatus>(COMMANDS.localHostStatus);
+  const withHost = (localHost: NonNullable<MockOverrides['localHost']>, scenario: MockScenarioName = 'default') =>
+    createMockBackend(scenario, { timeScale: 0, overrides: { localHost } });
+
+  it('has no local host on android and a stopped one in the default scenario', async () => {
+    await expect(hostStatus(instant('android'))).resolves.toMatchObject({ phase: 'unsupported' });
+    await expect(hostStatus(instant())).resolves.toMatchObject({ phase: 'stopped', needsAdminApproval: false });
+    await expect(hostStatus(instant('windows'))).resolves.toMatchObject({ phase: 'stopped', needsAdminApproval: true });
+  });
+
+  it('starts a stopped host and reports it as starting meanwhile', async () => {
+    const backend = createMockBackend('default', { timeScale: 0.01 });
+
+    const starting = backend.invoke<LocalHostStatus>(COMMANDS.localHostStart);
+    await expect(hostStatus(backend)).resolves.toMatchObject({ phase: 'starting' });
+
+    await expect(starting).resolves.toMatchObject({ phase: 'running', version: '2.4.0' });
+    await expect(hostStatus(backend)).resolves.toMatchObject({ phase: 'running' });
+  });
+
+  it('rejects the start with the error text of the host in the failing variant', async () => {
+    const backend = withHost('failing');
+
+    await expect(backend.invoke(COMMANDS.localHostStart)).rejects.toMatchObject({
+      code: 'internal',
+      message: expect.stringContaining('17581'),
+    });
+    await expect(hostStatus(backend)).resolves.toMatchObject({ phase: 'stopped' });
+  });
+
+  it('lists what needs attention and can open the window of the host', async () => {
+    const backend = withHost('needsAttention');
+
+    const attention = await hostStatus(backend);
+
+    expect(attention.issues.map((issue) => issue.kind)).toEqual(['screenRecording', 'accessibility']);
+    await expect(backend.invoke(COMMANDS.localHostOpen)).resolves.toBeUndefined();
+    await expect(withHost('notInstalled').invoke(COMMANDS.localHostOpen)).rejects.toMatchObject({ code: 'notFound' });
+  });
+
+  it('has a running host whose readiness could not be read, as the shell reports it', async () => {
+    const unverified = await hostStatus(withHost('unverified'));
+
+    expect(unverified.phase).toBe('running');
+    expect(unverified.issues).toEqual([{ kind: 'tailscale', detail: null }]);
+  });
+});
+
+describe('setup commands', () => {
+  const setup = (backend: Backend) => backend.invoke<SetupStatus>(COMMANDS.getSetupStatus);
+  const ids = (status: SetupStatus) => status.items.map((item) => item.id);
+
+  it('lists the items of each platform in the order of the spec', async () => {
+    expect(ids(await setup(instant()))).toEqual(['tailscale', 'lanDiscovery', 'downloads', 'paste']);
+    expect(ids(await setup(instant('windows')))).toEqual(['tailscale', 'lanDiscovery']);
+    expect(ids(await setup(instant('android')))).toEqual(['tailscale']);
+  });
+
+  it.each(['first-run', 'windows-first-run', 'android-first-run'] as const)(
+    'has not shown the guide yet in %s, and remembers that it was seen',
+    async (scenario) => {
+      const backend = instant(scenario);
+      expect(await setup(backend)).toMatchObject({ onboardingSeen: false, lanDiscovery: 'ask' });
+
+      await backend.invoke(COMMANDS.markOnboardingSeen);
+
+      expect((await setup(backend)).onboardingSeen).toBe(true);
+    },
+  );
+
+  it('searches the local network only after it was turned on', async () => {
+    const backend = instant('first-run');
+    const MAC_MINI = 'http://192.168.0.24:7444';
+    expect((await refresh(backend)).devices.some((device) => device.id === MAC_MINI)).toBe(false);
+
+    const on = await backend.invoke<SetupStatus>(COMMANDS.setLanDiscovery, { mode: 'on' });
+
+    expect(on.lanDiscovery).toBe('on');
+    expect(on.items.find((item) => item.id === 'lanDiscovery')?.state).toBe('ok');
+    expect((await refresh(backend)).devices.find((device) => device.id === MAC_MINI)).toMatchObject({
+      sources: ['mdns'],
+      saved: false,
+    });
+
+    await backend.invoke(COMMANDS.setLanDiscovery, { mode: 'off' });
+    expect((await refresh(backend)).devices.some((device) => device.id === MAC_MINI)).toBe(false);
+  });
+
+  it('reports a denied or unknown outcome and finds nothing in that case', async () => {
+    for (const lanOutcome of ['denied', 'unknown'] as const) {
+      const backend = createMockBackend('first-run', { timeScale: 0, overrides: { lanOutcome } });
+
+      const on = await backend.invoke<SetupStatus>(COMMANDS.setLanDiscovery, { mode: 'on' });
+
+      expect(on.items.find((item) => item.id === 'lanDiscovery')?.state).toBe(lanOutcome);
+      expect((await refresh(backend)).devices.some((device) => device.sources.includes('mdns'))).toBe(false);
+    }
+  });
+
+  it('turns the search on when a LAN address is added by hand', async () => {
+    const backend = instant('first-run');
+
+    await backend.invoke(COMMANDS.addHost, { input: '192.168.0.50' });
+
+    expect((await setup(backend)).lanDiscovery).toBe('on');
+  });
+
+  it('never claims to know the permissions the system does not report', async () => {
+    const status = await setup(instant());
+
+    expect(status.items.filter((item) => item.id === 'downloads' || item.id === 'paste').map((item) => item.state)).toEqual([
+      'unknown',
+      'unknown',
+    ]);
+  });
+
+  it('accepts only the settings targets and modes of the spec', async () => {
+    const backend = instant();
+
+    await expect(backend.invoke(COMMANDS.openSettingsTarget, { target: 'localNetwork' })).resolves.toBeUndefined();
+    await expect(backend.invoke(COMMANDS.openSettingsTarget, { target: 'https://example.com' })).rejects.toMatchObject({
+      code: 'internal',
+    });
+    await expect(backend.invoke(COMMANDS.setLanDiscovery, { mode: 'always' })).rejects.toMatchObject({ code: 'internal' });
   });
 });

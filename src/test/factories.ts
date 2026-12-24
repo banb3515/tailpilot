@@ -5,7 +5,11 @@ import type {
   Device,
   DiscoveryReport,
   HostDetails,
+  LocalHostStatus,
+  SetupStatus,
   TailnetInfo,
+  TailscaleAccount,
+  TailscaleStatus,
   ViewerState,
 } from '../lib/types';
 
@@ -90,6 +94,57 @@ export function makeHostDetails(overrides: Partial<HostDetails> = {}): HostDetai
     ],
     connections: 0,
     sameDevice: false,
+    ...overrides,
+  };
+}
+
+export const TEST_ACCOUNTS: TailscaleAccount[] = [
+  { id: '1a2b', label: 'user@example.com', detail: 'example.com', current: true },
+  { id: '3c4d', label: 'user1234@github', detail: 'example-tailnet', current: false },
+];
+
+/** 기본값은 「연결됨, 계정 하나」다. 계정 메뉴를 보려면 `accounts` 와 `canSwitch` 를 준다. */
+export function makeTailscaleStatus(overrides: Partial<TailscaleStatus> = {}): TailscaleStatus {
+  return {
+    phase: 'running',
+    detail: null,
+    tailnet: 'example.com',
+    authUrl: null,
+    accounts: [TEST_ACCOUNTS[0]],
+    installed: true,
+    canConnect: false,
+    canSwitch: false,
+    canOpenApp: true,
+    vpnActive: null,
+    vpnLooksLikeTailscale: null,
+    downloadUrl: 'https://tailscale.com/download',
+    ...overrides,
+  };
+}
+
+export function makeLocalHostStatus(overrides: Partial<LocalHostStatus> = {}): LocalHostStatus {
+  return {
+    phase: 'running',
+    version: '2.4.0',
+    issues: [],
+    needsAdminApproval: false,
+    downloadUrl: 'https://tailremote.com/download',
+    ...overrides,
+  };
+}
+
+/** 기본값은 「안내를 이미 본 macOS」다. 처음 실행을 보려면 `onboardingSeen: false` 를 준다. */
+export function makeSetupStatus(overrides: Partial<SetupStatus> = {}): SetupStatus {
+  return {
+    platform: 'macos',
+    onboardingSeen: true,
+    lanDiscovery: 'on',
+    items: [
+      { id: 'tailscale', state: 'ok' },
+      { id: 'lanDiscovery', state: 'ok' },
+      { id: 'downloads', state: 'unknown' },
+      { id: 'paste', state: 'unknown' },
+    ],
     ...overrides,
   };
 }

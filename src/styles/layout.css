@@ -1,7 +1,10 @@
-/* 창의 뼈대: 머리, 스크롤되는 가운데, 꼬리. */
+/*
+ * 창의 뼈대: 머리, Tailscale 상태 줄, 스크롤되는 가운데, 이 기기 줄, 꼬리.
+ * 상태 줄과 이 기기 줄은 없을 수도 있어서, 가운데만 남는 높이를 차지하는 세로 배치로 둔다.
+ */
 .app {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
   height: 100dvh;
 }
@@ -37,6 +40,8 @@
 }
 
 .app-main {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   /* 목록이 길어져 스크롤 막대가 생겨도 줄 폭이 변하지 않게 한다. */
   scrollbar-gutter: stable;
@@ -49,11 +54,14 @@
 
 /*
  * 스크롤 막대가 자리를 차지하는 환경(Windows 등)에서는 목록만 그 폭만큼 안으로 들어가
- * 머리·꼬리와 오른쪽 끝이 어긋난다. 머리와 꼬리에도 같은 폭을 비워 끝을 맞춘다.
+ * 머리·꼬리와 오른쪽 끝이 어긋난다. 목록 밖의 줄에도 같은 폭을 비워 끝을 맞춘다.
  * 막대가 내용 위에 뜨는 환경(macOS 기본)에서는 폭이 0 이라 달라지는 것이 없다.
  */
 .app-header,
+.ts-bar,
+.local-host,
 .app-footer {
+  flex: none;
   overflow: hidden;
   scrollbar-gutter: stable;
 }
@@ -76,10 +84,10 @@
 
 .app-footer {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  padding: 6px var(--gutter-right) 6px var(--gutter-left);
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  padding: 4px var(--gutter-right) 4px var(--gutter-left);
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -92,15 +100,51 @@
   text-overflow: ellipsis;
 }
 
-/* 좁은 화면: Tailscale 칩을 둘째 줄로 내려 이름과 버튼이 한 줄에 남게 한다. */
-@media (max-width: 520px) {
-  .app-header {
-    flex-wrap: wrap;
-  }
+/* 버전 글자는 오른쪽 끝으로 민다. 「권한 및 설정」은 왼쪽 끝에 남는다. */
+.app-footer__version {
+  margin-left: auto;
+}
 
-  .tailscale-chip {
-    order: 3;
-    max-width: 100%;
+/* 꼬리의 글자 크기를 따르는 조용한 버튼. 밑줄로 누를 수 있음을 알린다. */
+.app-footer__link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  /* 꼬리의 글자와 왼쪽 끝을 맞추면서, 포커스 테두리가 그려질 자리는 남긴다. */
+  min-height: 24px;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: default;
+}
+
+.app-footer__link:active {
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .app-footer__link:hover {
+    color: var(--text);
+  }
+}
+
+@media (pointer: coarse) {
+  .app-footer__link {
+    min-height: var(--hit);
+  }
+}
+
+/* 좁은 화면: 검증한 원본 버전은 덜 중요하므로 먼저 자리를 내준다. */
+@media (max-width: 420px) {
+  .app-footer__tested {
+    display: none;
   }
 }
 

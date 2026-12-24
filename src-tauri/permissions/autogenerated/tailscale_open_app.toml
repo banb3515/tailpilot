@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tailscale-open-app"
+description = "Enables the tailscale_open_app command without any pre-configured scope."
+commands.allow = ["tailscale_open_app"]
+
+[[permission]]
+identifier = "deny-tailscale-open-app"
+description = "Denies the tailscale_open_app command without any pre-configured scope."
+commands.deny = ["tailscale_open_app"]

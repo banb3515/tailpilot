@@ -3,54 +3,87 @@ import { DeviceList } from '../components/DeviceList';
 import type { DeviceActions } from '../components/DeviceRow';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { LocalHostCard } from '../components/LocalHostCard';
 import { EmptyState, NoticeBanner } from '../components/Notices';
 import type { NoticeHandlers } from '../components/Notices';
+import { TailscaleBar } from '../components/TailscaleBar';
 import { ToastView } from '../components/ToastView';
 import { useAppInfo } from '../hooks/useAppInfo';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { useDiscoveryAnnouncement } from '../hooks/useDiscoveryAnnouncement';
+import { useLocalHost } from '../hooks/useLocalHost';
 import { useRevealDevice } from '../hooks/useRevealDevice';
+import { useSetup } from '../hooks/useSetup';
 import { useShortcuts } from '../hooks/useShortcuts';
+import { useTailscale } from '../hooks/useTailscale';
 import { useToast } from '../hooks/useToast';
 import { useViewers } from '../hooks/useViewers';
 import { useI18n } from '../i18n';
 import { groupDevices } from '../lib/deviceList';
-import { errorDetail, errorMessage } from '../lib/errorText';
+import { describeFailure } from '../lib/errorText';
+import type { ReportError } from '../lib/errorText';
+import { startedAnnouncementKey } from '../lib/localHostView';
 import { deriveScreenStatus } from '../lib/notices';
-import type { CommandError, Device } from '../lib/types';
+import { summarizeTailscale } from '../lib/tailscaleView';
+import type { Device, LocalHostStatus, TailscaleAccount, TailscaleStatus } from '../lib/types';
 import { LauncherDialogs } from './LauncherDialogs';
-import { useDeviceDialogs } from './useDeviceDialogs';
 import { useLauncherCommands } from './useLauncherCommands';
+import { useLauncherDialogs } from './useLauncherDialogs';
+import { useSetupGuide } from './useSetupGuide';
 
-/** 첫 화면: 연결할 수 있는 장치 목록. */
+/** 사용자가 시킨 일이 끝난 뒤의 상태를 말로 옮길 때의 조건. 읽는 중도 아니고, 오래 기다린 것도 아니다. */
+const SETTLED = { isLoading: false, isStartingLong: false };
+
+/** 첫 화면: 이 기기의 Tailscale 상태, 연결할 수 있는 장치 목록, 이 기기의 TailRemote 호스트. */
 export function Launcher() {
   const { t } = useI18n();
   const { toast, showToast, dismissToast } = useToast();
-  const reportError = useCallback(
-    (error: CommandError) => {
-      // 원인을 모르는 오류는 셸이 준 문구를 같이 보여 준다. 그래야 무엇이 막혔는지 알 수 있다.
-      const detail = errorDetail(t, error);
-      const message = errorMessage(t, error);
-      showToast(detail ? `${message} ${detail}` : message, 'danger');
-    },
+  const reportError = useCallback<ReportError>(
+    (error, summaryKey) => showToast(describeFailure(t, error, summaryKey), 'danger'),
     [showToast, t],
   );
 
-  const { state, refresh, applyEdit } = useDiscovery();
+  const { state, refresh, applyEdit, cycle } = useDiscovery();
   const viewers = useViewers(reportError);
   const appInfo = useAppInfo(reportError);
   const { message: liveMessage, markManual, announce } = useDiscoveryAnnouncement(state, t);
   const commands = useLauncherCommands({ t, reportError, showToast });
   const { highlightedId, revealDevice } = useRevealDevice(state.devices);
-  const dialogs = useDeviceDialogs({
+  // 방금 바꾼 것(연결, 계정, 같은 네트워크 검색)이 결과에 담기도록, 돌고 있는 탐색이 있으면 끝난 뒤 한 번 더 돌린다.
+  const refreshAfterChange = useCallback(() => void refresh({ rerun: true }), [refresh]);
+
+  const tailscale = useTailscale({
+    cycle,
+    refreshDevices: refreshAfterChange,
+    reportError,
+    onSettled: (status: TailscaleStatus) => announce(t(summarizeTailscale(status, SETTLED).titleKey)),
+  });
+  const localHost = useLocalHost({
+    cycle,
+    reportError,
+    onStarted: (status: LocalHostStatus) => {
+      const key = startedAnnouncementKey(status);
+      if (key) announce(t(key));
+    },
+  });
+  const dialogs = useLauncherDialogs({
     applyEdit,
     refresh,
     connect: commands.connect,
+    hasViewer: (id: string) => viewers.has(id),
     onAdded: (device: Device) => {
       revealDevice(device.id);
       announce(t('live.added', { name: device.name }));
     },
   });
+  const setup = useSetup({
+    cycle,
+    isOpen: dialogs.dialog?.kind === 'setup',
+    isRefreshing: state.refreshing,
+    refreshDevices: refreshAfterChange,
+    reportError,
+  });
+  const { openSetup, closeSetup } = useSetupGuide(setup, dialogs);
 
   const { open: openDialog } = dialogs;
   const openAddDialog = useCallback(() => openDialog({ kind: 'add' }), [openDialog]);
@@ -58,6 +91,17 @@ export function Launcher() {
     markManual();
     void refresh();
   }, [markManual, refresh]);
+  const recheckEverything = () => {
+    // 탐색이 이미 돌고 있으면 새 주기가 시작되지 않는다. 그래도 상태는 지금 읽는다.
+    tailscale.runCommand('recheck');
+    setup.reload();
+    refreshManually();
+  };
+  const requestAccountSwitch = (account: TailscaleAccount) => {
+    // 계정을 바꾸면 tailnet 이 달라져 열려 있는 Viewer 가 끊긴다. 열린 것이 있으면 먼저 묻는다.
+    if (viewers.size > 0) openDialog({ kind: 'switchAccount', account });
+    else tailscale.switchAccount(account);
+  };
 
   const isDialogOpen = dialogs.dialog !== null;
   useShortcuts({ onRefresh: refreshManually, onAddDevice: openAddDialog }, !isDialogOpen);
@@ -73,7 +117,7 @@ export function Launcher() {
   }, [isDialogOpen]);
 
   const deviceActions: DeviceActions = {
-    onConnect: (device) => commands.connect(device),
+    onConnect: (device) => dialogs.requestConnect(device),
     onSelectDisplay: (device) => openDialog({ kind: 'displays', device }),
     onRename: (device) => openDialog({ kind: 'rename', device }),
     onCopyAddress: commands.copyAddress,
@@ -85,17 +129,25 @@ export function Launcher() {
     onRetry: refreshManually,
     onOpenExternal: commands.openLink,
   };
-  const status = deriveScreenStatus(state);
+  const platform = appInfo?.platform ?? null;
+  // Tailscale 상태 줄이 실제 상태를 보여 주는 동안에는, 같은 내용의 알림을 목록 쪽에서 되풀이하지 않는다.
+  const status = deriveScreenStatus(state, { tailscalePhase: tailscale.status?.phase ?? null });
 
   return (
     <>
       <div className="app" inert={isDialogOpen}>
         <Header
-          tailnet={state.tailnet}
           isRefreshing={state.refreshing}
-          platform={appInfo?.platform ?? null}
+          platform={platform}
           onRefresh={refreshManually}
           onAddDevice={openAddDialog}
+        />
+        <TailscaleBar
+          tailscale={tailscale}
+          platform={platform}
+          fallbackTailnet={state.tailnet?.suffix ?? null}
+          onSwitchAccount={requestAccountSwitch}
+          onOpenExternal={commands.openLink}
         />
         {/* 첫 탐색 때만 busy 로 알린다. 10초마다 도는 탐색까지 busy 로 두면 화면 읽기 프로그램이 그때마다 목록을 가린다. */}
         <main ref={mainRef} className="app-main" tabIndex={-1} aria-busy={state.refreshing && !state.settled}>
@@ -115,14 +167,22 @@ export function Launcher() {
             )}
           </div>
         </main>
-        <Footer appInfo={appInfo} />
+        <LocalHostCard localHost={localHost} platform={platform} onOpenExternal={commands.openLink} />
+        <Footer appInfo={appInfo} onOpenSetup={openSetup} />
       </div>
 
       <p className="visually-hidden" role="status" aria-live="polite">
         {liveMessage}
       </p>
       <ToastView toast={toast} onDismiss={dismissToast} />
-      <LauncherDialogs dialogs={dialogs} />
+      <LauncherDialogs
+        dialogs={dialogs}
+        setup={setup}
+        tailscale={tailscale}
+        onCloseSetup={closeSetup}
+        onRecheck={recheckEverything}
+        onOpenExternal={commands.openLink}
+      />
     </>
   );
 }

@@ -17,6 +17,17 @@
     "allow-open-viewer",
     "allow-close-viewer",
     "allow-list-viewers",
-    "allow-open-external"
+    "allow-open-external",
+    "allow-tailscale-status",
+    "allow-tailscale-connect",
+    "allow-tailscale-switch-account",
+    "allow-tailscale-open-app",
+    "allow-local-host-status",
+    "allow-local-host-start",
+    "allow-local-host-open",
+    "allow-get-setup-status",
+    "allow-set-lan-discovery",
+    "allow-mark-onboarding-seen",
+    "allow-open-settings-target"
   ]
 }

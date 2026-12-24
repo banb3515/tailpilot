@@ -4,7 +4,7 @@ import { COMMANDS } from '../lib/backend';
 import type { Backend, CommandArgs, CommandName, EventName, Unlisten } from '../lib/backend';
 import { setBackend } from '../lib/api';
 import type { DiscoveryReport } from '../lib/types';
-import { TEST_APP_INFO, makeReport } from './factories';
+import { TEST_APP_INFO, makeLocalHostStatus, makeReport, makeSetupStatus, makeTailscaleStatus } from './factories';
 
 export interface FakeCall {
   command: CommandName;
@@ -76,7 +76,10 @@ export function createDeferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-/** 첫 화면이 뜨는 데 필요한 명령에 기본 응답을 채운 가짜 셸을 끼운다. */
+/**
+ * 첫 화면이 뜨는 데 필요한 명령에 기본 응답을 채운 가짜 셸을 끼운다.
+ * 기본 모습: Tailscale 은 연결됐고, 이 기기의 호스트는 준비됐고, 처음 실행 안내는 이미 봤다.
+ */
 export function installFakeBackend(report: DiscoveryReport = makeReport()): FakeBackend {
   const backend = new FakeBackend()
     .on(COMMANDS.appInfo, () => TEST_APP_INFO)
@@ -85,7 +88,14 @@ export function installFakeBackend(report: DiscoveryReport = makeReport()): Fake
     .on(COMMANDS.listViewers, () => [])
     .on(COMMANDS.openViewer, () => undefined)
     .on(COMMANDS.closeViewer, () => undefined)
-    .on(COMMANDS.openExternal, () => undefined);
+    .on(COMMANDS.openExternal, () => undefined)
+    .on(COMMANDS.tailscaleStatus, () => makeTailscaleStatus())
+    .on(COMMANDS.tailscaleOpenApp, () => undefined)
+    .on(COMMANDS.localHostStatus, () => makeLocalHostStatus())
+    .on(COMMANDS.localHostOpen, () => undefined)
+    .on(COMMANDS.getSetupStatus, () => makeSetupStatus())
+    .on(COMMANDS.markOnboardingSeen, () => undefined)
+    .on(COMMANDS.openSettingsTarget, () => undefined);
   setBackend(backend);
   return backend;
 }
