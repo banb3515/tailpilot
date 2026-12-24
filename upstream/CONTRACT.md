@@ -1,16 +1,16 @@
 # 원본 계약
 
-TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote)(이하 원본)를 고치지 않고 감싼다. 그래서 원본에 기대는 부분이 작고, 그 전부를 이 폴더에 적어 둔다. 설계 배경은 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) 4절과 9절에 있다.
+TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote)(이하 원본)를 고치지 않고 감싼다. 그래서 원본에 기대는 부분이 작고, 그 전부를 이 폴더에 적어 둔다. 설계 배경은 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) 4절과 9절, 이 기기의 호스트는 11절에 있다.
 
 | 파일 | 역할 |
 | --- | --- |
 | `upstream/contract.json` | 계약 항목, 검증한 원본 태그(`testedTag`), 항목마다 원본 소스의 어디를 보면 되는지(`where`) |
 | `upstream/CONTRACT.md` | 이 문서. 항목이 무엇에 쓰이고, 깨지면 무엇을 해야 하는지 |
 | `scripts/check-upstream-contract.mjs` | 계약 항목이 원본 소스에 아직 있는지 검사한다 |
-| `crates/tailpilot-core/src/contract.rs` | 계약 값을 쓰는 우리 쪽 상수(주소, 경로, 토큰, mDNS) |
+| `crates/tailpilot-core/src/contract.rs` | 계약 값을 쓰는 우리 쪽 상수(주소, 경로, 토큰, mDNS, 이 기기의 호스트) |
 | `shim/viewer-shim.js` | 계약 값을 쓰는 우리 쪽 스크립트(Viewer 페이지의 DOM id 와 브라우저 API) |
 
-원본이 바뀌었을 때 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 두 파일로 한정한다.
+원본의 값이 바뀌었을 때 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 두 파일로 한정한다. 값이 아니라 파일 형식이 바뀐 경우만 예외다. 지금은 호스트의 `Info.plist` 형식 하나이고, 그것을 읽는 곳은 `crates/tailpilot-core/src/local_host/plist.rs` 다.
 
 ## 검사 돌리기
 
@@ -30,7 +30,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 
 ## 항목
 
-값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js` 다.
+값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js`, plist 는 `crates/tailpilot-core/src/local_host/plist.rs` 다.
 
 ### 주소와 포트
 
@@ -57,6 +57,9 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | `responses.status.version` | `update.current` | core | 호스트 버전을 못 보여 준다 |
 | `responses.status.connections` | `connections` | core | 현재 연결 수를 못 보여 준다 |
 | `responses.status.sameDevice` | `sameDevice` | core | 자기 자신인 호스트를 구분하지 못한다 |
+| `responses.status.screenRecording` | `screenRecording` | core | 이 기기의 호스트에 화면 기록 권한이 없다는 것을 알리지 못한다 |
+| `responses.status.accessibility` | `accessibility` | core | 이 기기의 호스트에 손쉬운 사용 권한이 없다는 것을 알리지 못한다 |
+| `responses.status.networkError` | `networkError` | core | 이 기기의 호스트가 알린 Tailscale 문제를 보여 주지 못한다 |
 | `responses.displayFields` | `id`, `name`, `width`, `height`, `refreshRate`, `primary`, `isVirtual` | core | 모니터 목록의 일부 정보가 빈다. `id` 가 바뀌면 모니터를 지정해 열 수 없다 |
 | `responses.peerRowFields` | `id`, `name`, `dns`, `os`, `url`, `deviceType`, `available`, `viewing` | core | `/api/peers` 로 얻은 장치의 주소나 상태가 틀린다 |
 
@@ -79,6 +82,28 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | --- | --- | --- | --- |
 | `mdns.serviceType` | `_tailremote._tcp.local.` | core | 같은 LAN 의 호스트를 자동으로 못 찾는다(직접 추가는 된다) |
 | `mdns.txtKeys` | `name`, `os`, `url`, `scheme`, `host`, `port` | core | 찾은 호스트의 주소를 만들지 못한다 |
+
+### 이 기기의 호스트 프로그램
+
+다른 장치의 호스트가 아니라, TailPilot 과 같은 기기에 설치된 호스트 프로그램을 찾고 켜는 데 쓰는 값이다(`docs/ARCHITECTURE.md` 11절). 호스트를 찾고 켜는 것은 macOS 와 Windows 에서만 하므로 이 묶음은 두 호스트의 소스만 본다. Linux 호스트는 이 기기 안의 포트가 7442 로 다르고, 계약에 넣지 않았다.
+
+| 항목 | 값 | 쓰는 곳 | 깨지면 |
+| --- | --- | --- | --- |
+| `localHost.loopbackHost` | `127.0.0.1` | core | 떠 있는 호스트를 꺼져 있다고 본다 |
+| `localHost.loopbackPort` | `17581` | core | 위와 같다. 「시작」을 눌러도 켜진 것을 알아채지 못한다 |
+| `localHost.macos.bundleId` | `com.reddawn.tailremote` | core | macOS 에서 설치된 호스트를 「설치 안 됨」으로 보고, 호스트 창을 열지 못한다 |
+| `localHost.macos.bundleName` | `TailRemote.app` (`/Applications`, 다음으로 `~/Applications`) | core | macOS 에서 설치된 호스트를 찾지 못한다 |
+| `localHost.macos.executable` | `Contents/MacOS/TailRemote` | core | macOS 에서 호스트를 「설치 안 됨」으로 보고 켜지 못한다 |
+| `localHost.macos.infoPlist` | `Contents/Info.plist`, XML 형식, 키 `CFBundleIdentifier`·`CFBundleShortVersionString` | core, plist | 번들 id 를 읽지 못해 「설치 안 됨」으로 본다. 버전 키만 바뀌면 버전 표시만 빈다 |
+| `localHost.windows.installPath` | `%ProgramFiles%\TailRemote\TailRemote.exe` | core | Windows 에서 기본 자리의 호스트를 찾지 못한다(레지스트리로는 찾는다) |
+| `localHost.windows.registry` | `Software\TailRemote` 의 `InstallLocation`, `Version` | core | 다른 폴더에 설치한 호스트를 찾지 못하고, 설치된 버전을 못 보여 준다 |
+| `localHost.windows.serviceName` | `TailRemote` | core | 관리자 승인 창이 뜰 수 있다는 것을 미리 알리지 못하고, 승인을 기다리는 시간이 짧게 잡힌다 |
+| `localHost.windows.adminApprovalCancelled` | `Administrator approval was cancelled` | core | 승인을 취소했을 때의 안내가 화면 언어가 아니라 영어 원문으로 나온다 |
+| `localHost.cli.start` | `start` | core | 호스트를 켜지 못한다. 모르는 인자를 받은 실행 파일은 호스트 앱 창을 띄울 수 있다 |
+| `localHost.cli.errorPrefix` | `Error:` (표준 오류) | core | 켜지 못한 이유를 보여 주지 못한다 |
+| `localHost.downloadUrl` | `https://tailremote.com/download` | core | 설치 안내가 없는 페이지로 간다 |
+
+이 묶음이 깨져도 다른 장치를 찾고 여는 기능은 그대로다. 첫 화면의 「이 기기의 TailRemote」 상태와 「시작」만 영향을 받는다.
 
 ### Viewer 페이지
 
@@ -119,7 +144,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 1. 실패한 문자열을 새 원본에서 찾는다. 보고서에 「다른 파일에는 있다」가 나오면 그 파일부터 본다. 없으면 `git grep` 으로 값만 찾아본다(예: `git grep -n "tr_direct"`).
 2. **코드가 옮겨졌을 뿐이고 값은 같다면** `contract.json` 의 그 `where` 만 새 위치에 맞게 고친다. 우리 코드는 고치지 않는다.
 3. **값이 바뀌었다면**(포트, 경로, 필드 이름, DOM id 등) 보고서의 「우리 쪽 파일」을 고친다. `contract.rs` 라면 상수를, `shim/viewer-shim.js` 라면 그 기능이 찾는 이름을 고친다. 그런 다음 `contract.json` 의 `value` 와 `where`, 이 문서의 표, `docs/ARCHITECTURE.md` 4절을 같이 고친다.
-4. **기능이 사라졌다면** 위 표의 「깨지면」을 보고 정한다. shim 은 찾는 것이 없으면 그 기능만 끄므로 Viewer 는 계속 쓸 수 있다. core 쪽 값(`/api/device`, `service` 값, 포트)이 사라지면 장치 목록이 비므로 먼저 고친다.
+4. **기능이 사라졌다면** 위 표의 「깨지면」을 보고 정한다. shim 은 찾는 것이 없으면 그 기능만 끄므로 Viewer 는 계속 쓸 수 있다. core 쪽 값(`/api/device`, `service` 값, 포트)이 사라지면 장치 목록이 비므로 먼저 고친다. `localHost` 묶음은 이 기기의 호스트를 찾고 켜는 데만 쓰므로 그다음에 고친다.
 5. 옛 호스트도 계속 지원해야 하는지 정한다. 호스트는 저마다 다른 버전일 수 있다. 값이 바뀐 경우 옛 값과 새 값을 둘 다 받게 할 수 있는지 본다(쿠키 이름이 호스트마다 다른 것이 그런 예다).
 6. `node scripts/check-upstream-contract.mjs <새 원본>` 이 통과할 때까지 되풀이한 뒤, 아래 「원본이 새 릴리스를 냈을 때」로 간다.
 
@@ -130,7 +155,8 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 1. `upstream/contract.json` 의 `testedTag` 를 새 태그로 올린다.
 2. `crates/tailpilot-core/src/contract.rs` 의 `TESTED_UPSTREAM` 을 같은 값으로 올린다(`pnpm test` 가 두 값이 같은지 본다).
 3. 새 버전 호스트에 실제로 접속해 본다: 장치 목록, 화면, 키보드와 마우스, 클립보드, 전체 화면, LAN 모드 토큰 인증.
-4. 이슈를 닫는다.
+4. 새 버전 호스트를 설치한 macOS 와 Windows 에서 TailPilot 의 첫 화면을 본다: 설치된 버전이 보이는지, 호스트를 끈 뒤 「시작」으로 켜지는지, 권한이 없을 때 안내가 나오는지.
+5. 이슈를 닫는다.
 
 ## 검사의 한계
 
@@ -139,6 +165,10 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 - `name`, `id`, `url` 처럼 흔한 키는 혼자서는 확인할 수 없다. 같은 응답에만 있는 드문 키(`service`, `isVirtual`, `available`) 가까이에 있는지로 본다. 그래서 원본이 그 줄 묶음에 필드를 많이 끼워 넣으면 값이 그대로여도 실패할 수 있다. 그때는 `where` 의 글자 수 범위(`{0,500}` 등)만 늘린다. `/api/status` 최상위의 `name` 은 확인하지 않는다.
 - 찾는 문자열은 통신에 드러나는 값을 우선하지만, 일부는 원본의 변수·함수 이름(`remotePort`, `replyAuthError` 등)이나 오류 문구(`Authentication required.`)에 기댄다. 원본이 이름만 바꿔도 실패하며, 그때는 `where` 만 고친다.
 - `/api/peers` 와 `/api/device` 의 선택 필드(`latencyMs`, `networkPath`, `lastSeen`, `lan`)와 Tailscale CLI 의 출력 형식은 계약에 넣지 않았다. 없어도 동작하게 해석한다.
+- `localHost` 묶음은 원본의 소스와 빌드 스크립트를 본다. 배포된 설치 파일을 열어 보지는 않는다. 예를 들어 `Info.plist` 는 소스 파일이 XML 이고 빌드가 그대로 복사하며 `binary1` 로 바꾸는 단계가 없다는 것까지만 확인한다. 원본은 릴리스할 때 버전 값을 따로 써넣으므로 소스의 버전 값은 보지 않고 키 이름만 본다.
+- `localHost.downloadUrl` 은 원본 문서(`SKILL.md`)에 그 주소가 적혀 있는지만 본다. 그 페이지가 살아 있는지는 보지 않는다.
+- 호스트 CLI 의 출력은 `Error:` 머리말과 관리자 승인 취소 문구만 확인한다. 그 밖의 실패 문구는 받은 대로 보여 준다.
+- Windows 의 `reg.exe`·`sc.exe` 출력 형식과 macOS 의 `open -b` 는 원본이 아니라 OS 의 것이라 계약에 넣지 않았다. 이 기기 안의 포트에 호스트가 무엇이라고 답하는지(지금은 403)도 넣지 않았다. 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다.
 
 ## 항목을 더하거나 고칠 때
 
@@ -160,6 +190,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 - `where` 한 줄은 `file`(그 파일) 또는 `dir`(그 디렉터리 아래 어느 파일이든) 가운데 하나와, `literal`(그대로 들어 있어야 하는 문자열) 또는 `pattern`(JavaScript 정규식, `flags` 는 `i` `m` `s` `u`) 가운데 하나를 쓴다. `absent: true` 면 반대로 없어야 통과한다. 파일이나 디렉터리가 없으면 `absent` 여도 실패다.
 - 항목의 `where` 가 모두 맞아야 그 항목이 통과한다.
 - 원본은 파일을 자주 쪼개고 옮긴다. 그래서 되도록 `dir` 로 범위를 잡고, 변수 이름보다 통신에 드러나는 문자열(경로, JSON 키, 쿠키 이름)을 찾는다. `web/index.html` 처럼 파일 자체가 계약일 때만 `file` 을 쓴다.
-- 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다.
-- `usedBy` 에는 `contract.rs` 와 `shim/viewer-shim.js` 만 쓴다.
+- 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
+- `usedBy` 에는 `contract.rs` 와 `shim/viewer-shim.js` 만 쓴다. 값이 아니라 형식에 기대는 항목(`localHost.macos.infoPlist`)만 그 형식을 읽는 파일을 함께 적는다.
+- `localHost` 묶음이나 `/api/status` 의 준비 상태 필드를 더하거나 고치면 `scripts/__tests__/fixtures/local-host-upstream.mjs`(계약을 만족하는 가짜 원본)와 `scripts/__tests__/contract-local-host.test.mjs` 의 표(사실을 하나씩 지웠을 때 실패해야 하는 항목)도 같이 고친다. `where` 한 줄이라도 표에 빠지면 테스트가 알려 준다.
 - 고친 뒤 `pnpm vitest run scripts` 와 `node scripts/check-upstream-contract.mjs <원본>` 을 돌린다.

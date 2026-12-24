@@ -186,6 +186,36 @@
           { "dir": "windows/host", "pattern": "set\\(\"sameDevice\"\\s*,", "note": "Windows" },
           { "dir": "linux/src", "pattern": "\"sameDevice\"\\s*,", "note": "Linux" }
         ]
+      },
+      "screenRecording": {
+        "value": "screenRecording",
+        "purpose": "GET /api/status 의 화면 준비 상태. macOS 는 화면 기록 권한이 있는지, Windows 와 Linux 는 모니터가 하나라도 있는지를 알린다. 이 기기의 호스트가 손봐야 할 것을 고르는 데 쓴다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"platform\"\\s*:\\s*\"macos\"[\\s\\S]{0,600}?\"screenRecording\"\\s*:", "note": "macOS: 상태 응답 안" },
+          { "dir": "windows/host", "pattern": "\"platform\",\\s*\"windows\"\\)[\\s\\S]{0,400}?set\\(\"screenRecording\"\\s*,", "note": "Windows: 상태 응답 안" },
+          { "dir": "linux/src", "pattern": "\"platform\",\\s*\"linux\"\\)[\\s\\S]{0,500}?\"screenRecording\"\\s*,", "note": "Linux: 상태 응답 안" }
+        ]
+      },
+      "accessibility": {
+        "value": "accessibility",
+        "purpose": "GET /api/status 의 입력 준비 상태. macOS 는 손쉬운 사용 권한이 있는지를 알리고, Windows 와 Linux 는 늘 true 다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"platform\"\\s*:\\s*\"macos\"[\\s\\S]{0,600}?\"accessibility\"\\s*:", "note": "macOS: 상태 응답 안" },
+          { "dir": "windows/host", "pattern": "\"platform\",\\s*\"windows\"\\)[\\s\\S]{0,400}?set\\(\"accessibility\"\\s*,", "note": "Windows: 상태 응답 안" },
+          { "dir": "linux/src", "pattern": "\"platform\",\\s*\"linux\"\\)[\\s\\S]{0,500}?\"accessibility\"\\s*,", "note": "Linux: 상태 응답 안" }
+        ]
+      },
+      "networkError": {
+        "value": "networkError",
+        "purpose": "GET /api/status 의 Tailscale 쪽 문제 설명. 문제가 없으면 null 이거나 빈 문자열이다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "\"platform\"\\s*:\\s*\"macos\"[\\s\\S]{0,600}?\"networkError\"\\s*:", "note": "macOS: 상태 응답 안" },
+          { "dir": "windows/host", "pattern": "set\\(\"connections\"\\s*,[\\s\\S]{0,200}?set\\(\"networkError\"\\s*,", "note": "Windows: 상태 응답 안(connections 바로 뒤)" },
+          { "dir": "linux/src", "pattern": "\"connections\"\\s*,[\\s\\S]{0,200}?\"networkError\"\\s*,", "note": "Linux: 상태 응답 안(connections 바로 뒤)" }
+        ]
       }
     },
     "displayFields": {
@@ -370,6 +400,141 @@
         { "dir": "linux/src/mdns", "pattern": "\"scheme\"\\s*,", "note": "Linux" },
         { "dir": "linux/src/mdns", "pattern": "\"host\"\\s*,", "note": "Linux" },
         { "dir": "linux/src/mdns", "pattern": "\"port\"\\s*,", "note": "Linux" }
+      ]
+    }
+  },
+
+  "localHost": {
+    "loopbackHost": {
+      "value": "127.0.0.1",
+      "purpose": "호스트 프로그램이 이 기기 안에서만 여는 주소. 이 주소의 포트가 HTTP 로 답하면 호스트가 떠 있다고 본다(답의 내용은 보지 않는다).",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "TailHTTPServer\\(host:\\s*\"127\\.0\\.0\\.1\",\\s*port:", "note": "macOS: 듣는 주소" },
+        { "dir": "windows/host", "pattern": "bind_to_port\\(\"127\\.0\\.0\\.1\",\\s*state\\.port\\)", "note": "Windows: 듣는 주소" }
+      ]
+    },
+    "loopbackPort": {
+      "value": 17581,
+      "purpose": "호스트 프로그램이 이 기기 안에서만 여는 포트(macOS, Windows). 이 기기의 호스트가 떠 있는지 확인하는 데 쓴다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "localPort\\s*:\\s*UInt16\\s*=\\s*17581\\b", "note": "macOS: 포트 상수" },
+        { "dir": "macos/Sources/TailRemote", "pattern": "port:\\s*UInt16\\s*=\\s*TSAccess\\.localPort", "note": "macOS: 서버가 그 포트로 듣는다" },
+        { "dir": "windows/host", "pattern": "state\\.port\\s*=[^;]{0,80}\\b17581\\b", "note": "Windows: 호스트 포트" }
+      ]
+    },
+    "macos": {
+      "bundleId": {
+        "value": "com.reddawn.tailremote",
+        "purpose": "macOS 호스트의 번들 id. 찾은 앱이 호스트가 맞는지 가리고, 호스트 창을 열 때(open -b) 쓴다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "file": "macos/Packaging/Info.plist", "pattern": "<key>CFBundleIdentifier</key>\\s*<string>com\\.reddawn\\.tailremote</string>", "note": "macOS: 번들 정보 파일" }
+        ]
+      },
+      "bundleName": {
+        "value": "TailRemote.app",
+        "purpose": "macOS 호스트의 번들 폴더 이름. /Applications, 다음으로 ~/Applications 에서 이 이름만 찾는다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "file": "macos/build.sh", "literal": "/.build/TailRemote.app", "note": "macOS: 빌드가 만드는 번들" },
+          { "file": "macos/release.sh", "literal": "\"$staging/TailRemote.app\"", "note": "macOS: 배포 이미지(DMG)에 담는 번들" },
+          { "file": "macos/release.sh", "literal": "ln -s /Applications \"$staging/Applications\"", "note": "macOS: 배포 이미지가 /Applications 로 옮기게 안내한다" },
+          { "file": "macos/install.sh", "literal": "\"$HOME/Applications/TailRemote.app\"", "note": "macOS: 소스에서 설치할 때의 자리" }
+        ]
+      },
+      "executable": {
+        "value": "Contents/MacOS/TailRemote",
+        "purpose": "번들 안의 실행 파일. CLI 동사(start)를 받는 것이 이 파일이다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "file": "macos/build.sh", "literal": "cp \"$products/TailRemote\" \"$app/Contents/MacOS/\"", "note": "macOS: 빌드가 실행 파일을 넣는 자리" },
+          { "file": "macos/Packaging/Info.plist", "pattern": "<key>CFBundleExecutable</key>\\s*<string>TailRemote</string>", "note": "macOS: 번들이 가리키는 실행 파일" }
+        ]
+      },
+      "infoPlist": {
+        "value": {
+          "path": "Contents/Info.plist",
+          "format": "xml",
+          "bundleIdKey": "CFBundleIdentifier",
+          "versionKey": "CFBundleShortVersionString"
+        },
+        "purpose": "번들 id 와 버전을 읽는 파일. XML 형식만 읽는다. 이진 형식(bplist)이 되면 호스트를 설치되지 않은 것으로 본다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs", "crates/tailpilot-core/src/local_host/plist.rs"],
+        "where": [
+          { "file": "macos/Packaging/Info.plist", "pattern": "^<\\?xml\\s", "note": "macOS: 소스의 정보 파일이 XML 이다" },
+          { "file": "macos/build.sh", "literal": "cp Packaging/Info.plist \"$app/Contents/Info.plist\"", "note": "macOS: 빌드가 그 파일을 그대로 번들에 넣는다" },
+          { "file": "macos/Packaging/Info.plist", "pattern": "<key>CFBundleShortVersionString</key>\\s*<string>", "note": "macOS: 버전 키" },
+          { "file": "macos/build.sh", "literal": "binary1", "absent": true, "note": "macOS: 빌드에 이진 형식으로 바꾸는 단계(plutil -convert binary1)가 없어야 한다" },
+          { "file": "macos/release.sh", "literal": "binary1", "absent": true, "note": "macOS: 배포 스크립트에도 없어야 한다" }
+        ]
+      }
+    },
+    "windows": {
+      "installPath": {
+        "value": { "folder": "TailRemote", "executable": "TailRemote.exe" },
+        "purpose": "Windows 호스트의 기본 설치 자리(%ProgramFiles% 아래 폴더)와 실행 파일. 호스트, 트레이, CLI 가 이 실행 파일 하나다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "windows/installer", "pattern": "FOLDERID_ProgramFiles[\\s\\S]{0,200}?fs::join\\(pf,\\s*L\"TailRemote\"\\)", "note": "Windows: 기본 설치 폴더" },
+          { "dir": "windows/installer", "pattern": "fs::join\\(targetDir,\\s*L\"TailRemote\\.exe\"\\)", "note": "Windows: 설치 폴더 안의 실행 파일" }
+        ]
+      },
+      "registry": {
+        "value": { "key": "Software\\TailRemote", "installLocation": "InstallLocation", "version": "Version" },
+        "purpose": "설치 프로그램이 HKLM 에 남기는 키와 값. 기본 자리에 없을 때 설치 폴더를 찾고, 설치된 버전을 읽는다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "windows/installer", "literal": "kAppKey = L\"Software\\\\TailRemote\"", "note": "Windows: 키 이름" },
+          { "dir": "windows/installer", "pattern": "setRegSz\\(HKEY_LOCAL_MACHINE,\\s*kAppKey,\\s*L\"InstallLocation\"", "note": "Windows: 설치 폴더 값" },
+          { "dir": "windows/installer", "pattern": "setRegSz\\(HKEY_LOCAL_MACHINE,\\s*kAppKey,\\s*L\"Version\"", "note": "Windows: 버전 값" }
+        ]
+      },
+      "serviceName": {
+        "value": "TailRemote",
+        "purpose": "원격 잠금 해제 서비스의 이름. 이 서비스가 멈춰 있으면 start 가 관리자 승인 창을 띄울 수 있어, 켜기 전에 상태를 읽는다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "windows/host", "pattern": "kServiceName\\[\\]\\s*=\\s*L\"TailRemote\"", "note": "Windows: 서비스 이름" }
+        ]
+      },
+      "adminApprovalCancelled": {
+        "value": "Administrator approval was cancelled",
+        "purpose": "관리자 승인 창을 취소했을 때 start 가 내는 오류 문구의 앞부분. 이 문구를 알아보고 화면 언어의 안내로 바꿔 보여 준다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "windows/host", "pattern": "ServiceStartStatus::Cancelled,\\s*\"Administrator approval was cancelled", "note": "Windows: 서비스를 켜다 취소됐을 때의 문구" },
+          { "dir": "windows/host", "pattern": "ServiceStartStatus::Cancelled[\\s\\S]{0,200}?return fail\\(", "note": "Windows: start 가 그 문구를 오류로 내보낸다" }
+        ]
+      }
+    },
+    "cli": {
+      "start": {
+        "value": "start",
+        "purpose": "호스트를 켜는 CLI 동사. 찾은 실행 파일에 이것만 넘긴다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "case\\s+\"start\"\\s*:", "note": "macOS: 동사 처리" },
+          { "dir": "windows/host", "pattern": "cmd\\s*==\\s*\"start\"\\)\\s*return\\b", "note": "Windows: 동사 처리" }
+        ]
+      },
+      "errorPrefix": {
+        "value": "Error:",
+        "purpose": "CLI 가 실패 이유 앞에 붙여 표준 오류로 내는 말. start 가 실패하면 이 줄만 골라 화면에 보여 준다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "literal": "fputs(\"Error: \", stderr)", "note": "macOS: 실패 출력" },
+          { "dir": "windows/host", "literal": "std::fprintf(stderr, \"Error: %s\\n\"", "note": "Windows: 실패 출력" }
+        ]
+      }
+    },
+    "downloadUrl": {
+      "value": "https://tailremote.com/download",
+      "purpose": "호스트가 설치돼 있지 않을 때 여는 설치 안내 주소. 내려받기와 설치는 TailPilot 이 하지 않는다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "where": [
+        { "file": "SKILL.md", "literal": "https://tailremote.com/download", "note": "원본 문서가 안내하는 내려받기 주소" }
       ]
     }
   },

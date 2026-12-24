@@ -8,6 +8,14 @@ const TAG_REF_PREFIX = "refs/tags/";
 // 태그 객체가 가리키는 커밋을 따로 보여 주는 줄(`v1.0.0^{}`)의 꼬리.
 const PEELED_SUFFIX = "^{}";
 
+/**
+ * 이슈 본문 크기의 상한(UTF-8 바이트). GitHub 은 65,536자를 넘는 본문을 받지 않는다.
+ * 세는 단위가 글자든 바이트든 걸리지 않게 바이트로 재고 여유를 둔다.
+ */
+export const MAX_ISSUE_BODY_BYTES = 60_000;
+/** 줄였다고 알리는 줄에 남겨 두는 자리. */
+const SHORTENED_NOTE_BYTES = 300;
+
 const CONTRACT_DOC = "upstream/CONTRACT.md";
 const CONTRACT_JSON = "upstream/contract.json";
 const CONTRACT_RS = "crates/tailpilot-core/src/contract.rs";
@@ -106,7 +114,8 @@ function nextStepLines(tag, result) {
     return [
       `1. ${code(CONTRACT_JSON)} 을 ${code(`"testedTag": "${tag}"`)} 로 고친다.`,
       `2. ${code(CONTRACT_RS)} 의 ${code("TESTED_UPSTREAM")} 을 같은 값으로 고친다.`,
-      `3. ${tag} 호스트에 실제로 접속해 화면, 입력, 클립보드를 확인한 뒤 이 이슈를 닫는다.`,
+      `3. ${tag} 호스트에 실제로 접속해 화면, 입력, 클립보드를 확인하고, 그 호스트를 설치한 기기에서 첫 화면의 「이 기기의 TailRemote」도 확인한다(${code(CONTRACT_DOC)} 의 「원본이 새 릴리스를 냈을 때」).`,
+      "4. 이 이슈를 닫는다.",
     ];
   }
   const ourFiles = [...new Set(result.items.filter((item) => !item.ok).flatMap((item) => item.usedBy))];
@@ -118,25 +127,51 @@ function nextStepLines(tag, result) {
   ];
 }
 
-/**
- * 계약 검사 결과를 이슈 본문(마크다운)으로 만든다.
- * 원본 체크아웃에서 온 글자(파일 이름 등)는 모두 코드 스팬 안에 넣는다.
- */
-export function renderIssueBody({ tag, result, runUrl = null }) {
-  requireReleaseNumbers(tag);
+/** 줄들을 줄바꿈으로 이었을 때의 크기(UTF-8 바이트). */
+function byteSize(lines) {
+  return lines.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0);
+}
+
+/** 앞에서부터 예산에 드는 줄만 남긴다. 줄였으면 몇 줄을 뺐는지 알리는 줄을 붙인다. */
+function fitLines(lines, budgetBytes) {
+  let used = 0;
+  let kept = 0;
+  while (kept < lines.length && used + Buffer.byteLength(lines[kept]) + 1 <= budgetBytes) {
+    used += Buffer.byteLength(lines[kept]) + 1;
+    kept += 1;
+  }
+  if (kept === lines.length) return lines;
+  const note = `(길어서 ${lines.length - kept}줄을 줄였다. 전체는 ${code("node scripts/check-upstream-contract.mjs <원본>")} 으로 본다.)`;
+  return [...lines.slice(0, kept), "", note];
+}
+
+function detailLines(result) {
   const failed = result.items.filter((item) => !item.ok);
   const passed = result.items.filter((item) => item.ok);
-  const lines = [
-    `원본 ${code(result.repo)} 의 새 릴리스 ${code(tag)} 에 계약 검사를 돌렸다.`,
-    `지금까지 검증한 태그: ${code(result.testedTag)}`,
-    "",
-    `**${result.ok ? "통과" : "실패"}** — ${formatSummary(result.summary)}`,
-  ];
-  if (runUrl) lines.push("", `실행 기록: ${runUrl}`);
+  const lines = [];
   if (failed.length > 0) lines.push("", "### 실패한 항목", "", ...failed.flatMap(failedItemLines));
   if (passed.length > 0) {
     lines.push("", "### 통과한 항목", "", ...passed.map((item) => `- ${code(item.id)} (확인 ${item.checks.length}건)`));
   }
-  lines.push("", "### 다음 할 일", "", ...nextStepLines(tag, result));
+  return lines;
+}
+
+/**
+ * 계약 검사 결과를 이슈 본문(마크다운)으로 만든다.
+ * 원본 체크아웃에서 온 글자(파일 이름 등)는 모두 코드 스팬 안에 넣는다.
+ * 항목 목록이 너무 길면 뒤쪽을 줄인다. 요약과 「다음 할 일」은 늘 남긴다.
+ */
+export function renderIssueBody({ tag, result, runUrl = null }) {
+  requireReleaseNumbers(tag);
+  const head = [
+    `원본 ${code(result.repo)} 의 새 릴리스 ${code(tag)} 에 계약 검사를 돌렸다.`,
+    `지금까지 검증한 태그: ${code(result.testedTag)}`,
+    "",
+    `**${result.ok ? "통과" : "실패"}** — ${formatSummary(result.summary)}`,
+    ...(runUrl ? ["", `실행 기록: ${runUrl}`] : []),
+  ];
+  const tail = ["", "### 다음 할 일", "", ...nextStepLines(tag, result)];
+  const budget = MAX_ISSUE_BODY_BYTES - byteSize(head) - byteSize(tail) - SHORTENED_NOTE_BYTES;
+  const lines = [...head, ...fitLines(detailLines(result), budget), ...tail];
   return `${lines.join("\n")}\n`;
 }

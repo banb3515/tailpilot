@@ -10,6 +10,9 @@ import { collectItems, validateContract } from "../lib/contract-check.mjs";
 const REPO_ROOT = new URL("../../", import.meta.url);
 const CONTRACT_RS = "crates/tailpilot-core/src/contract.rs";
 const SHIM = "shim/viewer-shim.js";
+const PLIST_RS = "crates/tailpilot-core/src/local_host/plist.rs";
+// 값이 아니라 형식에 기대는 항목은 그 형식을 읽는 파일도 함께 가리킨다.
+const EXTRA_USED_BY = { "localHost.macos.infoPlist": [PLIST_RS] };
 const HOST_TREES = ["macos/", "windows/", "linux/"];
 // 호스트가 내려주는 값이라 세 호스트 소스를 모두 봐야 하는 묶음.
 const HOST_SIDE_SECTIONS = ["ports", "addresses", "apiPaths", "deviceServiceId", "responses", "directAuth", "mdns"];
@@ -65,11 +68,47 @@ describe("upstream/contract.json", () => {
     expect(valueOf("viewer.clientIdStorageKey")).toBe("tailremote.clientId");
   });
 
-  it("explains every item and points only at the two files of ours that carry the contract", () => {
-    for (const item of items) {
-      expect(item.purpose, item.id).toBeTruthy();
-      for (const file of item.usedBy) expect([CONTRACT_RS, SHIM], item.id).toContain(file);
+  it("holds what finding and starting the local host relies on (docs/ARCHITECTURE.md section 11)", () => {
+    expect(valueOf("localHost.loopbackHost")).toBe("127.0.0.1");
+    expect(valueOf("localHost.loopbackPort")).toBe(17581);
+    expect(valueOf("localHost.macos.bundleId")).toBe("com.reddawn.tailremote");
+    expect(valueOf("localHost.macos.bundleName")).toBe("TailRemote.app");
+    expect(valueOf("localHost.macos.executable")).toBe("Contents/MacOS/TailRemote");
+    expect(valueOf("localHost.macos.infoPlist")).toMatchObject({ path: "Contents/Info.plist", format: "xml" });
+    expect(valueOf("localHost.windows.installPath")).toEqual({ folder: "TailRemote", executable: "TailRemote.exe" });
+    expect(valueOf("localHost.windows.registry")).toEqual({
+      key: "Software\\TailRemote",
+      installLocation: "InstallLocation",
+      version: "Version",
+    });
+    expect(valueOf("localHost.windows.serviceName")).toBe("TailRemote");
+    expect(valueOf("localHost.windows.adminApprovalCancelled")).toBe("Administrator approval was cancelled");
+    expect(valueOf("localHost.cli.start")).toBe("start");
+    expect(valueOf("localHost.cli.errorPrefix")).toBe("Error:");
+    expect(valueOf("localHost.downloadUrl")).toMatch(/^https:\/\//);
+  });
+
+  it("holds the readiness fields of /api/status that the local host check reads", () => {
+    for (const field of ["screenRecording", "accessibility", "networkError"]) {
+      expect(valueOf(`responses.status.${field}`)).toBe(field);
     }
+  });
+
+  it("explains every item and points only at the files of ours that carry the contract", () => {
+    for (const item of items) {
+      const allowed = [CONTRACT_RS, SHIM, ...(EXTRA_USED_BY[item.id] ?? [])];
+
+      expect(item.purpose, item.id).toBeTruthy();
+      for (const file of item.usedBy) expect(allowed, item.id).toContain(file);
+    }
+  });
+
+  it("names only files of this repository as usedBy", () => {
+    const named = [...new Set(items.flatMap((item) => item.usedBy))];
+
+    const missing = named.filter((file) => !fs.existsSync(fileURLToPath(new URL(file, REPO_ROOT))));
+
+    expect(missing).toEqual([]);
   });
 
   it("checks all three hosts for every host-side item", () => {
@@ -106,7 +145,7 @@ function readOptionalRepoFile(relativePath) {
 
 /**
  * contract.rs 의 `pub const 이름: 타입 = 값;` 에서 값을 읽는다.
- * 문자열, 정수(`31_536_000`), 문자열 배열 리터럴만 안다. 상수가 없거나 다른 꼴이면 undefined.
+ * 문자열, raw 문자열(`r"a\\b"`), 정수(`31_536_000`), 문자열 배열 리터럴만 안다. 상수가 없거나 다른 꼴이면 undefined.
  */
 function rustConstant(source, name) {
   // 타입에 `;` 가 들어갈 수 있다(`[&str; 2]`). 값은 `=` 뒤부터 첫 `;` 까지다.
@@ -114,6 +153,9 @@ function rustConstant(source, name) {
   if (match === null) return undefined;
   const raw = match[1].trim();
   if (/^[0-9][0-9_]*$/.test(raw)) return Number(raw.replaceAll("_", ""));
+  // raw 문자열은 역슬래시를 글자 그대로 담는다.
+  const rawString = /^r"([^"]*)"$/.exec(raw);
+  if (rawString !== null) return rawString[1];
   if (!/^"[^"\\]*"$/.test(raw) && !/^\[\s*"[^"\\]*"(\s*,\s*"[^"\\]*")*\s*,?\s*\]$/.test(raw)) return undefined;
   return JSON.parse(raw.replace(/,\s*\]$/, "]"));
 }
@@ -148,6 +190,33 @@ const RUST_CONSTANTS = [
   { constant: "HOST_OS_NAMES", expected: () => sorted(valueOf("responses.status.platform")), normalize: sorted },
   { constant: "DEVICE_TYPES", expected: () => sorted(valueOf("responses.deviceTypeValues")), normalize: sorted },
   { constant: "SHIM_DOM_IDS", expected: () => sorted(domIdValues()), normalize: sorted },
+  // /api/status 의 준비 상태 필드(contract.rs 의 status_fields)
+  { constant: "SCREEN_RECORDING", expected: () => valueOf("responses.status.screenRecording") },
+  { constant: "ACCESSIBILITY", expected: () => valueOf("responses.status.accessibility") },
+  { constant: "NETWORK_ERROR", expected: () => valueOf("responses.status.networkError") },
+  // 이 기기의 호스트(contract.rs 의 local_host)
+  { constant: "LOOPBACK_HOST", expected: () => valueOf("localHost.loopbackHost") },
+  { constant: "LOOPBACK_PORT", expected: () => valueOf("localHost.loopbackPort") },
+  { constant: "MACOS_BUNDLE_ID", expected: () => valueOf("localHost.macos.bundleId") },
+  { constant: "MACOS_BUNDLE_NAME", expected: () => valueOf("localHost.macos.bundleName") },
+  { constant: "MACOS_EXECUTABLE", expected: () => valueOf("localHost.macos.executable") },
+  { constant: "MACOS_INFO_PLIST", expected: () => valueOf("localHost.macos.infoPlist").path },
+  { constant: "PLIST_BUNDLE_ID_KEY", expected: () => valueOf("localHost.macos.infoPlist").bundleIdKey },
+  { constant: "PLIST_VERSION_KEY", expected: () => valueOf("localHost.macos.infoPlist").versionKey },
+  { constant: "WINDOWS_INSTALL_DIR", expected: () => valueOf("localHost.windows.installPath").folder },
+  { constant: "WINDOWS_EXECUTABLE", expected: () => valueOf("localHost.windows.installPath").executable },
+  { constant: "WINDOWS_REGISTRY_KEY", expected: () => valueOf("localHost.windows.registry").key },
+  { constant: "WINDOWS_REGISTRY_INSTALL_LOCATION", expected: () => valueOf("localHost.windows.registry").installLocation },
+  { constant: "WINDOWS_REGISTRY_VERSION", expected: () => valueOf("localHost.windows.registry").version },
+  { constant: "WINDOWS_SERVICE_NAME", expected: () => valueOf("localHost.windows.serviceName") },
+  { constant: "CLI_START", expected: () => valueOf("localHost.cli.start") },
+  { constant: "CLI_ERROR_PREFIX", expected: () => valueOf("localHost.cli.errorPrefix") },
+  // core 는 소문자로 바꾼 출력과 견준다.
+  {
+    constant: "ADMIN_APPROVAL_CANCELLED_HINT",
+    expected: () => valueOf("localHost.windows.adminApprovalCancelled").toLowerCase(),
+  },
+  { constant: "DOWNLOAD_URL", expected: () => valueOf("localHost.downloadUrl") },
 ];
 
 describe("upstream/contract.json and our own files", () => {
@@ -180,6 +249,8 @@ describe("rustConstant", () => {
     'pub const TRAILING: [&str; 2] = [\n    "a",\n    "b",\n];',
     "pub const COMPUTED: u64 = 365 * 24;",
     'pub const OTHER_NAME: &str = "other";',
+    'pub const RAW: &str = r"Software\\Name";',
+    'pub const WRAPPED: &str =\n        "wrapped";',
   ].join("\n");
 
   it("reads string, integer and string-array literals", () => {
@@ -188,6 +259,14 @@ describe("rustConstant", () => {
     expect(rustConstant(source, "YEAR")).toBe(31536000);
     expect(rustConstant(source, "IDS")).toEqual(["a", "b"]);
     expect(rustConstant(source, "TRAILING")).toEqual(["a", "b"]);
+  });
+
+  it("reads a raw string without touching its backslashes", () => {
+    expect(rustConstant(source, "RAW")).toBe("Software\\Name");
+  });
+
+  it("reads a value that rustfmt moved to the next line", () => {
+    expect(rustConstant(source, "WRAPPED")).toBe("wrapped");
   });
 
   it("returns undefined for a missing constant or one that is not a plain literal", () => {

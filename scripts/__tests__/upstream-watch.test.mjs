@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { checkContract } from "../lib/contract-check.mjs";
 import {
+  MAX_ISSUE_BODY_BYTES,
   compareReleaseTags,
   issueTitle,
   newestReleaseTag,
@@ -115,6 +116,7 @@ describe("renderIssueBody", () => {
     expect(body).toContain("통과 4 / 실패 0");
     expect(body).toContain('"testedTag": "v1.3.0"');
     expect(body).toContain("TESTED_UPSTREAM");
+    expect(body).toContain("이 기기의 TailRemote");
     expect(body).not.toContain("### 실패한 항목");
   });
 
@@ -147,5 +149,27 @@ describe("renderIssueBody", () => {
     const body = renderIssueBody({ tag: "v1.3.0", result: hostile });
 
     expect(body).toContain("``web/@someone `x`.html``");
+  });
+
+  it("does not shorten a body that fits", () => {
+    const body = renderIssueBody({ tag: "v1.3.0", result: failing });
+
+    expect(body).not.toContain("줄였다");
+    expect(body).toContain("### 통과한 항목");
+  });
+
+  it("stays under the size GitHub accepts and keeps the next steps when very many items fail", () => {
+    const failedItem = failing.items.find((item) => !item.ok);
+    const items = Array.from({ length: 2000 }, (_, index) => ({ ...failedItem, id: `group.item${index}` }));
+    const huge = { ...failing, items };
+
+    const body = renderIssueBody({ tag: "v1.3.0", result: huge, runUrl: "https://github.com/example/app/actions/runs/1" });
+
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(MAX_ISSUE_BODY_BYTES);
+    expect(body).toContain("`group.item0`");
+    expect(body).not.toContain("`group.item1999`");
+    expect(body).toMatch(/길어서 \d+줄을 줄였다/);
+    expect(body).toContain("### 다음 할 일");
+    expect(body).toContain("https://github.com/example/app/actions/runs/1");
   });
 });
