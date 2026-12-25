@@ -195,6 +195,7 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   /**
    * 인자: `{ entries: [{ id, label, os }], checkedAt }`. 답은 없다. `checkedAt` 은 그 목록을 확인한 시각(unix 밀리초)이다.
    * 앱 데이터에 적어 두고 놓여 있는 위젯을 모두 다시 그린다. 놓인 위젯이 없어도 적어 둔다. 나중에 놓을 때 바로 보인다.
+   * 그릴 때 켜진 VPN 이 보이지 않으면 VPN 이 켜질 때의 알림도 걸어 둔다. 놓인 위젯이 없으면 걸지 않는다.
    */
   @Command
   fun setWidgetEntries(invoke: Invoke) {
@@ -202,6 +203,7 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     val context = activity.applicationContext
     WidgetStore(context).save(WidgetModels.fromApp(WidgetEntries.rows(entriesArgument(invoke)), checkedAt))
     WidgetRenderer.renderAll(context)
+    WidgetRefresher.keepWatch(context)
     invoke.resolve()
   }
 

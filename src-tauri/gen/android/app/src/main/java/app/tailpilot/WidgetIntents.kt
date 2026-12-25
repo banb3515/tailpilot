@@ -56,6 +56,18 @@ internal object WidgetIntents {
   fun tailscaleRequestedIntent(context: Context): Intent =
     Intent(WidgetActions.ACTION_TAILSCALE_REQUESTED).setClass(context, DevicesWidget::class.java)
 
+  /**
+   * VPN 이 켜지면 시스템이 보내게 걸어 두는 것([WidgetVpnWatch]). 위젯의 리시버에게만 간다.
+   * 시스템은 보낼 때 켜진 네트워크를 실어 주려 하지만 쓰지 않으므로 바꿀 수 없게 만든다. 그러면 실어 준 값은 버려지고
+   * 적어 둔 인텐트만 온다(AOSP 의 `PendingIntentRecord`). 시스템은 걸어 둔 알림을 이 인텐트가 같은지로 가린다.
+   */
+  fun vpnUp(context: Context): PendingIntent =
+    PendingIntent.getBroadcast(context, REQUEST_VPN_UP, vpnUpIntent(context), fixedFlags())
+
+  /** VPN 이 켜졌으니 장치를 다시 확인하라는, 위젯의 리시버에게만 가는 알림. 실어 보내는 값은 없다. */
+  fun vpnUpIntent(context: Context): Intent =
+    Intent(WidgetActions.ACTION_VPN_UP).setClass(context, DevicesWidget::class.java)
+
   /** 목록에 타일을 대 주는 서비스. 타일의 모양은 주소에 적어 보낸다(모양마다 다른 목록이 된다). */
   fun tiles(context: Context, look: TileLook): Intent =
     Intent(context, WidgetRowsService::class.java).setData(WidgetTiles.encode(look).toUri())
@@ -70,5 +82,6 @@ internal object WidgetIntents {
   private const val REQUEST_CONNECT = 2
   private const val REQUEST_REFRESH = 3
   private const val REQUEST_TAILSCALE = 4
+  private const val REQUEST_VPN_UP = 5
   private const val REQUEST_SLOT_BASE = 10
 }

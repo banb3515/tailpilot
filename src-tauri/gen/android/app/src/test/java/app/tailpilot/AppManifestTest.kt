@@ -23,6 +23,7 @@ class AppManifestTest {
 
   @Test
   fun onlyNetworkPermissionsAreRequested() {
+    // 위젯이 VPN 이 켜질 때의 알림을 시스템에 거는 데도 ACCESS_NETWORK_STATE 면 된다. 권한을 더하지 않는다.
     val permissions = manifest.children("uses-permission").map { it.android("name") }
     assertEquals(
       setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"),

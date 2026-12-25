@@ -29,4 +29,11 @@ internal object WidgetWork {
       }
     }
   }
+
+  /** [read] 의 값을 돌려준다. 읽지 못하면 [onFailure] 에 알리고 `null` 을 돌려준다. 받는 것은 [runAll] 과 같다. */
+  fun <T> valueOrNull(onFailure: (Throwable) -> Unit, read: () -> T): T? {
+    var value: T? = null
+    runAll(onFailure, { value = read() })
+    return value
+  }
 }

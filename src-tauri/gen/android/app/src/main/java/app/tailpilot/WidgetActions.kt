@@ -8,6 +8,9 @@ internal enum class WidgetEvent {
   /** 위젯의 버튼으로 Tailscale 앱에 연결을 요청했다. VPN 이 켜지는지 지켜본다. */
   TAILSCALE_REQUESTED,
 
+  /** 이 앱에 쓸 수 있는 VPN 이 켜졌다. 시스템에 걸어 둔 알림이거나, 「연결」 뒤에 지켜보던 쪽이 보낸 것이다. */
+  VPN_UP,
+
   /** 시스템이 보낸 것(갱신, 놓임, 지워짐 등). 틀(`AppWidgetProvider`)이 처리한다. */
   SYSTEM,
 }
@@ -15,12 +18,19 @@ internal enum class WidgetEvent {
 /**
  * 위젯이 쓰는 인텐트의 이름과 성질(docs/ARCHITECTURE.md 8절의 「홈 화면 위젯」). 화면을 건드리지 않는 계산만 둔다.
  *
- * 리시버는 다른 앱에 내보내지 않으므로 이 브로드캐스트를 보낼 수 있는 것은 이 앱(위젯의 단추에 걸어 둔 것)과
- * 시스템뿐이다. 그래도 동작 이름만 보고, 실려 온 값은 읽지 않는다. 받을 수 있는 일은 새로 고침뿐이다.
+ * 리시버는 다른 앱에 내보내지 않으므로 이 브로드캐스트를 보낼 수 있는 것은 이 앱(위젯의 단추에 걸어 둔 것,
+ * 시스템에 걸어 둔 VPN 알림)과 시스템뿐이다. 그래도 동작 이름만 보고, 실려 온 값은 읽지 않는다.
+ * 받을 수 있는 일은 새로 고침뿐이다.
  */
 internal object WidgetActions {
   const val ACTION_REFRESH = "app.tailpilot.action.WIDGET_REFRESH"
   const val ACTION_TAILSCALE_REQUESTED = "app.tailpilot.action.WIDGET_TAILSCALE_REQUESTED"
+
+  /**
+   * VPN 이 켜졌다는 알림. 새로 고침 단추의 것과 동작을 달리한다. 시스템은 걸어 둔 알림을 인텐트가 같은지로 가리고,
+   * 되풀이된 알림을 버리는 규칙([WidgetVpnRules.onVpnUp])이 사용자가 누른 새로 고침에는 닿지 않아야 한다.
+   */
+  const val ACTION_VPN_UP = "app.tailpilot.action.WIDGET_VPN_UP"
 
   /** 줄을 눌렀을 때 화면이 받는 동작. 앱 바로 가기와 같아서 화면은 둘을 가리지 않는다. */
   const val ROW_ACTION = QuickShortcuts.ACTION_CONNECT
@@ -37,6 +47,7 @@ internal object WidgetActions {
     when (action) {
       ACTION_REFRESH -> WidgetEvent.REFRESH
       ACTION_TAILSCALE_REQUESTED -> WidgetEvent.TAILSCALE_REQUESTED
+      ACTION_VPN_UP -> WidgetEvent.VPN_UP
       else -> WidgetEvent.SYSTEM
     }
 

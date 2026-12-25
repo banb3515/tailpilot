@@ -10,6 +10,7 @@ class WidgetActionsTest {
   fun theWidgetsOwnBroadcastsAreToldApartFromTheSystemOnes() {
     assertEquals(WidgetEvent.REFRESH, WidgetActions.eventOf(WidgetActions.ACTION_REFRESH))
     assertEquals(WidgetEvent.TAILSCALE_REQUESTED, WidgetActions.eventOf(WidgetActions.ACTION_TAILSCALE_REQUESTED))
+    assertEquals(WidgetEvent.VPN_UP, WidgetActions.eventOf(WidgetActions.ACTION_VPN_UP))
     // 시스템이 보내는 것(갱신, 놓임, 지워짐)은 틀(AppWidgetProvider)이 처리한다.
     assertEquals(WidgetEvent.SYSTEM, WidgetActions.eventOf("android.appwidget.action.APPWIDGET_UPDATE"))
     assertEquals(WidgetEvent.SYSTEM, WidgetActions.eventOf("android.appwidget.action.APPWIDGET_DELETED"))
@@ -23,7 +24,18 @@ class WidgetActionsTest {
   fun theActionNamesBelongToThisApp() {
     assertTrue(WidgetActions.ACTION_REFRESH.startsWith("app.tailpilot."))
     assertTrue(WidgetActions.ACTION_TAILSCALE_REQUESTED.startsWith("app.tailpilot."))
+    assertTrue(WidgetActions.ACTION_VPN_UP.startsWith("app.tailpilot."))
     assertNotEquals(WidgetActions.ACTION_REFRESH, WidgetActions.ACTION_TAILSCALE_REQUESTED)
+  }
+
+  @Test
+  fun theVpnNoticeIsNotTheRefreshButtonsBroadcast() {
+    // 시스템은 걸어 둔 알림을 인텐트가 같은지로 가린다. 새로 고침 단추와 같은 인텐트를 쓰면 단추를 누른 것과
+    // VPN 이 켜진 것을 가릴 수 없고, 되풀이된 알림을 버리는 규칙이 사용자가 누른 새로 고침까지 버리게 된다.
+    val own = listOf(WidgetActions.ACTION_REFRESH, WidgetActions.ACTION_TAILSCALE_REQUESTED, WidgetActions.ACTION_VPN_UP)
+
+    assertEquals(own.size, own.toSet().size)
+    assertEquals(WidgetEvent.REFRESH, WidgetActions.eventOf(WidgetActions.ACTION_REFRESH))
   }
 
   @Test

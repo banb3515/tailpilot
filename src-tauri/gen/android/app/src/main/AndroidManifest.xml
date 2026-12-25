@@ -2,7 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Tailscale VPN 이 켜져 있는지 보는 데 쓴다. 설치할 때 주어지는 권한이라 사용자에게 묻지 않는다. -->
+    <!--
+      Tailscale VPN 이 켜져 있는지 보는 데 쓴다. 홈 화면 위젯이 VPN 이 켜질 때 알려 달라고 시스템에 걸어 두는 데도
+      이 권한이면 된다. 설치할 때 주어지는 권한이라 사용자에게 묻지 않는다.
+    -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Android 11 부터는 여기 적은 앱만 설치 여부를 알 수 있고 실행 인텐트를 얻을 수 있다. Tailscale 앱 하나만 적는다. -->
@@ -59,9 +62,10 @@
           홈 화면 위젯(Tailscale 상태와 바로 연결할 수 있는 장치 목록). 아래 셋 모두 다른 앱에 내보내지 않는다.
           위젯을 놓고 갱신하는 것은 시스템이고, 단추와 줄에는 이 앱이 만든 인텐트만 건다.
 
-          DevicesWidget: 위젯 자체. 시스템의 갱신과, 위젯의 새로 고침 단추가 보내는 이 앱의 브로드캐스트를 받는다.
-          받는 조건(intent-filter)의 APPWIDGET_UPDATE 는 시스템이 위젯을 찾는 표시다. 내보내지 않으므로 다른 앱이
-          같은 동작을 보내도 닿지 않는다.
+          DevicesWidget: 위젯 자체. 시스템의 갱신과, 이 앱이 만든 브로드캐스트(위젯의 새로 고침 단추, VPN 이 켜지면
+          보내 달라고 시스템에 걸어 둔 것)를 받는다. 이 앱의 것은 받는 쪽을 이 리시버로 못박은 인텐트라 받는 조건에
+          적지 않는다. 받는 조건(intent-filter)의 APPWIDGET_UPDATE 는 시스템이 위젯을 찾는 표시다. 내보내지 않으므로
+          다른 앱이 같은 동작을 보내도 닿지 않는다.
         -->
         <receiver
             android:name=".DevicesWidget"

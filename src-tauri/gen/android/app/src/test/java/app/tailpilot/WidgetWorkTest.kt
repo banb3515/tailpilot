@@ -2,6 +2,7 @@ package app.tailpilot
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -73,6 +74,23 @@ class WidgetWorkTest {
     assertTrue(Thread.interrupted())
     assertTrue(seen.single() is InterruptedException)
     assertEquals(listOf("wait", "release"), done)
+  }
+
+  @Test
+  fun aValueThatWasReadIsHandedBack() {
+    assertEquals(3, WidgetWork.valueOrNull(report) { 3 })
+    assertEquals(emptyList<Throwable>(), seen)
+  }
+
+  @Test
+  fun aValueThatCouldNotBeReadIsReportedAndComesBackAsNothing() {
+    // 리시버가 시스템에 묻다가 난 문제(놓인 위젯의 수, Tailscale 상태)가 화면(UI) 스레드로 새어 나가지 않게 한다.
+    val failure = IllegalStateException("system")
+
+    val value: Int? = WidgetWork.valueOrNull(report) { throw failure }
+
+    assertNull(value)
+    assertSame(failure, seen.single())
   }
 
   @Test
