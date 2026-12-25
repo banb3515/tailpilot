@@ -29,7 +29,7 @@ See the computers on your tailnet in one list and open their remote screen in an
 
 ## Screenshots
 
-All screenshots were taken with the development mock data. The remote-control screen belongs to TailRemote, so it is not shown here.
+All screenshots were taken with the development mock data, in version 0.1.0. The remote-control screen belongs to TailRemote, so it is not shown here.
 
 | Dark theme | Account switch |
 | --- | --- |
@@ -47,10 +47,15 @@ All screenshots were taken with the development mock data. The remote-control sc
 - **Tailscale status line.** Shows whether Tailscale on this device is connected and offers the one thing you can do next, such as Connect when it is off or Open Tailscale when Tailscale is not running. On desktop you can also switch Tailscale accounts here. On Android the state is a guess based on whether a VPN is on, and connecting is a request to the Tailscale app.
 - **Start TailRemote on this computer.** If the TailRemote host installed on this computer is not running, you can start it from the launcher, and TailPilot shows the problems the host reports, such as a missing Screen Recording permission on macOS (macOS, Windows). TailPilot can confirm that TailRemote is ready only while Tailscale is connected; otherwise it just says Running.
 - **First-run guide.** Before the system asks for a permission, TailPilot explains what it is for and where to change it, per OS. You can reopen it from "Permissions & setup".
-- **Viewer windows.** On desktop each device (or each display you pick) gets its own window. Clipboard, fullscreen and file downloads are connected to the OS, and the list shows the connection state with codec, resolution and fps. New windows open in fullscreen on macOS and in a normal window on Windows; you can change this under "Permissions & setup".
+- **Viewer windows.** On desktop each device (or each display you pick) gets its own window. Clipboard, fullscreen and file downloads are connected to the OS, and the list shows the connection state with codec, resolution and fps. New windows open in fullscreen on macOS and in a normal window on Windows; you can change this under "Permissions & setup". If the page of a remote screen dies or never loads, the list marks that device as Connection failed within about 20 seconds.
+- **Your own shortcuts between a Mac and Windows.** ⌘V pressed on a Mac reaches a remote Windows or Linux computer as Ctrl+V, and Ctrl+V pressed on Windows reaches a remote Mac as ⌘V ("Swap Ctrl and Cmd" under "Permissions & setup", on by default). The swapping is done by TailRemote's own viewer; TailPilot turns it on. Not yet tried between two real computers.
+- **Caps Lock for the Mac's input language.** When you control a Mac from Windows, Caps Lock or the Han/Eng key sends Control+Space to the Mac, which is meant to switch its input language if that shortcut is turned on there ("Switch the Mac's input language with Caps Lock", on by default). Not yet confirmed on a real Mac.
+- **Sending files.** TailRemote's viewer takes a copied file through this computer's own paste shortcut (⌘V on a Mac, Ctrl+V on Windows), and takes files and folders dropped on the remote screen. On desktop TailPilot leaves both paths open to it. Neither has been confirmed in a real window yet.
+- **A way out of fullscreen on Windows.** Ctrl+Alt+Enter turns fullscreen on and off for a remote screen window, a hint shows that shortcut for a few seconds whenever a window enters fullscreen, the tray menu has "Exit full screen", and a window whose page fails leaves fullscreen by itself. Not yet run on a real PC.
 - **Stays running in the background.** Closing the last window does not quit TailPilot. On macOS it stays in the Dock; on Windows it stays as an icon in the notification area (tray). Quit with ⌘Q or the Dock menu on macOS, and with Quit in the tray menu on Windows.
-- **Quick connect without the launcher.** The devices you can connect to right now are listed in the Dock menu on macOS (right-click the Dock icon), in the tray menu and the taskbar Jump List on Windows, and in the app icon's long-press menu on Android. Choosing one opens its remote screen directly.
+- **Quick connect without the launcher.** The devices you can connect to right now are listed in the Dock menu on macOS (right-click the Dock icon), in the tray menu and the taskbar Jump List on Windows, and in the app icon's long-press menu and the home screen widget on Android. Choosing one opens its remote screen directly.
 - **Picture-in-picture on Android.** When you leave the app during a remote session, the remote screen stays in a small window. You can turn this off under "Permissions & setup".
+- **Home screen widget on Android.** Shows whether Tailscale is connected and the devices you can connect to right now. Tap a device to open its remote screen. Each device carries an icon for its OS (macOS, Windows, Linux), and the layout adapts to the size you give the widget. When Tailscale is off, the widget's Connect button asks the Tailscale app to turn it on.
 - **Light and dark theme.** Follows the system setting.
 - **Korean and English.** Korean when the system language is Korean, English otherwise.
 - **Upstream compatibility tracking.** A daily GitHub Actions workflow checks whether a new TailRemote release changed anything TailPilot relies on.
@@ -68,21 +73,28 @@ All screenshots were taken with the development mock data. The remote-control sc
 | Start TailRemote on this device | Yes | Yes | No (there is no Android host) |
 | Viewer | One window per device | One window per device | One screen, shared with the list |
 | Fullscreen | Window fullscreen (the default for new windows) | Window fullscreen (off by default) | Hides the system bars |
+| Fullscreen shortcut | No (use the title bar at the top edge) | Ctrl+Alt+Enter | No |
+| Swap Ctrl and Cmd | Yes (on by default) | Yes (on by default) | No |
+| Caps Lock for a remote Mac's input language | No | Yes (on by default) | No |
+| Sending files | Paste, drag and drop (not yet confirmed) | Paste, drag and drop (not yet confirmed) | No |
 | File downloads | Downloads folder | Downloads folder | System download manager |
 | After the last window closes | Stays in the Dock | Stays in the tray | Not applicable |
-| Quick connect menu | Dock menu | Tray menu, taskbar Jump List | App icon long-press (up to 4 devices) |
+| Quick connect menu | Dock menu | Tray menu, taskbar Jump List | App icon long-press (up to 4 devices), home screen widget (up to 10) |
 | Picture-in-picture | No | No | Yes (Android 8.0 or later) |
+| Home screen widget | No | No | Yes (adding it from inside the app needs Android 8.0 or later) |
 
 There is no Linux or iOS app. The controlled side (the TailRemote host) can be macOS, Windows or Linux.
 
 ### Project status
 
-This is an early version (0.1.0). The code is covered by automated tests (Rust, TypeScript, Kotlin), but only part of it has been checked on real devices so far.
+This is an early version (0.1.1). The code is covered by automated tests (Rust, TypeScript, Kotlin), but only part of it has been checked on real devices so far, and most of what 0.1.1 adds has not been run on a real device yet.
 
-- **macOS**: an app built from this repository and installed starts and finds devices. In test builds, a viewer window opened in fullscreen, left it for a normal window and entered it again, the app stayed in the Dock after its last window closed, and a device picked from the Dock menu opened its viewer on its own. A remote session with a picture on a Mac and the `.dmg` have not been checked.
-- **Android**: checked on a Galaxy phone (Android 17) against a real TailRemote host over Tailscale: finding devices through one saved device, the remote screen with a live picture, Back, picture-in-picture on Home and Recents, and connecting through an app shortcut. The 20-second give-up was checked on that phone against a fake host. File downloads and fullscreen were checked on an emulator (Android 16) only. Closing the picture-in-picture window by hand and Android 7 to 11 have not been checked.
-- **Windows**: the app compiles and passes its unit tests on GitHub Actions. The app, the tray icon and the taskbar Jump List have never been run on a real PC.
+- **macOS**: an app built from this repository and installed starts and finds devices. In test builds, a viewer window opened in fullscreen, left it for a normal window and entered it again, the app stayed in the Dock after its last window closed, and a device picked from the Dock menu opened its viewer on its own. A remote session with a picture on a Mac and the `.dmg` have not been checked. Nothing that 0.1.1 adds on desktop (the shortcut swap, sending files, the Connection failed mark for a dead page, leaving fullscreen by itself) has been checked in a real window on a Mac.
+- **Android**: checked on a Galaxy phone (Android 17) against a real TailRemote host over Tailscale: finding devices through one saved device, the remote screen with a live picture, Back, picture-in-picture on Home and Recents, and connecting through an app shortcut. The 20-second give-up was checked on that phone against a fake host. File downloads and fullscreen were checked on an emulator (Android 16) only. Closing the picture-in-picture window by hand and Android 7 to 11 have not been checked. The home screen widget was checked on that phone in its first look: placing it from the app, refreshing without the app running, and tapping a device to open its remote screen. Its current look, the layouts for each size and the OS icons have been checked with rendered images only, not on a phone. The re-check when Tailscale comes up has never run on a device.
+- **Windows**: the app compiles and passes its unit tests on GitHub Actions. 0.1.0 was installed on a real Windows 11 PC, where the device list appeared but the page of the remote screen crashed when connecting to a Mac host. A test build without the forced H.265 settings showed the remote screen on that PC, and 0.1.1 carries that change. The 0.1.1 installer itself, leaving fullscreen (Ctrl+Alt+Enter, the hint, "Exit full screen" in the tray menu, leaving by itself), the Connection failed mark for a dead page, the tray icon and the taskbar Jump List have not been confirmed on a real PC.
+- **Keys and files**: the shortcut swap, the Caps Lock key, pasting files and drag and drop have not been run against a second computer on any OS. They were exercised only in a simulated browser (jsdom) with the input code of TailRemote v2.4.0.
 - **Buttons that change the system** (Tailscale Connect and account switch, TailRemote Start) have only been exercised against fakes in the automated tests.
+- **Text layout**: the line-wrapping fix for the paragraphs of the guide and the settings was measured in desktop Chrome only.
 
 If you run into a problem, please open an [issue](https://github.com/banb3515/tailpilot/issues).
 
@@ -135,7 +147,7 @@ The APK is for arm64 devices. If no APK is attached to the release, [build it fr
 
 The APK is signed with the debug key of the computer that built it. An APK built on another computer cannot be installed over an existing one. In that case uninstall the app first, which also removes the saved device list.
 
-The app requests two Android permissions, `INTERNET` and `ACCESS_NETWORK_STATE`. Both are granted at install time without a prompt.
+The app requests two Android permissions, `INTERNET` and `ACCESS_NETWORK_STATE`. Both are granted at install time without a prompt. The home screen widget needs no other permission.
 
 ## Usage
 
@@ -154,9 +166,30 @@ Good to know:
 - On Android, Back returns from the remote screen to the list, and on the list it closes an open dialog or menu first.
 - On Android, tapping **Connect** shows Connecting on that row. If the remote screen does not appear within 20 seconds (the computer you want to control is not answering), the app returns to the list and marks the device as Connection failed. Tap **Connect** again to retry, or choose Clear connection failure in the `⋯` menu to remove the mark.
 - **Fullscreen windows.** On macOS a remote screen opens in fullscreen. To leave it, use the remote screen's own fullscreen control, or move the pointer to the top edge and click the green button. To open remote screens in a normal window instead, choose "Open in a window" under "Permissions & setup".
+- **Leaving fullscreen on Windows.** Press Ctrl+Alt+Enter; the same keys enter fullscreen again. The shortcut is shown at the top of the screen for about four seconds whenever a window enters fullscreen, and it is not sent to the remote computer. On keyboards with an AltGr key (German, French and others), press it with the left Alt key. If the page is dead, the shortcut is gone with it: the window leaves fullscreen by itself within about 20 seconds, and before that you can press the Windows key and choose "Exit full screen" from the menu of the TailPilot tray icon. None of this has been run on a real PC yet.
+- **A remote screen that died.** On desktop, TailPilot asks every open remote screen window every 5 seconds whether its page is still there. When three questions in a row go unanswered (15 to 20 seconds), the row of that device shows Connection failed and Show window, and a fullscreen window goes back to a normal window. The window is not closed, and the row returns to its last state if the page answers again. This has not been seen in a real window yet.
 - **Connecting without the launcher.** Right-click the TailPilot icon in the Dock (macOS), or the tray icon or the taskbar button (Windows), and pick a device. Up to 10 available devices are listed. Devices that ask for a code, and devices found only by same-network search that you have not connected to yet, are not listed there; connect to them once from the launcher. On Android, long-press the app icon; up to four devices are listed (Android 7.1 or later).
 - **Closing the window does not quit the app.** Quit with ⌘Q or the Dock menu on macOS, and with Quit in the tray menu on Windows. On Windows the taskbar button only exists while a window is open; with every window closed, use the tray icon, or pin TailPilot to the taskbar to keep its Jump List.
+- **Shortcuts between a Mac and Windows.** With "Swap Ctrl and Cmd" on (the default), ⌘ shortcuts pressed on a Mac reach a remote Windows or Linux computer as Ctrl shortcuts, and Ctrl shortcuts pressed on Windows reach a remote Mac as ⌘ shortcuts. Mac to Mac and Windows to Windows stay as they are. To change it for one window only, use "Swap Ctrl / Cmd" in the panel of the remote screen itself; the window goes back to the setting the next time it is opened. Not yet tried between two real computers.
+- **Switching a Mac's input language from Windows.** With "Switch the Mac's input language with Caps Lock" on (the default), Caps Lock or the Han/Eng key pressed on the remote screen of a Mac sends Control+Space to it. The language switches only while "Select the previous input source" (⌃Space) is turned on on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources. Whether a real Mac switches has not been confirmed yet.
+- **Sending files.** Copy a file on this computer, click the remote screen and press this computer's own paste shortcut (⌘V on a Mac, Ctrl+V on Windows). Drag large files and folders onto the remote screen window instead; there TailRemote's viewer shows progress and lets you cancel. Both are the work of TailRemote's viewer, and neither has been confirmed in a real window yet.
 - **Picture-in-picture on Android.** Leaving the app during a remote session (Home, Recents) keeps the remote screen in a small window, and opening the app again brings it back to full size. Closing the small window is meant to end the connection. Turn it on or off with "Keep watching in a small window (PiP)" under "Permissions & setup" (on by default, Android 8.0 or later).
+- **Home screen widget on Android.** Under "Permissions & setup", press "Add widget to Home screen" and confirm on the Home screen (Android 8.0 or later). You can also touch and hold an empty spot on the Home screen and pick "Quick connect" under TailPilot in the widget list. Tap a device to open its remote screen; up to 10 devices are listed, by the same rules as the app icon's menu. The arrow at the top right checks the devices again without opening the app, and the widget re-checks by itself every 30 minutes. When the list is old or could not be checked again, the time of the last check appears next to the arrow. While the widget shows Tailscale as off, it is also meant to re-check when Tailscale comes up, including after a reboot; that has not been run on a phone. The widget can be made smaller and shows less as it shrinks.
+
+### Known limits
+
+- **Key settings apply to new windows.** "Swap Ctrl and Cmd" and the Caps Lock setting are read when a remote screen window is opened. A window that is already open keeps its behaviour, even after a reload.
+- **The swap exchanges the two keys as a whole.** It is not a table of shortcuts. From Windows to a Mac every Ctrl combination is sent as a ⌘ combination, so Ctrl+Q arrives as ⌘Q (quit) and Ctrl+Space as ⌘Space (Spotlight, unless you changed it). To send a real Control+C to a terminal on the Mac, turn "Swap Ctrl / Cmd" off for a moment in the panel of the remote screen.
+- **⌘W, ⌘Q, ⌘H and ⌘M on a Mac.** With the swap on they are meant to reach the remote computer as Ctrl+W, Ctrl+Q, Ctrl+H and Ctrl+M. Whether they do, or act on the TailPilot window instead (close, quit, hide, minimize), has not been confirmed.
+- **The swap needs TailRemote 2.3.0 or later** on the computer you control. With an older host nothing changes.
+- **The Caps Lock setting is on by default, even if you do not type Korean.** While it is on, Caps Lock cannot be sent to a Mac from Windows (type capitals with Shift), and the Caps Lock light on your PC still changes. If the ⌃Space shortcut is off on the Mac, Control+Space goes to the app in front there. Turn the setting off to send Caps Lock as it is.
+- **Pasting a file** shows no progress, does not take folders, and is cancelled if the remote screen window loses focus. Keep the window in front until the file arrives. These are limits of TailRemote's viewer. Between a Mac and Windows it also relies on "Swap Ctrl and Cmd": with the swap off, ⌘V from a Mac arrives on Windows as Windows key+V, which does not paste.
+- **A drop the viewer does not take.** A web link dragged from another app onto the remote screen window may open in your default browser. The window stays on the page of its host.
+- **Files cannot be sent from Android.**
+- **Ctrl+Alt+Enter belongs to TailPilot on Windows.** It cannot be sent to a program on the remote computer through TailPilot. macOS has no such shortcut; move the pointer to the top edge for the title bar.
+- **A page that is slow to answer.** A live remote screen whose page does not answer for 15 to 20 seconds is shown as Connection failed and taken out of fullscreen. The row comes back by itself; fullscreen you have to enter again.
+- **The widget does not see Tailscale going down.** Android does not tell it, so after you turn Tailscale off outside the widget it keeps showing Tailscale as connected, with the previous list, until the next update (up to 30 minutes) or until you tap the refresh arrow. Switching from another VPN to Tailscale is also picked up at the next update.
+- **After "Force stop"**, Android greys the widget out until TailPilot is opened once.
 
 ## Permissions
 
@@ -186,9 +219,23 @@ When you start TailRemote on this computer from TailPilot, Windows may ask for a
 - **LAN / VPN-mode hosts** are added by address or share URL while on the same Wi-Fi. No permission is needed. They do not load over mobile data.
 - Accounts are switched inside the Tailscale app.
 
+### Settings
+
+"Permissions & setup" also holds the app's settings. Each one is shown only on the platforms where it does something, and none of them is part of the first-run guide.
+
+| Setting | Shown on | Default | What it does |
+| --- | --- | --- | --- |
+| Remote screen window | macOS, Windows | "Open in fullscreen" on macOS, "Open in a window" on Windows | How a new remote screen window opens |
+| Swap Ctrl and Cmd | macOS, Windows | On | Sends ⌘ shortcuts as Ctrl shortcuts, and Ctrl shortcuts as ⌘ shortcuts, between a Mac and Windows or Linux |
+| Switch the Mac's input language with Caps Lock | Windows | On | Caps Lock or the Han/Eng key sends Control+Space to a remote Mac |
+| Keep watching in a small window (PiP) | Android | On | Keeps the remote screen in a small window when you leave the app |
+| Home screen widget | Android | — | A button that asks the Home screen to add the widget |
+
+The first three apply to remote screen windows you open afterwards. Same-network search is turned on from the "Find devices on this network" item in the tables above.
+
 ## How it works
 
-TailRemote's remote screen (the viewer) is a web page that every host serves itself, matching its own version. TailPilot opens that page as the top-level document of an app window and injects a small script ([`shim/viewer-shim.js`](shim/viewer-shim.js)) that connects clipboard, fullscreen and connection state to the native side. The device list is TailPilot's own: it sends `GET /api/device` to the devices reported by Tailscale and to the ones found on the same network, to check that they are TailRemote hosts.
+TailRemote's remote screen (the viewer) is a web page that every host serves itself, matching its own version. TailPilot opens that page as the top-level document of an app window and injects a small script ([`shim/viewer-shim.js`](shim/viewer-shim.js)) that connects clipboard, fullscreen and connection state to the native side. On Windows two smaller scripts follow it: [`shim/fullscreen-shortcut.js`](shim/fullscreen-shortcut.js) for the fullscreen shortcut and, while that setting is on, [`shim/key-remap.js`](shim/key-remap.js) for the Caps Lock key. The device list is TailPilot's own: it sends `GET /api/device` to the devices reported by Tailscale and to the ones found on the same network, to check that they are TailRemote hosts.
 
 ```mermaid
 flowchart LR
@@ -215,13 +262,15 @@ The formats between modules and the per-platform behaviour are specified in [doc
 
 ## Security and privacy
 
-- **What is stored.** Two files in the app data folder. `hosts.json` holds the devices you saved (address, display name, the name reported by the host, OS and device type, time of the last connection). `settings.json` holds whether you have seen the guide, whether same-network search is on, how remote screen windows open and whether picture-in-picture is on. The quick-connect menus keep device names and addresses outside the app as well: in the Jump List storage of your Windows profile, and in the launcher's shortcut storage on Android. Cookies and storage left by the remote-screen page are kept by the app's WebView. The app also writes a small diagnostic log (warnings and errors, about 40 KB at most) to the system's log folder: `~/Library/Logs/app.tailpilot` on macOS, `%LOCALAPPDATA%\app.tailpilot\logs` on Windows. It is never sent anywhere.
+- **What is stored.** Two files in the app data folder. `hosts.json` holds the devices you saved (address, display name, the name reported by the host, OS and device type, time of the last connection). `settings.json` holds whether you have seen the guide, whether same-network search is on, how remote screen windows open, whether picture-in-picture is on and the two key settings. The quick-connect menus keep device names and addresses outside the app as well: in the Jump List storage of your Windows profile, and in the launcher's shortcut storage on Android. The home screen widget on Android keeps the names, addresses and OS of the devices it shows, and the time of the last check, in the app's data. Cookies and storage left by the remote-screen page are kept by the app's WebView. The app also writes a small diagnostic log (warnings and errors, about 40 KB at most) to the system's log folder: `~/Library/Logs/app.tailpilot` on macOS, `%LOCALAPPDATA%\app.tailpilot\logs` on Windows. It is never sent anywhere.
 - **Pairing codes are not stored.** A code in a share URL is kept in memory, used for the next connection only and then dropped. After that the cookie the host sets in the WebView remembers the pairing.
 - **Reading versus changing.** To show the state, TailPilot periodically reads the status and the account list through the Tailscale CLI on this device. Commands that connect Tailscale or switch the account, and starting TailRemote or opening its window, run only when you click a button. TailPilot never logs in, logs out or turns Tailscale off. While TailPilot runs without a window it repeats the same device check about once a minute to keep the quick-connect menu current. On Windows, if the Tailscale tray app is not running, that check runs the Tailscale CLI about once a minute for as long as TailPilot stays in the tray.
 - **TailRemote on this device.** Whether it is running is checked by a request to a port inside this device. TailPilot does not read TailRemote's secret file, its share address or its pairing code.
-- **Outgoing traffic.** There is no TailPilot server and no usage data is collected. The only requests the app makes on its own are checks sent to TailRemote hosts (is this a host, its displays, its list of other devices), same-network search when you turned it on, and the check of the port inside this device. Help links open in your default browser when you click them.
-- **What the remote-screen page may do.** The page served by a host can ask the app for five things only: report its state, read and write the clipboard, toggle fullscreen and exit. It cannot call the commands for the device list or Tailscale. On desktop, reading and writing the clipboard are allowed only while that window is in front. Connect only to hosts you trust.
-- **LAN / VPN mode** uses unencrypted HTTP, as designed by TailRemote. Use it only on networks you trust.
+- **Outgoing traffic.** There is no TailPilot server and no usage data is collected. The only requests the app makes on its own are checks sent to TailRemote hosts (is this a host, its displays, its list of other devices), same-network search when you turned it on, and the check of the port inside this device. On Windows, while the Caps Lock setting is on, each remote screen window also asks its own host once for its status (`GET /api/status`, a request the viewer makes too) to learn whether the host is a Mac; until the host answers, it asks again at most every 2 seconds while you use the remote screen. Help links open in your default browser when you click them.
+- **What the remote-screen page may do.** The page served by a host can ask the app for five things only: report its state, read and write the clipboard, toggle fullscreen and exit. It cannot call the commands for the device list, the settings or Tailscale. On desktop, reading and writing the clipboard are allowed only while that window is in front. Connect only to hosts you trust.
+- **Files you send.** The page of a host receives only the files you paste or drop on its window, as it would in a browser. TailPilot does not read the contents of files or upload them itself. Dropping a folder sends every file inside it to the remote computer.
+- **Home screen widget on Android.** With a widget placed, device names are visible on the Home screen (it cannot be put on the lock screen). While a widget is placed, TailPilot sends the same check requests as the app (to your saved hosts and the devices found through them) every 30 minutes, when you tap refresh and when a VPN comes up, even while the app is not open. Pairing codes are never stored in the widget or passed through it.
+- **LAN / VPN mode** uses unencrypted HTTP, as designed by TailRemote. Files you send travel unencrypted too. Use it only on networks you trust.
 - **File downloads on Android** are handed to the system download manager, together with the cookie that a LAN / VPN-mode host requires.
 - **Backups on Android.** The app's data is left out of cloud backup and device-to-device transfer, because the cookie that remembers a pairing is part of it. The saved device list therefore does not move to a new phone.
 
@@ -247,6 +296,18 @@ That is intended, so the quick-connect menu keeps working. On macOS press ⌘Q o
 
 **A device is missing from the Dock, tray or Jump List menu.**
 The menu lists devices that are available right now and is refreshed about once a minute while the launcher is closed. On macOS, opening the Dock menu also starts a refresh, so open it again a few seconds later.
+
+**After updating, ⌘ and Ctrl shortcuts act differently on the remote computer.**
+"Swap Ctrl and Cmd" is new in 0.1.1 and on by default, so that ⌘V on a Mac pastes on Windows and Ctrl+V on Windows pastes on a Mac. To get the earlier behaviour back, turn it off under "Permissions & setup" and open the remote screen again.
+
+**Caps Lock no longer reaches my Mac from Windows.**
+"Switch the Mac's input language with Caps Lock" is on by default on Windows and sends Control+Space instead. Turn it off under "Permissions & setup" and open the remote screen again.
+
+**On Windows the remote screen stopped with "This page is having a problem".**
+0.1.0 forced H.265 video on, and on a Windows 11 PC the page crashed (`STATUS_ACCESS_VIOLATION`) when connecting to a Mac host. 0.1.1 leaves the codec to Edge's defaults, and a test build with that change showed the remote screen on the same PC. If it still happens, open the same address in Edge on that PC and please report whether Edge crashes too.
+
+**The widget says Tailscale is connected, but I turned it off.**
+Android does not tell the widget when a VPN goes down. Tap the refresh arrow, or wait for the next update (up to 30 minutes).
 
 **Is there an auto-update?**
 No. Get new versions from the [releases page](https://github.com/banb3515/tailpilot/releases).
@@ -333,6 +394,8 @@ Exit code `0` means everything passed, `1` that upstream moved away from the con
 | `src-tauri/gen/android/` | Android project (Kotlin, Gradle) |
 | `src/` | Launcher UI (React + TypeScript) |
 | `shim/viewer-shim.js` | The script injected into the viewer served by a host |
+| `shim/fullscreen-shortcut.js` | Fullscreen shortcut and its hint, appended after the shim on Windows and Linux |
+| `shim/key-remap.js` | Caps Lock key for a remote Mac, appended after the shim on Windows while the setting is on |
 | `upstream/` | Upstream contract (`contract.json`) and its description (`CONTRACT.md`) |
 | `licenses/` | The third-party license texts shipped in every package (`THIRD_PARTY_LICENSES.txt`) and the inputs that generate them |
 | `scripts/` | Upstream contract checker and the third-party license file generator (Node) |
