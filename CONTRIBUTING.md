@@ -14,6 +14,7 @@
 - **실제 이름과 주소를 넣지 않습니다.** 공개 저장소입니다. 코드, 테스트, 문서, 화면 그림에 실제 호스트 이름, tailnet 이름, IP 주소, 계정, 접속 코드를 넣지 않습니다. 자리표시 값을 씁니다: `desk.tail1234.ts.net`, `192.168.0.10`, `ABC123`, `user@example.com`.
 - **주석과 화면 문구는 한국어입니다.** 화면 문구는 `src/i18n/ko.ts` 와 `src/i18n/en.ts` 를 같이 고칩니다. OS 메뉴 이름은 확인한 것만 적습니다.
 - **작게 나눕니다.** 파일과 함수를 작게 유지하고, 새 동작에는 테스트를 같이 넣습니다. 버그를 고칠 때는 실패하는 테스트를 먼저 씁니다.
+- **의존성을 바꾸면 라이선스 모음을 다시 만듭니다.** `Cargo.lock`, 앱에 실리는 npm 패키지, Android 의 Gradle 의존성을 바꿨다면 `pnpm licenses:generate` 로 `licenses/THIRD_PARTY_LICENSES.txt` 를 다시 만들어 같이 커밋합니다. 이 파일은 배포 파일에 들어가는 제3자 라이선스 전문이고, 다시 만들지 않으면 `pnpm test` 가 실패합니다. 준비물과 받아들이는 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#파일을-다시-만드는-법) 에 있습니다.
 
 ## PR 을 올리기 전에
 
@@ -51,4 +52,5 @@ TailPilot 버전, OS 와 버전, 호스트의 TailRemote 버전, 연결 방식(T
 - Nothing runs automatically: commands that change Tailscale or TailRemote run only on a click, and tests use a fake runner for them.
 - No real host names, tailnet names, IP addresses, accounts or pairing codes anywhere. Use `desk.tail1234.ts.net`, `192.168.0.10`, `ABC123`, `user@example.com`.
 - Code comments are Korean; UI strings go into both `src/i18n/ko.ts` and `src/i18n/en.ts`.
+- A change to `Cargo.lock`, to the npm packages the app ships or to the Android Gradle dependencies needs `pnpm licenses:generate`. `pnpm test` fails until the regenerated `licenses/THIRD_PARTY_LICENSES.txt` (the third-party license texts inside every package) is committed.
 - Run the commands listed above before opening a pull request.

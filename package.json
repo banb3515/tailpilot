@@ -16,6 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:upstream": "node scripts/check-upstream-contract.mjs",
+    "licenses:generate": "node scripts/third-party-licenses.mjs generate",
+    "licenses:check": "node scripts/third-party-licenses.mjs check",
     "tauri": "tauri"
   },
   "dependencies": {

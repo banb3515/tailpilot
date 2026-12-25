@@ -78,6 +78,10 @@ jobs:
       - name: 앱 빌드
         run: pnpm tauri build
 
+      # 제3자 라이선스 모음은 tauri.conf.json 의 bundle.resources 로 앱 안에 들어간다. 빠진 앱은 올리지 않는다.
+      - name: 라이선스 모음이 앱에 들어갔는지 확인
+        run: test -s target/release/bundle/macos/TailPilot.app/Contents/Resources/THIRD_PARTY_LICENSES.txt
+
       # .app 은 폴더라서 그대로 올리면 실행 권한이 사라진다. tar 로 묶어서 올린다.
       - name: .app 묶기
         run: tar -czf target/release/bundle/TailPilot-macos-arm64.app.tar.gz -C target/release/bundle/macos .
@@ -145,13 +149,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      # 설치 파일 옆에 제3자 라이선스 모음도 붙인다. 태그가 가리키는 커밋의 파일 하나만 받는다(꾸러미 안에 든 것과 같은 파일).
+      - name: 라이선스 모음 받기
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: licenses/THIRD_PARTY_LICENSES.txt
+          sparse-checkout-cone-mode: false
+
       - name: 결과물 받기
         uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
-      # 세 가지 결과물이 모두 있을 때만 만든다. 하나라도 빠졌으면 빈 초안이나 반쪽 초안을 남기지 않는다.
+      # 세 가지 결과물과 라이선스 모음이 모두 있을 때만 만든다. 하나라도 빠졌으면 빈 초안이나 반쪽 초안을 남기지 않는다.
       # --draft: 공개하지 않는다. --verify-tag: 태그가 원격에 없으면 새로 만들지 않고 멈춘다.
       # 같은 태그의 릴리스(초안 포함)가 이미 있으면 gh 가 실패한다. 덮어쓰지 않는다.
       - name: 초안 릴리스 만들기
@@ -172,6 +185,12 @@ jobs:
               exit 1
             fi
           done
+          notices=source/licenses/THIRD_PARTY_LICENSES.txt
+          if [ ! -s "$notices" ]; then
+            echo "::error::${notices} 파일이 없다"
+            exit 1
+          fi
+          files+=("$notices")
           gh release create "$TAG" --repo "$REPO" --draft --verify-tag --generate-notes --title "$TAG" "${files[@]}"
 
   # 직접 실행하면서 android 를 켰을 때만 돈다. 태그로는 돌지 않는다.
@@ -250,6 +269,23 @@ jobs:
             pnpm tauri android build --apk --target aarch64 --debug
           else
             pnpm tauri android build --apk --target aarch64
+          fi
+
+      # 제3자 라이선스 모음은 Tauri CLI 가 bundle.resources 를 APK 의 assets 에 넣는다. 빠진 APK 는 올리지 않는다.
+      # unzip 은 이름을 준 파일이 꾸러미에 없으면 실패로 끝난다.
+      - name: 라이선스 모음이 APK 에 들어갔는지 확인
+        run: |
+          count=0
+          while IFS= read -r -d '' apk; do
+            count=$((count + 1))
+            if ! unzip -l "$apk" assets/THIRD_PARTY_LICENSES.txt > /dev/null; then
+              echo "::error::${apk} 에 assets/THIRD_PARTY_LICENSES.txt 가 없다"
+              exit 1
+            fi
+          done < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::APK 를 찾지 못했다"
+            exit 1
           fi
 
       # JVM 에서 도는 Kotlin 단위 테스트(app/src/test). 반드시 APK 빌드 뒤에 둔다.

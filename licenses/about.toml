@@ -1,0 +1,81 @@
+# cargo-about 설정. `pnpm licenses:generate` 가 이 파일로 `cargo about generate` 를 돌려
+# 배포 파일에 들어가는 Rust 크레이트의 라이선스를 모은다(scripts/third-party-licenses.mjs).
+# 이 파일을 고치면 licenses/THIRD_PARTY_LICENSES.txt 를 다시 만들어야 한다(검사가 해시로 잡는다).
+
+# 받아들이는 라이선스. THIRD_PARTY_NOTICES.md 의 표와 같아야 한다.
+# 앞에 있을수록 먼저 고른다. 「MIT OR Apache-2.0」 처럼 고를 수 있으면 MIT 로 쓴다
+# (크레이트마다 저작권 표시가 든 본문이 있고, Apache-2.0 의 NOTICE 의무가 생기지 않는다).
+# 여기 없는 라이선스만 가진 크레이트가 들어오면 cargo-about 이 실패한다. 그때 라이선스를 확인하고 정한다.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "BSL-1.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+]
+
+# 배포하는 세 대상. 이 중 어디에도 들어가지 않는 크레이트는 뺀다.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-linux-android",
+]
+
+# 빌드 스크립트와 테스트에만 쓰는 크레이트는 배포 파일에 들어가지 않는다.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# 이 저장소의 크레이트(tailpilot, tailpilot-core)는 뺀다. TailPilot 의 라이선스는 생성 스크립트가 LICENSE 에서 따로 넣는다.
+private = { ignore = true }
+
+# --- 크레이트별 보정 ---
+# 꾸러미에 라이선스 파일이 없지만 원본 저장소에는 저작권 표시가 있는 크레이트다.
+# `git` 항목은 크레이트를 올린 커밋(.cargo_vcs_info.json)의 파일을 GitHub 에서 받아 checksum 으로 확인한다.
+# 그래서 생성할 때 네트워크가 필요하다. 받지 못하면 cargo-about 이 경고를 내고, 생성 스크립트가 멈춘다.
+
+[alloc-stdlib.clarify]
+license = "BSD-3-Clause"
+
+[[alloc-stdlib.clarify.git]]
+path = "LICENSE"
+checksum = "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+
+# 「BSD-3-Clause OR MIT」 인데 꾸러미에는 BSD-3-Clause 본문(저작권 표시 포함)만 있다. 그쪽으로 쓴다.
+[brotli-decompressor.clarify]
+license = "BSD-3-Clause"
+
+[[brotli-decompressor.clarify.files]]
+path = "LICENSE"
+checksum = "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+
+[jni-sys-macros.clarify]
+license = "MIT"
+
+[[jni-sys-macros.clarify.git]]
+path = "LICENSE-MIT"
+checksum = "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1"
+
+[webview2-com.clarify]
+license = "MIT"
+
+[[webview2-com.clarify.git]]
+path = "LICENSE"
+checksum = "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73"
+
+[webview2-com-macros.clarify]
+license = "MIT"
+
+[[webview2-com-macros.clarify.git]]
+path = "LICENSE"
+checksum = "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73"
+
+[webview2-com-sys.clarify]
+license = "MIT"
+
+[[webview2-com-sys.clarify.git]]
+path = "LICENSE"
+checksum = "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73"
