@@ -139,8 +139,10 @@ mod single_webview;
 #[cfg(mobile)]
 mod mobile;
 
+#[cfg(windows)]
+pub use desktop::leave_fullscreen_everywhere;
 #[cfg(desktop)]
-pub use desktop::{close, exit, is_focused, open, set_fullscreen};
+pub use desktop::{close, exit, is_focused, leave_fullscreen, open, set_fullscreen};
 #[cfg(mobile)]
 pub use mobile::{
     allow_main_navigation, announce_fullscreen, close, exit, forget_viewer, is_focused,

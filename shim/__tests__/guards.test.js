@@ -129,7 +129,16 @@ describe('public API', () => {
     viewer.load();
     const api = viewer.window.__tailpilot;
 
-    expect(Object.keys(api).sort()).toEqual(['exit', 'key', 'onNativeFullscreen', 'onPictureInPicture', 'version']);
+    expect(Object.keys(api).sort()).toEqual([
+      'exit',
+      'injecting',
+      'key',
+      'onNativeFullscreen',
+      'onPictureInPicture',
+      'version',
+    ]);
+    // 셸이 넣는 키를 보내는 동안에만 참이다. 평소에는 거짓이다.
+    expect(api.injecting).toBe(false);
     expect(Object.isFrozen(api)).toBe(true);
     expect(typeof api.version).toBe('string');
     expect(api.version).toMatch(/^\d+\.\d+\.\d+$/);

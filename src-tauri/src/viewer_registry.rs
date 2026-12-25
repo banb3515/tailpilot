@@ -15,6 +15,13 @@ mod open_watch;
 #[cfg(mobile)]
 pub use open_watch::{CloseVerdict, HOST_DOCUMENT_TIMEOUT, WatchVerdict};
 
+/// 데스크톱에서 Viewer 창의 페이지가 살아 있는지 지켜보는 규칙.
+#[cfg(any(desktop, test))]
+mod liveness;
+
+#[cfg(desktop)]
+pub use liveness::{PROBE_INTERVAL, PROBE_SCRIPT, ProbeVerdict, is_alive_answer};
+
 /// 데스크톱의 Viewer 창 이름 앞머리. 모바일은 창이 `main` 하나뿐이다.
 #[cfg(any(desktop, test))]
 pub const VIEWER_LABEL_PREFIX: &str = "viewer-";
@@ -101,6 +108,9 @@ pub struct ReportOutcome {
     pub state: ViewerState,
     /// 이 창이 이번 보고로 `connected` 에 들어섰는가.
     pub became_connected: bool,
+    /// 이 창이 이번 보고로 실패 상태가 돼서 전체 화면에서 꺼내야 하는가([`liveness`]).
+    #[cfg(any(desktop, test))]
+    pub leave_fullscreen: bool,
 }
 
 #[derive(Debug)]
@@ -111,6 +121,9 @@ struct ViewerEntry {
     fullscreen: bool,
     #[cfg(any(desktop, test))]
     fullscreen_check_pending: bool,
+    /// 데스크톱에서 이 창의 페이지가 살아 있는지 지켜보는 기록.
+    #[cfg(any(desktop, test))]
+    liveness: liveness::Liveness,
 }
 
 impl ViewerEntry {
@@ -121,7 +134,19 @@ impl ViewerEntry {
             fullscreen: false,
             #[cfg(any(desktop, test))]
             fullscreen_check_pending: false,
+            #[cfg(any(desktop, test))]
+            liveness: liveness::Liveness::default(),
         }
+    }
+
+    /// 첫 화면에 보일 상태. 페이지가 답하지 않는 창([`liveness`])은 마지막 보고가 무엇이든 `failed` 이고,
+    /// 죽은 페이지의 스트림 정보는 싣지 않는다. 제목은 남긴다.
+    fn shown_state(&self) -> ViewerState {
+        #[cfg(any(desktop, test))]
+        if self.is_unresponsive() {
+            return ViewerState::new(&self.origin, ViewerPhase::Failed, self.state.title.clone());
+        }
+        self.state.clone()
     }
 }
 
@@ -132,6 +157,9 @@ pub struct ViewerRegistry {
     /// 모바일에서 호스트로 보낸 `main` WebView 를 지켜보는 기록([`open_watch`]).
     #[cfg(any(mobile, test))]
     open_watch: open_watch::OpenWatch,
+    /// 데스크톱에서 지금까지 시작한 페이지 감시의 수. 감시마다 하나씩 늘어 그 감시의 번호가 된다([`liveness`]).
+    #[cfg(any(desktop, test))]
+    last_watch: u64,
 }
 
 impl ViewerRegistry {
@@ -158,6 +186,8 @@ impl ViewerRegistry {
         let entry = self.entries.get_mut(label)?;
         let became_connected =
             report.phase == ViewerPhase::Connected && entry.state.phase != ViewerPhase::Connected;
+        #[cfg(any(desktop, test))]
+        let was_failed = entry.shown_state().phase == ViewerPhase::Failed;
         entry.state = ViewerState {
             id: entry.origin.clone(),
             phase: report.phase,
@@ -167,11 +197,15 @@ impl ViewerRegistry {
             height: report.height,
             fps: report.fps,
         };
+        #[cfg(any(desktop, test))]
+        let leave_fullscreen = entry.settle_report(was_failed);
         let origin = entry.origin.clone();
         let state = self.aggregate(&origin)?;
         Some(ReportOutcome {
             state,
             became_connected,
+            #[cfg(any(desktop, test))]
+            leave_fullscreen,
         })
     }
 
@@ -194,8 +228,8 @@ impl ViewerRegistry {
         self.entries
             .values()
             .filter(|entry| entry.origin == origin)
-            .max_by_key(|entry| entry.state.phase.rank())
-            .map(|entry| entry.state.clone())
+            .map(ViewerEntry::shown_state)
+            .max_by_key(|state| state.phase.rank())
     }
 
     /// 창이 전체 화면이라고 우리가 알고 있는 값. 모르는 창이면 `None`.
