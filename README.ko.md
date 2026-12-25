@@ -1,0 +1,339 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="TailPilot 아이콘" />
+
+# TailPilot
+
+**TailRemote 호스트에 접속하는 클라이언트 앱**
+
+tailnet 의 컴퓨터를 한 화면에 모아 보여 주고, 원격 화면을 브라우저 탭이 아니라 앱 창으로 엽니다.
+
+[![CI](https://github.com/banb3515/tailpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/banb3515/tailpilot/actions/workflows/ci.yml)
+[![최신 릴리스](https://img.shields.io/github/v/release/banb3515/tailpilot?include_prereleases&label=release)](https://github.com/banb3515/tailpilot/releases)
+[![라이선스: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![플랫폼](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Android-lightgrey)](#지원-플랫폼)
+
+[English](README.md) · **한국어**
+
+[내려받기](https://github.com/banb3515/tailpilot/releases) · [설치](#설치) · [사용법](#사용법) · [동작 방식](#동작-방식) · [자주 묻는 질문](#자주-묻는-질문) · [소스에서 빌드](#소스에서-빌드)
+
+<img src="docs/screenshots/launcher-light.png" width="820" alt="TailPilot 첫 화면: Tailscale 상태 줄, 연결할 수 있는 장치 목록, 이 기기의 TailRemote 상태" />
+
+</div>
+
+> [!IMPORTANT]
+> - TailPilot 은 **비공식** 프로젝트입니다. [TailRemote](https://github.com/LewisOrton/tailremote), [Tailscale](https://tailscale.com) 과 제휴하거나 후원받는 관계가 아닙니다.
+> - 조종할 컴퓨터에는 **TailRemote 가 설치되어 실행 중**이어야 합니다. TailPilot 은 접속하는 쪽(클라이언트)일 뿐입니다.
+> - 같은 tailnet 에서 TailRemote 를 켜 둔 컴퓨터는 목록에 **자동으로** 나타납니다(Android 에서는 장치 하나를 먼저 추가해야 합니다).
+> - 원격 화면 자체는 TailRemote 의 Viewer 입니다. 각 호스트가 내려주는 그 페이지를 TailPilot 이 앱 창에 그대로 엽니다.
+
+## 화면
+
+화면 그림은 모두 개발용 가짜 데이터로 찍은 것입니다. 원격 조종 화면은 TailRemote 의 것이므로 싣지 않았습니다.
+
+| 어두운 테마 | 계정 전환 |
+| --- | --- |
+| <img src="docs/screenshots/launcher-dark.png" width="380" alt="어두운 테마의 첫 화면" /> | <img src="docs/screenshots/account-menu.png" width="380" alt="Tailscale 계정 전환 메뉴" /> |
+
+| 처음 실행 안내 | Android |
+| --- | --- |
+| <img src="docs/screenshots/setup-guide.png" width="380" alt="처음 실행할 때 보여 주는 권한과 설정 안내" /> | <img src="docs/screenshots/launcher-android.png" width="200" alt="Android 의 첫 화면" /> |
+
+## 기능
+
+- **장치 목록.** Tailscale 로 연결된 컴퓨터 가운데 TailRemote 가 켜진 것을 자동으로 찾아 「연결 가능 / 인증 필요 / 확인 중 / 오프라인」으로 묶어 보여 줍니다. 지연 시간과 연결 경로(직접, 릴레이, LAN)도 같이 나옵니다.
+- **같은 네트워크 검색(선택).** 데스크톱에서는 같은 Wi-Fi·유선 네트워크의 TailRemote 호스트도 찾을 수 있습니다. 직접 켰을 때만 동작합니다.
+- **주소로 추가.** 장치 이름, `desk.tail1234.ts.net`, `192.168.0.10`, 공유 URL(`http://192.168.0.10:7444/t/ABC123`)을 넣으면 알아서 해석합니다. 장치에 표시 이름을 붙일 수 있습니다.
+- **Tailscale 상태 줄.** 이 기기의 Tailscale 이 연결됐는지 보여 주고, 꺼져 있으면 「연결」, Tailscale 이 실행 중이 아니면 「Tailscale 열기」처럼 지금 할 수 있는 일을 버튼으로 줍니다. 데스크톱에서는 Tailscale 계정도 여기서 바꿀 수 있습니다. Android 에서는 VPN 이 켜져 있는지로 짐작해 보여 주고, 연결은 Tailscale 앱에 요청합니다.
+- **이 컴퓨터의 TailRemote 시작.** 이 컴퓨터에 설치된 TailRemote 호스트가 꺼져 있으면 첫 화면에서 켤 수 있고, 호스트가 알린 문제(예: macOS 의 화면 기록 권한이 꺼져 있음)를 보여 줍니다(macOS, Windows). TailRemote 가 준비됐는지는 Tailscale 이 연결돼 있을 때만 확인할 수 있어서, 그렇지 않으면 「실행 중」이라고만 보여 줍니다.
+- **처음 실행 안내.** 시스템이 권한을 묻기 전에, 무엇을 위한 권한이고 어디서 바꾸는지를 OS 별로 먼저 설명합니다. 「권한 및 설정」에서 언제든 다시 볼 수 있습니다.
+- **Viewer 창.** 데스크톱에서는 장치마다(모니터를 고르면 모니터마다) 창을 엽니다. 클립보드, 전체 화면, 파일 받기를 OS 와 잇고, 연결 상태와 코덱·해상도·fps 를 목록에 보여 줍니다.
+- **밝은 테마와 어두운 테마.** 시스템 설정을 따릅니다.
+- **한국어와 영어.** 시스템 언어가 한국어면 한국어로, 아니면 영어로 나옵니다.
+- **원본 호환성 추적.** TailRemote 의 새 릴리스가 TailPilot 이 기대는 부분을 바꿨는지 GitHub Actions 워크플로가 매일 검사합니다.
+
+## 지원 플랫폼
+
+| | macOS | Windows | Android |
+| --- | --- | --- | --- |
+| 대상 | macOS 13 이상, Apple Silicon | Windows 11 (x64) | Android 7.0 이상, arm64 |
+| 배포 형식 | `.dmg` | 설치 파일(`.exe`) | `.apk` |
+| Tailscale 장치 자동 찾기 | 예 | 예 | 저장된 Tailscale 장치 하나를 통해 |
+| 같은 네트워크 검색 | 예(선택) | 예(선택) | 아니요 |
+| Tailscale 연결 | 예 | 예 | Tailscale 앱에 요청 |
+| Tailscale 계정 전환 | 예 | 예 | 아니요(Tailscale 앱에서) |
+| 이 기기의 TailRemote 시작 | 예 | 예 | 아니요(Android 용 호스트가 없음) |
+| Viewer | 장치마다 창 | 장치마다 창 | 한 화면에서 목록과 오감 |
+| 전체 화면 | 창 전체 화면 | 창 전체 화면 | 시스템 막대 숨김 |
+| 파일 받기 | 다운로드 폴더 | 다운로드 폴더 | 시스템 다운로드 관리자 |
+
+Linux 와 iOS 용 앱은 만들지 않습니다. 조종당하는 쪽(TailRemote 호스트)은 macOS, Windows, Linux 어느 것이든 됩니다.
+
+### 프로젝트 상태
+
+초기 버전(0.1.0)입니다. 코드는 자동 테스트(Rust, TypeScript, Kotlin)로 검사하지만, 실제 기기에서의 확인은 아직 일부만 했습니다.
+
+- **macOS**: 앱 셸을 실행해 장치 탐색과 Tailscale·TailRemote 상태 읽기를 확인했습니다. 배포 파일(`.dmg`)로 설치한 앱의 전체 흐름은 아직 확인하지 못했습니다.
+- **Android**: 에뮬레이터(Android 16)에서 가짜 호스트를 상대로 목록, Viewer 전환, 뒤로 가기, 파일 받기, 전체 화면을 확인했습니다. 실제 기기와 실제 TailRemote 호스트로는 확인하지 못했습니다.
+- **Windows**: 아직 실제 PC 에서 실행해 보지 못했습니다.
+- **시스템을 바꾸는 버튼**(Tailscale 「연결」과 계정 전환, TailRemote 「시작」)과 **실제 TailRemote 호스트와의 원격 세션**은 자동 테스트의 가짜 환경에서만 확인했습니다.
+
+문제를 만나면 [이슈](https://github.com/banb3515/tailpilot/issues)로 알려 주세요.
+
+## 필요한 것
+
+- **조종할 컴퓨터**: [TailRemote](https://github.com/LewisOrton/tailremote) 호스트가 설치되어 켜져 있어야 합니다. TailPilot 이 기대는 항목은 TailRemote v2.4.0 의 소스를 기준으로 검사했습니다([`upstream/contract.json`](upstream/contract.json) 의 `testedTag`).
+- **연결 방법**(둘 중 하나):
+  - **Tailscale**: 두 기기가 같은 tailnet 에 있고, tailnet 에 MagicDNS 와 HTTPS 인증서가 켜져 있어야 합니다. 주소는 `https://<MagicDNS 전체 이름>:7443` 입니다.
+  - **LAN / VPN**: TailRemote 에서 LAN / VPN 모드를 켭니다. 주소는 `http://<IP>:7444` 이고, 처음 한 번은 호스트가 보여 주는 코드가 필요합니다. 암호화하지 않는 HTTP 이므로 믿을 수 있는 네트워크에서만 쓰세요.
+- **TailPilot 을 쓰는 기기**: Tailscale 로 연결하려면 Tailscale 앱이 설치되어 있어야 합니다. 없어도 직접 추가한 장치와 같은 네트워크에서 찾은 장치에는 연결할 수 있습니다.
+
+## 설치
+
+[릴리스 페이지](https://github.com/banb3515/tailpilot/releases)에서 받습니다.
+
+배포 파일에는 Apple 공증과 Windows 코드 서명이 없고, Android APK 는 Play 스토어를 거치지 않습니다. 그래서 OS 가 처음 한 번 막습니다. 아래 순서로 엽니다. 내려받은 파일이 이 저장소의 릴리스에서 온 것인지 먼저 확인하세요.
+
+### macOS
+
+1. `.dmg` 파일을 열고 TailPilot 을 「응용 프로그램」 폴더로 끌어 놓습니다.
+2. TailPilot 을 엽니다. 확인되지 않은 개발자의 앱이라는 경고가 나오고 열리지 않습니다. 경고 창을 닫습니다.
+3. Apple 메뉴 > **시스템 설정** > **개인정보 보호 및 보안**으로 가서 **보안** 부분의 **그래도 열기**를 누릅니다. 이 버튼은 앱을 열려고 한 뒤 약 1시간 동안만 보입니다.
+4. 로그인 암호를 입력합니다. 다음부터는 그냥 열립니다.
+
+메뉴 이름은 Apple 의 안내 [알 수 없는 개발자의 Mac 앱 열기](https://support.apple.com/ko-kr/guide/mac-help/mh40616/mac)를 따랐습니다.
+
+**그래도 열기** 버튼이 나오지 않고 앱이 아예 열리지 않으면, 터미널에서 내려받은 파일에 붙은 격리 표시를 지우는 방법이 있습니다. Apple 이 안내하는 절차는 아닙니다.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/TailPilot.app
+```
+
+Intel Mac 용 파일은 제공하지 않습니다.
+
+### Windows
+
+1. 설치 파일(`.exe`)을 실행합니다.
+2. Microsoft Defender SmartScreen 이 서명되지 않은 앱이라는 경고 창을 띄웁니다. 창 안의 자세한 정보 링크를 누르면 실행 버튼이 나타나고, 그 버튼을 누르면 설치가 시작됩니다. 영어 Windows 에서는 창 제목이 **Windows protected your PC** 이고, **More info** 다음에 **Run anyway** 를 누릅니다.
+
+**스마트 앱 컨트롤**이 켜진 PC 에서는 서명되지 않은 앱이 차단될 수 있습니다. Microsoft 는 [개별 앱에 대해 이 보호를 우회하는 방법은 없다](https://support.microsoft.com/ko-kr/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)고 안내합니다. 이 경우 TailPilot 을 쓰려면 **Windows 보안** > **앱 & 브라우저 컨트롤** > **스마트 앱 컨트롤 설정**에서 끄는 수밖에 없고, 그러면 다른 앱에 대한 보호도 함께 꺼집니다. 받아들일 수 있을 때만 그렇게 하세요.
+
+### Android
+
+APK 는 arm64 기기용입니다. 릴리스에 APK 가 올라와 있지 않으면 [소스에서 빌드](#android-apk)합니다.
+
+1. **Galaxy**: **설정** > **보안 및 개인정보 보호** > **보안 위험 자동 차단**을 잠시 끕니다. 켜져 있으면 Play 스토어와 Galaxy Store 밖에서 받은 앱은 설치되지 않습니다. One UI 버전에 따라 메뉴 위치가 조금 다를 수 있습니다.
+2. APK 파일을 엽니다. 파일을 연 앱(브라우저나 파일 앱)에 앱 설치를 허용할지 묻는 화면이 나오면, 안내를 따라 설정으로 가서 그 앱에 허용을 켠 뒤 돌아옵니다.
+3. Play 프로텍트가 앱 검사를 권하거나 경고할 수 있습니다. 내용을 읽고 설치를 계속합니다.
+4. 설치가 끝나면 1번에서 끈 **보안 위험 자동 차단**을 다시 켭니다.
+
+APK 는 빌드한 컴퓨터의 디버그 키로 서명됩니다. 다른 컴퓨터에서 빌드한 APK 로는 기존 설치를 덮어쓸 수 없습니다. 그때는 앱을 지우고 다시 설치하며, 저장된 장치 목록도 함께 지워집니다.
+
+앱이 요구하는 Android 권한은 `INTERNET` 과 `ACCESS_NETWORK_STATE` 둘이고, 둘 다 설치할 때 주어져 따로 묻지 않습니다.
+
+## 사용법
+
+1. 조종할 컴퓨터에서 TailRemote 를 켭니다. Tailscale 로 연결하려면 두 기기 모두 같은 tailnet 에 로그인돼 있어야 합니다.
+2. TailPilot 을 엽니다. 처음에는 「시작하기 전에」 안내가 한 번 나옵니다. 닫아도 앱은 그대로 쓸 수 있습니다.
+3. 목록에 나타난 장치의 **연결**을 누르면 그 장치의 원격 화면이 열립니다. 목록은 창이 보이는 동안 10초마다 새로 고쳐집니다.
+4. 장치가 보이지 않으면 **장치 추가**에 장치 이름, 주소 또는 공유 URL 을 넣습니다.
+5. 장치 오른쪽의 `⋯` 메뉴에서 모니터 선택, 이름 바꾸기, 주소 복사, 목록에서 삭제, 연결 끊기를 할 수 있습니다.
+
+알아 둘 것:
+
+- **「코드 필요」로 나오는 장치**는 LAN / VPN 모드 호스트입니다. 연결하면 TailRemote 의 화면이 코드를 묻습니다. 코드가 든 공유 URL 로 추가했다면 처음 연결할 때 그 코드로 인증합니다. 한 번 인증하면 호스트가 심은 쿠키가 기억합니다.
+- **Android** 에서는 Tailscale 의 장치 목록을 직접 읽을 수 없습니다. Tailscale 장치 하나를 전체 이름(예: `desk.tail1234.ts.net`)으로 추가하면, 나머지 장치는 그 장치를 통해 찾습니다(TailRemote v2.4.0 이상).
+- **같은 네트워크 검색으로만 찾은 처음 보는 장치**에 연결할 때는 이름과 주소를 보여 주며 한 번 확인을 받습니다.
+- 데스크톱 단축키: 새로 고침 `⌘R` / `Ctrl+R`, 장치 추가 `⌘N` / `Ctrl+N`.
+- Android 에서 뒤로 가기는 원격 화면에서 목록으로 돌아오고, 목록에서는 열려 있는 대화상자나 메뉴를 먼저 닫습니다.
+- Android 에서 **연결**을 누른 뒤 20초 안에 원격 화면이 뜨지 않으면(조종할 컴퓨터가 응답하지 않을 때) 목록으로 돌아와 그 장치에 「연결 실패」를 표시합니다.
+
+## 권한
+
+앱 안의 「권한 및 설정」이 같은 내용을 상태와 함께 보여 줍니다. 허용됐는지 시스템이 알려 주지 않는 항목은 앱도 「확인할 수 없음」이라고 표시합니다.
+
+### macOS
+
+| 항목 | 무엇을 위한 것인가 | 시스템이 묻는 때 | 나중에 바꾸는 곳 |
+| --- | --- | --- | --- |
+| Tailscale 연결 | Tailscale 모드 호스트는 이 기기가 tailnet 에 연결돼 있어야 보입니다 | 묻지 않습니다. Tailscale 앱에서 연결을 켭니다 | Tailscale 앱 |
+| 같은 네트워크에서 장치 찾기(선택) | 같은 Wi-Fi·유선 네트워크의 호스트를 자동으로 찾습니다. Tailscale 로 연결할 때는 필요 없습니다 | 안내에서 「허용 요청」을 눌렀을 때. 「허용」을 고릅니다 | 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크 |
+| 파일 받기 | 호스트에서 받은 파일을 다운로드 폴더에 저장합니다 | 처음 받을 때 물을 수 있습니다 | 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더 > TailPilot > 다운로드 |
+| 붙여넣기 | 이 Mac 에서 복사한 글을 원격 화면에 붙여 넣을 때 클립보드를 읽습니다 | TailPilot 이 클립보드를 읽을 때 물을 수 있습니다 | 시스템 설정 > 개인정보 보호 및 보안 > 다른 앱에서 붙여넣기 |
+
+### Windows
+
+| 항목 | 무엇을 위한 것인가 | 시스템이 묻는 때 | 나중에 바꾸는 곳 |
+| --- | --- | --- | --- |
+| Tailscale 연결 | Tailscale 모드 호스트는 이 기기가 tailnet 에 연결돼 있어야 보입니다 | 묻지 않습니다. Tailscale 앱에서 연결을 켭니다 | Tailscale 앱 |
+| 같은 네트워크에서 장치 찾기(선택) | 같은 네트워크의 호스트를 자동으로 찾으려면 Windows 방화벽이 TailPilot 을 허용해야 합니다. Tailscale 로 연결할 때는 필요 없습니다 | 안내에서 「찾기 시작」을 누른 뒤 Windows 보안 창이 뜨면 「허용」(또는 「액세스 허용」)을 누릅니다 | Windows 보안 > 방화벽 및 네트워크 보호 > 방화벽에서 앱 허용 > 설정 변경 |
+
+이 컴퓨터의 TailRemote 를 TailPilot 에서 「시작」할 때 Windows 가 관리자 승인을 요청할 수 있습니다. 승인을 요청하는 쪽은 TailRemote 입니다.
+
+### Android
+
+- **Tailscale**: Tailscale 앱을 열어 같은 계정으로 로그인하고 연결을 켭니다. 상태 표시줄에 열쇠(VPN) 아이콘이 보이면 됩니다. 안내의 「VPN 설정 열기」로 시스템의 VPN 설정을 열 수 있습니다.
+- **LAN / VPN 모드 호스트**는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다. 권한은 필요 없습니다. 모바일 데이터에서는 열리지 않습니다.
+- 계정은 Tailscale 앱 안에서 바꿉니다.
+
+## 동작 방식
+
+TailRemote 의 원격 화면(Viewer)은 각 호스트가 자기 버전에 맞게 직접 내려주는 웹 페이지입니다. TailPilot 은 그 페이지를 앱 창의 최상위 문서로 그대로 열고, 작은 스크립트([`shim/viewer-shim.js`](shim/viewer-shim.js))를 주입해 클립보드, 전체 화면, 연결 상태를 네이티브 쪽과 잇습니다. 장치 목록은 TailPilot 이 직접 만듭니다. Tailscale 이 알려 준 장치와 같은 네트워크에서 찾은 장치에 `GET /api/device` 를 보내 TailRemote 호스트인지 확인합니다.
+
+```mermaid
+flowchart LR
+  subgraph app["TailPilot (이 기기)"]
+    ui["첫 화면<br/>장치 목록"]
+    shell["앱 셸<br/>Tauri"]
+    core["tailpilot-core<br/>탐색, 저장소"]
+    viewer["Viewer 창<br/>호스트의 페이지 + shim"]
+    ui -->|"명령"| shell
+    shell --> core
+    shell -->|"shim 주입"| viewer
+  end
+  tailscale["Tailscale CLI"]
+  host["TailRemote 호스트<br/>조종할 컴퓨터"]
+  core -->|"상태 읽기"| tailscale
+  core -->|"TailRemote 인지 확인"| host
+  host -->|"Viewer 페이지, 화면 스트림"| viewer
+  viewer -->|"키보드, 마우스"| host
+```
+
+**왜 fork 하지 않고 감싸는가.** TailRemote 의 Viewer 와 호스트 사이 프로토콜에는 버전 협상이 없어서, Viewer 사본을 앱에 넣으면 호스트가 업데이트되는 순간 어긋납니다. 호스트는 다른 출처에서 띄운 페이지의 요청을 받지 않고 iframe 으로 끼워 넣는 것도 막으므로, 호스트가 내려준 페이지를 그대로 여는 것이 유일하게 깨지지 않는 방법입니다. 이렇게 하면 호스트가 업데이트될 때 Viewer 도 함께 바뀌어 따라갈 코드가 없고, 이 저장소에는 TailRemote 의 코드가 한 줄도 들어가지 않습니다. TailPilot 이 원본에 기대는 것은 포트, API 경로, 페이지의 요소 id 같은 작은 「계약」뿐이며, 그 목록을 [`upstream/contract.json`](upstream/contract.json) 에 두고 원본의 새 릴리스마다 자동으로 검사합니다.
+
+모듈 사이의 형식과 플랫폼별 동작은 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 에, 원본에 기대는 항목은 [upstream/CONTRACT.md](upstream/CONTRACT.md) 에 있습니다.
+
+## 보안과 개인정보
+
+- **저장하는 것.** 앱 데이터 폴더에 파일 두 개를 둡니다. `hosts.json` 에는 저장한 장치(주소, 표시 이름, 호스트가 알려 준 이름, OS 와 장치 종류, 마지막 연결 시각)가, `settings.json` 에는 안내를 봤는지와 같은 네트워크 검색을 켰는지가 들어갑니다. 원격 화면 페이지가 남기는 쿠키와 저장소는 앱의 WebView 가 보관합니다. 앱은 작은 진단 로그(경고와 오류, 최대 약 40 KB)도 시스템의 로그 폴더에 남깁니다. macOS 는 `~/Library/Logs/app.tailpilot`, Windows 는 `%LOCALAPPDATA%\app.tailpilot\logs` 입니다. 어디로도 보내지 않습니다.
+- **접속 코드는 저장하지 않습니다.** 공유 URL 에 든 코드는 메모리에만 두었다가 다음 연결 한 번에 쓰고 버립니다. 그 뒤의 인증은 호스트가 WebView 에 심는 쿠키가 기억합니다.
+- **읽는 것과 바꾸는 것.** 상태를 보여 주려고 이 기기의 Tailscale CLI 로 상태와 계정 목록을 주기적으로 읽습니다. Tailscale 을 연결하거나 계정을 바꾸는 명령, TailRemote 를 시작하거나 그 창을 여는 일은 버튼을 눌렀을 때만 실행합니다. 로그인, 로그아웃, 끄기는 하지 않습니다.
+- **이 기기의 TailRemote.** 켜져 있는지는 이 기기 안의 포트에 요청을 보내 봅니다. TailRemote 의 비밀 파일, 공유 주소, 접속 코드는 읽지 않습니다.
+- **나가는 통신.** TailPilot 의 서버는 없고 사용 기록을 수집하지 않습니다. 앱이 스스로 보내는 요청은 TailRemote 호스트에 보내는 확인 요청(호스트인지, 모니터 목록, 다른 장치 목록), 켰을 때의 같은 네트워크 검색, 이 기기 안의 포트 확인뿐입니다. 도움말 링크는 눌렀을 때 기본 브라우저로 엽니다.
+- **원격 화면 페이지의 권한.** 호스트가 내려준 페이지는 상태 보고, 클립보드 읽기·쓰기, 전체 화면, 나가기 다섯 가지만 앱에 요청할 수 있습니다. 장치 목록이나 Tailscale 을 다루는 명령은 부를 수 없습니다. 데스크톱에서 클립보드 읽기와 쓰기는 그 창이 앞에 있을 때만 허용합니다. 믿는 호스트에만 연결하세요.
+- **LAN / VPN 모드**는 TailRemote 의 설계대로 암호화하지 않는 HTTP 를 씁니다. 믿을 수 있는 네트워크에서만 쓰세요.
+- **Android 의 파일 받기**는 시스템 다운로드 관리자에 맡깁니다. LAN / VPN 모드 호스트가 요구하는 쿠키를 그 요청에 같이 넘깁니다.
+- **Android 의 백업.** 앱 데이터는 클라우드 백업과 기기 간 옮기기에서 뺍니다. 인증을 기억하는 쿠키가 그 안에 있기 때문입니다. 그래서 저장한 장치 목록도 새 휴대폰으로 옮겨지지 않습니다.
+
+## 자주 묻는 질문
+
+**TailPilot 만 설치하면 되나요?**
+아니요. 조종할 컴퓨터에 TailRemote 가 있어야 합니다. TailPilot 은 TailRemote 를 대신하지 않고, TailRemote 를 포함하지도 않습니다.
+
+**장치가 목록에 나타나지 않습니다.**
+조종할 컴퓨터에서 TailRemote 가 켜져 있는지, 두 기기가 같은 tailnet 에 있는지, tailnet 에 HTTPS 인증서가 켜져 있는지 확인하세요. Android 에서는 Tailscale 장치 하나를 전체 이름으로 먼저 추가해야 나머지가 보입니다. 주소를 알면 **장치 추가**로 직접 넣을 수 있습니다.
+
+**TailRemote 가 업데이트되면 TailPilot 도 업데이트해야 하나요?**
+대부분은 아닙니다. 원격 화면은 호스트가 내려주므로 호스트와 함께 바뀝니다. TailPilot 이 기대는 부분이 바뀐 경우에만 고쳐야 하고, 그 여부는 GitHub Actions 워크플로가 매일 검사해 이 저장소의 이슈로 남깁니다.
+
+**Android 에서 Tailscale 계정을 바꿀 수 있나요?**
+TailPilot 에서는 안 됩니다. Android 에서는 다른 앱이 Tailscale 의 상태나 계정을 읽을 수 없어서, Tailscale 앱 안에서 바꿉니다.
+
+**다른 컴퓨터의 TailRemote 를 멀리서 켤 수 있나요?**
+아니요. 「시작」은 TailPilot 이 떠 있는 그 컴퓨터의 TailRemote 만 켭니다.
+
+**자동 업데이트가 있나요?**
+없습니다. 새 버전은 [릴리스 페이지](https://github.com/banb3515/tailpilot/releases)에서 받습니다.
+
+**왜 서명이 없나요?**
+유료 개발자 인증서 없이 배포하기 때문입니다. 내려받은 파일을 믿기 어렵다면 소스에서 직접 빌드할 수 있습니다.
+
+## 소스에서 빌드
+
+준비물: Node 22, pnpm 10, Rust(stable, 1.92 이상), 그리고 [Tauri v2 의 플랫폼별 준비물](https://tauri.app/start/prerequisites/).
+
+```sh
+pnpm install          # 의존성 설치
+pnpm tauri dev        # 앱을 개발 모드로 실행
+pnpm dev              # 첫 화면만 브라우저에서 보기 (가짜 데이터, http://localhost:1420)
+pnpm tauri build      # 이 컴퓨터용 꾸러미 만들기
+```
+
+`pnpm dev` 는 실제 Tailscale 이나 호스트를 건드리지 않습니다. 주소 뒤에 `?mock=<시나리오>` 를 붙여 상태를 고릅니다(예: `?mock=first-run`, `?mock=android`, `?mock=tailscale-off`). 시나리오 목록은 [`src/lib/mock/scenarios.ts`](src/lib/mock/scenarios.ts) 에 있습니다.
+
+| 플랫폼 | 명령 | 결과물 |
+| --- | --- | --- |
+| macOS (Apple Silicon) | `pnpm tauri build` | `target/release/bundle/dmg/*.dmg`, `target/release/bundle/macos/TailPilot.app` |
+| Windows 11 (x64) | `pnpm tauri build --bundles nsis` | `target/release/bundle/nsis/*.exe` |
+| Android (arm64) | `pnpm tauri android build --apk --target aarch64` | `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk` |
+
+GitHub Actions 의 **Build** 워크플로([`.github/workflows/build.yml`](.github/workflows/build.yml))도 같은 명령을 씁니다. 직접 실행하거나 `v*` 태그를 올리면 macOS 와 Windows 를 빌드하고, 태그로 돌았을 때는 그 둘과 서드파티 라이선스 파일을 초안 릴리스에 붙입니다. Android 는 직접 실행하면서 `android` 를 켰을 때만 빌드하고 릴리스에는 붙이지 않습니다.
+
+### Android APK
+
+Android SDK(플랫폼 36), NDK 27, JDK 21 이상, Rust 타깃이 더 필요합니다.
+
+```sh
+rustup target add aarch64-linux-android
+export NDK_HOME="$ANDROID_HOME/ndk/<설치한 NDK 버전>"
+pnpm tauri android build --apk --target aarch64
+```
+
+Android 프로젝트는 [`src-tauri/gen/android`](src-tauri/gen/android) 에 들어 있어 `tauri android init` 을 다시 돌릴 필요가 없습니다. 릴리스 빌드도 그 컴퓨터의 디버그 키로 서명합니다. 네이티브 라이브러리는 페이지 크기가 16 KB 인 기기에서도 불러올 수 있게 정렬해 링크합니다([`src-tauri/build.rs`](src-tauri/build.rs)).
+
+### 직접 만든 파일을 남에게 줄 때
+
+Rust 는 빌드한 폴더의 절대 경로를 실행 파일 안에 남깁니다. 홈 폴더 아래에서 빌드하면 그 경로에 계정 이름이 들어갑니다. 만든 파일을 남에게 줄 생각이면 경로를 바꿔 적게 한 뒤 빌드합니다(zsh, bash).
+
+```sh
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~"$'\x1f'"--remap-path-prefix=$PWD=tailpilot"
+pnpm tauri build      # Android 는 pnpm tauri android build --apk --target aarch64
+```
+
+- 저장소 루트에서 실행합니다. `$HOME` 규칙을 먼저, 빌드 폴더 규칙을 나중에 적습니다. rustc 는 맞는 규칙 가운데 마지막 것을 씁니다.
+- `RUSTFLAGS` 는 값을 공백으로 나누므로, 경로에 공백이 있으면 쓸 수 없습니다.
+- 확인은 `strings -a <실행 파일> | grep -c -F "$HOME"` 으로 하고, `0` 이 나와야 합니다. 실행 파일은 macOS 에서 `TailPilot.app/Contents/MacOS/tailpilot`, Android 에서 APK 를 풀면 나오는 `lib/arm64-v8a/libtailpilot_lib.so` 입니다.
+- 이 변수를 처음 주면 모든 크레이트를 한 번 다시 컴파일합니다.
+
+GitHub Actions 로 만든 파일에는 빌드 서버의 경로만 들어갑니다.
+
+### 테스트
+
+```sh
+pnpm test                         # 첫 화면, shim, 스크립트 (vitest)
+pnpm exec tsc --noEmit            # 타입 검사
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked   # core 와 앱 셸
+```
+
+앱 셸은 컴파일할 때 `dist/` 폴더가 있어야 합니다. 없으면 `pnpm build` 를 한 번 돌립니다. Kotlin 단위 테스트는 APK 를 한 번 빌드한 뒤에 `src-tauri/gen/android` 에서 `./gradlew :app:testArm64DebugUnitTest` 로 돌립니다.
+
+### 원본 계약 검사
+
+```sh
+git clone --depth 1 --branch v2.4.0 https://github.com/LewisOrton/tailremote.git ../tailremote
+pnpm check:upstream ../tailremote
+```
+
+종료 코드는 `0` 모두 통과, `1` 원본이 계약에서 벗어남, `2` 검사를 돌리지 못함입니다. 스크립트는 원본 파일을 읽기만 합니다. 검사가 실패했을 때와 원본이 새 릴리스를 냈을 때 할 일은 [upstream/CONTRACT.md](upstream/CONTRACT.md) 에 있습니다.
+
+### 저장소 구성
+
+| 경로 | 역할 |
+| --- | --- |
+| `crates/tailpilot-core/` | 주소 해석, 장치 탐색, 저장소, Tailscale 과 이 기기의 호스트 다루기 (Rust, Tauri 에 의존하지 않음) |
+| `src-tauri/` | 앱 셸: 명령, Viewer 창, 권한 설정 (Rust, Tauri v2) |
+| `src-tauri/gen/android/` | Android 프로젝트 (Kotlin, Gradle) |
+| `src/` | 첫 화면 UI (React + TypeScript) |
+| `shim/viewer-shim.js` | 호스트가 내려준 Viewer 에 주입하는 스크립트 |
+| `upstream/` | 원본 계약(`contract.json`)과 그 설명(`CONTRACT.md`) |
+| `licenses/` | 배포 파일에 넣는 서드파티 라이선스 전문(`THIRD_PARTY_LICENSES.txt`)과 그것을 만드는 입력 |
+| `scripts/` | 원본 계약 검사와 서드파티 라이선스 파일 생성 스크립트 (Node) |
+| `.github/workflows/` | 테스트(`ci.yml`), 빌드(`build.yml`), 원본 릴리스 감시(`upstream-watch.yml`) |
+| `docs/` | 구조 문서와 화면 그림 |
+
+## 기여
+
+이슈와 PR 을 환영합니다. 시작하기 전에 [CONTRIBUTING.md](CONTRIBUTING.md) 를 읽어 주세요. 원격 화면 안에서 생기는 문제는 대부분 TailRemote 쪽의 것이므로, 브라우저에서 같은 호스트를 열었을 때도 생기는지 먼저 확인해 주세요.
+
+## 라이선스와 고지
+
+TailPilot 의 코드는 [MIT 라이선스](LICENSE)입니다.
+
+- **[TailRemote](https://github.com/LewisOrton/tailremote)** 는 AGPL-3.0 으로 배포됩니다. 이 저장소와 TailPilot 의 배포 파일은 TailRemote 의 소스나 실행 파일을 담지 않습니다. 원격 화면은 쓰는 사람의 호스트가 실행 중에 직접 내려줍니다.
+- **[ethan-trackit/tailremote-viewer](https://github.com/ethan-trackit/tailremote-viewer)** (MIT): 주입 스크립트의 WebKit 보정, 클립보드, 키 주입은 이 프로젝트의 방식을 옮겨 다시 쓴 것입니다. 자세한 내용과 라이선스 전문은 [shim/NOTICE.md](shim/NOTICE.md) 와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 에 있습니다.
+- **[Tailscale](https://tailscale.com)**: TailPilot 은 사용자가 설치한 Tailscale 의 CLI 를 실행할 뿐, Tailscale 의 코드를 담지 않습니다.
+- **[Tauri](https://tauri.app)** 와 **[React](https://react.dev)** 로 만들었습니다. 배포 파일에는 이 둘을 비롯한 오픈소스 Rust·npm·Android 라이브러리가 들어갑니다. 대부분 MIT 또는 Apache-2.0 이고, 나머지는 다른 허용적 라이선스이거나 MPL-2.0(고치지 않고 쓰는 다섯 개)이며, GPL·AGPL·LGPL 은 없습니다. 이 라이브러리들의 저작권 표시와 라이선스 전문은 [licenses/THIRD_PARTY_LICENSES.txt](licenses/THIRD_PARTY_LICENSES.txt) 에 모았고, 같은 파일이 모든 배포 파일 안에 들어 있습니다. 라이선스별 요약과 배포 파일에서 그 파일이 있는 자리는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 에 있습니다.
+
+TailRemote 와 Tailscale 은 각 소유자의 이름이자 상표입니다. TailPilot 은 어떤 호스트에 접속하는 앱인지 설명할 때만 그 이름을 쓰고, 앱의 이름과 아이콘에는 쓰지 않습니다.

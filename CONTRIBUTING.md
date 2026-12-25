@@ -4,7 +4,7 @@
 
 ## 시작하기
 
-준비물과 빌드 명령은 [README 의 「소스에서 빌드」](README.md#소스에서-빌드)에 있습니다. 첫 화면만 고칠 때는 `pnpm dev` 로 충분합니다. 가짜 데이터로 돌기 때문에 Tailscale 이나 TailRemote 가 없어도 됩니다.
+준비물과 빌드 명령은 [README 의 「소스에서 빌드」](README.ko.md#소스에서-빌드)에 있습니다. 첫 화면만 고칠 때는 `pnpm dev` 로 충분합니다. 가짜 데이터로 돌기 때문에 Tailscale 이나 TailRemote 가 없어도 됩니다.
 
 ## 지켜 주세요
 
@@ -32,7 +32,7 @@ Windows 와 Android 에서만 컴파일되는 코드는 CI 가 확인합니다. 
 
 ## 화면 그림
 
-README 의 화면 그림은 `pnpm dev` 의 가짜 데이터로 찍습니다. 기기 픽셀 비율 2 로 찍어 `docs/screenshots/` 에 두고, 한국어와 영어(`-en`) 두 벌을 맞춥니다.
+README 는 영어(`README.md`)와 한국어(`README.ko.md`) 두 벌이고, 한쪽을 고치면 다른 쪽도 같은 구조로 고칩니다. 화면 그림은 `pnpm dev` 의 가짜 데이터로 찍습니다. 기기 픽셀 비율 2 로 찍어 `docs/screenshots/` 에 두고, 한국어와 영어(`-en`) 두 벌을 맞춥니다.
 
 | 파일 | 주소 | 화면 크기 |
 | --- | --- | --- |
@@ -52,5 +52,6 @@ TailPilot 버전, OS 와 버전, 호스트의 TailRemote 버전, 연결 방식(T
 - Nothing runs automatically: commands that change Tailscale or TailRemote run only on a click, and tests use a fake runner for them.
 - No real host names, tailnet names, IP addresses, accounts or pairing codes anywhere. Use `desk.tail1234.ts.net`, `192.168.0.10`, `ABC123`, `user@example.com`.
 - Code comments are Korean; UI strings go into both `src/i18n/ko.ts` and `src/i18n/en.ts`.
+- The README exists in English (`README.md`) and Korean (`README.ko.md`). Change both, keeping the same structure.
 - A change to `Cargo.lock`, to the npm packages the app ships or to the Android Gradle dependencies needs `pnpm licenses:generate`. `pnpm test` fails until the regenerated `licenses/THIRD_PARTY_LICENSES.txt` (the third-party license texts inside every package) is committed.
 - Run the commands listed above before opening a pull request.
