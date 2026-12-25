@@ -82,7 +82,7 @@ fn host_page_shown(_app: &AppHandle) -> bool {
 /// 페이지로 들어간다. 답을 기다리던 목록 화면은 그때 이미 사라졌거나 곧 사라지므로, 성공이든 실패든 싣지 않는다.
 fn launcher_reply<T>(host_page_shown: bool, reply: CommandResult<T>) -> CommandResult<T> {
     if host_page_shown {
-        return Err(CommandError::new(ErrorCode::Internal, REPLY_WITHHELD));
+        return Err(CommandError::new(ErrorCode::Withheld, REPLY_WITHHELD));
     }
     reply
 }
@@ -199,6 +199,14 @@ pub async fn add_host(
     launcher_reply(host_page_shown(&app), reply)
 }
 
+/// 저장해 둘 호스트 이름. 호스트가 이번에 알려 준 이름을 쓰고, 없으면 전에 알던 이름을 그대로 둔다.
+///
+/// 프로브는 호스트가 이름을 비워 보냈거나 다듬고 남은 글자가 없으면 빈 이름을 준다. 그것도 「없음」이다.
+/// 빈 이름으로 덮으면 저장소가 그 칸을 비워, 전에 알던 이름을 잃는다.
+fn name_to_keep(reported: Option<String>, known: Option<String>) -> Option<String> {
+    reported.filter(|name| !name.is_empty()).or(known)
+}
+
 /// 주소를 해석하고 프로브한 뒤 저장한다.
 async fn save_host(
     app: &AppHandle,
@@ -245,7 +253,10 @@ async fn save_host(
             origin: origin.clone(),
             alias: hosts::clean_alias(alias)
                 .or_else(|| previous.as_ref().and_then(|p| p.alias.clone())),
-            last_name: host_name.or_else(|| previous.as_ref().and_then(|p| p.last_name.clone())),
+            last_name: name_to_keep(
+                host_name,
+                previous.as_ref().and_then(|p| p.last_name.clone()),
+            ),
             os: previous.as_ref().and_then(|p| p.os.clone()),
             device_type: device_type
                 .or_else(|| previous.as_ref().and_then(|p| p.device_type.clone())),
@@ -439,14 +450,44 @@ mod tests {
             started_at: 1,
         };
         let withheld = launcher_reply(true, Ok(report)).expect_err("거절");
-        assert_eq!(withheld.code, ErrorCode::Internal);
+        // 첫 화면이 다른 실패와 가려서 조용히 버릴 수 있게 따로 둔 코드다.
+        assert_eq!(withheld.code, ErrorCode::Withheld);
         assert_eq!(withheld.message, REPLY_WITHHELD);
 
         // 실패 이유에는 사용자가 입력한 다른 장치의 주소가 실릴 수 있다.
         let failed: CommandResult<()> = Err(address_error(AddressError::InvalidHost(DESK.into())));
         let withheld = launcher_reply(true, failed).expect_err("거절");
-        assert_eq!(withheld.code, ErrorCode::Internal);
+        assert_eq!(withheld.code, ErrorCode::Withheld);
         assert!(!withheld.message.contains(DESK), "{}", withheld.message);
+    }
+
+    #[test]
+    fn name_reported_by_the_host_replaces_the_known_one() {
+        assert_eq!(
+            name_to_keep(Some("Desk".into()), Some("책상".into())).as_deref(),
+            Some("Desk")
+        );
+        assert_eq!(
+            name_to_keep(Some("Desk".into()), None).as_deref(),
+            Some("Desk")
+        );
+        // 인증이 필요한 LAN 모드 호스트는 이름을 알려 주지 않는다.
+        assert_eq!(
+            name_to_keep(None, Some("책상".into())).as_deref(),
+            Some("책상")
+        );
+        assert_eq!(name_to_keep(None, None), None);
+    }
+
+    #[test]
+    fn empty_name_from_the_host_does_not_erase_the_known_one() {
+        // 호스트가 이름을 비워 보내거나 보이는 글자가 없는 이름을 보내면 프로브는 빈 이름을 준다.
+        // 그 빈 이름이 전에 알던 이름을 지우면 저장소에는 이름이 없는 장치가 남는다.
+        assert_eq!(
+            name_to_keep(Some(String::new()), Some("책상".into())).as_deref(),
+            Some("책상")
+        );
+        assert_eq!(name_to_keep(Some(String::new()), None), None);
     }
 
     #[test]

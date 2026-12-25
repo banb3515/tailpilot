@@ -54,7 +54,11 @@ pub async fn local_host_start(app: AppHandle) -> LocalHostStatus {
         .local_host
         .start(&state.prober, self_name.as_deref())
         .await;
-    log::info!("TailRemote 호스트를 켠 뒤의 상태: {:?}", status.phase);
+    log::info!(
+        "TailRemote 호스트를 켠 뒤의 상태: {:?} (준비 상태를 읽음: {})",
+        status.phase,
+        status.readiness_checked
+    );
     status
 }
 

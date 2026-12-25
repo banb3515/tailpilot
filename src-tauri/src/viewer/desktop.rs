@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use tailpilot_core::setup::ViewerWindowMode;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -85,8 +86,20 @@ fn focus(window: &WebviewWindow) -> CommandResult<()> {
     window.set_focus().map_err(CommandError::internal)
 }
 
+/// 새로 만드는 Viewer 창을 전체 화면으로 열 것인가. 설정(`viewerWindow`, 12절)만 본다.
+///
+/// 장치의 첫 창, 모니터를 골라 여는 창, 호스트의 페이지가 새 창으로 여는 창이 모두 이 답을 쓴다.
+/// 이미 열린 창을 앞으로 가져올 때는 묻지 않는다(그 창의 지금 상태를 그대로 둔다).
+fn opens_fullscreen(mode: ViewerWindowMode) -> bool {
+    match mode {
+        ViewerWindowMode::Fullscreen => true,
+        ViewerWindowMode::Window => false,
+    }
+}
+
 fn create_window(app: &AppHandle, origin: &str, url: Url, title: &str) -> CommandResult<()> {
     let state = app.state::<AppState>();
+    let starts_fullscreen = opens_fullscreen(state.app_settings().viewer_window);
     let label = {
         let mut viewers = state.viewers();
         // 이 함수는 호스트가 내려준 페이지의 `window.open` 으로도 불린다. 창 수에 끝을 둔다.
@@ -101,14 +114,50 @@ fn create_window(app: &AppHandle, origin: &str, url: Url, title: &str) -> Comman
         viewers.insert(&label, origin, Some(title.to_string()));
         label
     };
-    if let Err(err) = build_window(app, &label, origin, url, title) {
-        state.viewers().remove(&label);
-        return Err(err);
+    let window = match build_window(app, &label, origin, url, title) {
+        Ok(window) => window,
+        Err(err) => {
+            state.viewers().remove(&label);
+            return Err(err);
+        }
+    };
+    if starts_fullscreen {
+        enter_fullscreen_on_open(app, &window);
     }
     if let Some(current) = state.viewers().aggregate(origin) {
         emit_state(app, &current);
     }
     Ok(())
+}
+
+/// 방금 만든 창을 전체 화면으로 바꾼다.
+///
+/// 만들 때부터 전체 화면으로 주는 `WebviewWindowBuilder::fullscreen(true)` 는 쓰지 않는다. 창을 평소 크기로
+/// 만든 다음 shim 의 `viewer_set_fullscreen` 이 쓰는 함수([`set_fullscreen`])로 바꾼다. 기록과 창이 그때와 같은
+/// 길로 바뀌고, 페이지에는 첫 문서가 다 떴을 때 [`restore_fullscreen_state`] 가 알린다.
+///
+/// 그렇게 정한 까닭(tauri 2.13.1, tauri-runtime-wry 2.14, tao 0.38 의 코드를 읽었다. 실행해 보지는 않았다):
+/// - macOS: 만들 때부터 전체 화면이면 tao 가 창의 틀을 `inner_size` 가 아니라 화면 전체로 잡는다. 전체 화면에서
+///   나오면 OS 가 그 틀로 되돌리므로 화면을 가득 채운 창이 남는다. 평소 크기로 만들고 바꾸면 나왔을 때
+///   [`DEFAULT_WIDTH`] × [`DEFAULT_HEIGHT`] 창이 된다. 전환은 OS 가 애니메이션과 함께 한다.
+/// - Windows: 두 방법이 같은 코드로 간다(tao 가 창을 만든 다음 같은 전체 화면 함수를 부른다). 테두리 없는
+///   전체 화면이고, 나오면 들어가기 전의 자리와 크기로 돌아간다.
+/// - 잃는 것: macOS 에서 만들 때부터 준 전체 화면은 OS 가 전환을 거절해도(다른 화면 전환이 도는 중일 때 등)
+///   tao 가 0.5초마다 다시 시도한다. 여기서는 다시 시도하지 않는다. 거절되면 창은 평소 크기로 남는다.
+///
+/// 거절될 때는 크기 변경 이벤트가 오지 않으므로 확인을 따로 한 번 예약한다. 그 확인이 기록을 창이 알려 주는
+/// 상태로 고치고 페이지에 알린다.
+///
+/// 그 확인의 한계(macOS): tao 는 전환을 요청받은 때부터 전체 화면이라고 답하고, OS 가 실패를 알렸을 때
+/// (`windowDidFailToEnterFullScreen:`)만 되돌린다. 그래서 확인이 고치는 것은 그때까지 OS 가 알린 거절뿐이다.
+/// 알림이 확인보다 늦거나 오지 않으면 창은 평소 크기인데 기록과 페이지는 전체 화면으로 남는다. 코드를
+/// 따라가 보면 그때 Viewer 의 전체 화면 단추를 한 번 누르면 다시 맞춰지지만, 이것도 실행해 본 것은 아니다.
+fn enter_fullscreen_on_open(app: &AppHandle, window: &WebviewWindow) {
+    if let Err(err) = set_fullscreen(window.as_ref(), true) {
+        // 창은 이미 열렸다. 전체 화면이 되지 않으면 평소 크기의 창으로 쓴다.
+        log::warn!("새 Viewer 창을 전체 화면으로 바꾸지 못함: {err}");
+    }
+    schedule_fullscreen_check(app, window.label());
 }
 
 fn build_window(
@@ -117,7 +166,7 @@ fn build_window(
     origin: &str,
     url: Url,
     title: &str,
-) -> CommandResult<()> {
+) -> CommandResult<WebviewWindow> {
     ensure_capability(app, label, origin)?;
     let origin_url = parse_origin(origin)?;
 
@@ -166,7 +215,7 @@ fn build_window(
         WindowEvent::Resized(_) => schedule_fullscreen_check(&event_app, &event_label),
         _ => {}
     });
-    Ok(())
+    Ok(window)
 }
 
 /// 탐색은 이 창의 호스트 안에서만 허용하고, 그 밖의 주소는 기본 브라우저로 넘긴다.
@@ -200,8 +249,11 @@ fn handle_new_window(app: &AppHandle, target: Url, origin: &str, origin_url: &Ur
 }
 
 fn handle_title(window: &WebviewWindow, title: &str) {
-    // 문서 제목은 호스트가 내려준 페이지가 정한다. 창과 첫 화면에 넘기기 전에 길이를 줄인다.
-    let title = limit_title(title);
+    // 문서 제목은 호스트가 내려준 페이지가 정한다. 창과 첫 화면에 넘기기 전에 다듬고 길이를 줄인다.
+    // 남는 글자가 없으면(빈 제목, 보이지 않는 글자뿐인 제목) 지금의 창 제목과 기록을 그대로 둔다.
+    let Some(title) = limit_title(title) else {
+        return;
+    };
     if let Err(err) = window.set_title(&title) {
         log::debug!("창 제목 설정 실패: {err}");
     }
@@ -216,7 +268,8 @@ fn handle_title(window: &WebviewWindow, title: &str) {
 }
 
 /// 새로 뜬 문서는 전체 화면이 아니라고 알고 시작한다. 창이 전체 화면인 채로 페이지가
-/// 다시 뜨면(새로 고침, 인증 뒤 이동) 알려 줘야 Viewer 의 전체 화면 버튼이 맞게 보인다.
+/// 뜨면(처음부터 전체 화면으로 연 창의 첫 문서, 새로 고침, 인증 뒤 이동) 알려 줘야 Viewer 의
+/// 전체 화면 버튼이 맞게 보이고, 그 버튼으로 전체 화면에서 나올 수 있다.
 fn restore_fullscreen_state(window: &WebviewWindow) {
     if !window.is_fullscreen().unwrap_or(false) {
         return;
@@ -259,6 +312,7 @@ fn handle_destroyed(app: &AppHandle, label: &str) {
 }
 
 /// 사용자가 OS 버튼으로 전체 화면을 켜고 끈 경우를 shim 에 알려 Viewer 의 표시를 맞춘다.
+/// 처음부터 전체 화면으로 연 창이 실제로 전체 화면이 됐는지도 이것으로 확인한다.
 /// 전환 도중에는 값이 흔들리므로 잠시 뒤 한 번만 읽는다.
 fn schedule_fullscreen_check(app: &AppHandle, label: &str) {
     if !app
@@ -289,4 +343,23 @@ fn schedule_fullscreen_check(app: &AppHandle, label: &str) {
             log::debug!("전체 화면 상태 전달 실패: {err}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use tailpilot_core::setup::{AppSettings, ViewerWindowMode};
+
+    use super::*;
+
+    #[test]
+    fn new_window_opens_in_fullscreen_only_when_the_setting_says_so() {
+        assert!(opens_fullscreen(ViewerWindowMode::Fullscreen));
+        assert!(!opens_fullscreen(ViewerWindowMode::Window));
+    }
+
+    #[test]
+    fn new_window_opens_in_fullscreen_when_the_user_never_chose() {
+        // 설정 파일이 없거나 이 설정이 생기기 전의 파일이면 기본값을 쓴다.
+        assert!(opens_fullscreen(AppSettings::default().viewer_window));
+    }
 }

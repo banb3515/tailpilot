@@ -41,6 +41,9 @@ pub fn viewer_report(
     fps: Option<f64>,
 ) -> CommandResult<()> {
     let origin = viewer::caller_origin(&webview)?;
+    // 모바일은 이 보고로 호스트의 문서가 떴음을 안다. 오지 않으면 그 열기를 포기한다.
+    #[cfg(mobile)]
+    viewer::note_host_document(&webview);
     let report = ViewerReport {
         phase,
         title: clean_text(title, MAX_TITLE_CHARS),

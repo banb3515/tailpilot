@@ -39,6 +39,7 @@ fn status_json_matches_the_typescript_shape() {
                 detail: Some("Tailscale is reconnecting.".to_string()),
             },
         ],
+        readiness_checked: true,
         needs_admin_approval: false,
         download_url: "https://tailremote.com/download".to_string(),
     };
@@ -51,6 +52,7 @@ fn status_json_matches_the_typescript_shape() {
                 { "kind": "screenRecording", "detail": null },
                 { "kind": "tailscale", "detail": "Tailscale is reconnecting." }
             ],
+            "readinessChecked": true,
             "needsAdminApproval": false,
             "downloadUrl": "https://tailremote.com/download"
         })
@@ -102,6 +104,10 @@ fn status_without_a_host_carries_only_the_download_link() {
     let status = LocalHostStatus::without_host(LocalHostPhase::Unsupported);
     assert_eq!(status.version, None);
     assert!(status.issues.is_empty());
+    assert!(
+        status.readiness_checked,
+        "호스트가 없으면 확인할 준비 상태도 없다"
+    );
     assert!(!status.needs_admin_approval);
     assert_eq!(status.download_url, "https://tailremote.com/download");
 }

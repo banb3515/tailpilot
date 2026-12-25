@@ -15,7 +15,7 @@ const CORE_PERMISSION: &str = "core:default";
 const MAIN_WINDOW: &str = "main";
 
 /// 첫 화면(main 창, 앱 자체 출처)에만 허용하는 명령.
-const MAIN_COMMANDS: [&str; 22] = [
+const MAIN_COMMANDS: [&str; 23] = [
     "app_info",
     "get_devices",
     "refresh_devices",
@@ -36,6 +36,7 @@ const MAIN_COMMANDS: [&str; 22] = [
     "local_host_open",
     "get_setup_status",
     "set_lan_discovery",
+    "set_viewer_window",
     "mark_onboarding_seen",
     "open_settings_target",
 ];
@@ -116,6 +117,15 @@ fn opener_plugin_does_not_take_over_link_clicks_in_webviews() {
                 .starts_with(".open_js_links_on_click(false)")
         });
     assert!(registered_without_script);
+}
+
+/// 설정을 바꾸는 명령은 첫 화면만 부른다. 호스트가 내려준 페이지가 이 기기의 설정을 바꾸지 못한다.
+#[test]
+fn settings_commands_are_not_among_the_commands_given_to_viewer_windows() {
+    for command in ["set_viewer_window", "set_lan_discovery"] {
+        assert!(MAIN_COMMANDS.contains(&command), "{command}");
+        assert!(!VIEWER_COMMANDS.contains(&command), "{command}");
+    }
 }
 
 #[test]

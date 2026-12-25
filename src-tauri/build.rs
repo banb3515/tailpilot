@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     // 권한과 설정 안내 (12절)
     "get_setup_status",
     "set_lan_discovery",
+    "set_viewer_window",
     "mark_onboarding_seen",
     "open_settings_target",
     // shim 용: Viewer 창을 만들 때 그 창의 호스트 출처에만 허용한다.
@@ -35,9 +36,24 @@ const COMMANDS: &[&str] = &[
     "viewer_exit",
 ];
 
+/// cargo 가 빌드 스크립트에 알려 주는 대상 OS. 빌드 스크립트는 빌드하는 컴퓨터에서 돌므로
+/// `cfg!(target_os)` 로는 대상을 알 수 없다.
+const TARGET_OS_VAR: &str = "CARGO_CFG_TARGET_OS";
+
+/// Android 에서 네이티브 라이브러리의 구획(LOAD)을 16 KB 에 맞춰 정렬하게 하는 링커 인자.
+///
+/// Android 15 부터 메모리 페이지가 16 KB 인 기기가 있고, 그런 기기는 구획이 16 KB 로 정렬된 라이브러리를
+/// 요구한다. NDK 27 의 링커는 따로 말하지 않으면 4 KB 로 맞춘다(이 인자 없이 만든 라이브러리에서
+/// `llvm-readelf -lW` 로 `0x1000` 을 확인했다). 16 KB 로 맞춘 라이브러리는 4 KB 기기에서도 그대로 돈다.
+const ANDROID_PAGE_ALIGNMENT_ARG: &str = "-Wl,-z,max-page-size=16384";
+
 fn main() {
     // shim 은 `include_str!` 로 들어가므로 바뀌면 다시 빌드해야 한다.
     println!("cargo:rerun-if-changed=../shim/viewer-shim.js");
+    // 링커 인자는 Android 로 빌드할 때만 낸다. 다른 OS 의 링커는 이 인자를 모른다.
+    if std::env::var(TARGET_OS_VAR).as_deref() == Ok("android") {
+        println!("cargo:rustc-link-arg={ANDROID_PAGE_ALIGNMENT_ARG}");
+    }
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),

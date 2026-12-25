@@ -2,12 +2,16 @@
 //!
 //! 같은 네트워크 검색(mDNS)은 설정이 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로
 //! 안내를 읽기 전에 OS 권한 창이 뜨지 않는다. 항목의 상태를 정하는 규칙은 core 가 가진다.
+//!
+//! 같은 창에서 고르는 설정(새 원격 화면 창을 여는 방식)도 여기서 적는다. 그 값을 읽어 쓰는 곳은
+//! 데스크톱의 Viewer 창을 만드는 쪽(`viewer/desktop.rs`)이다.
 
 use tailpilot_core::Platform;
 use tailpilot_core::address::HostKind;
 use tailpilot_core::model::DiscoveryReport;
 use tailpilot_core::setup::{
-    AppSettings, LanDiscovery, SettingsTarget, SetupInputs, SetupStatus, build_setup_status,
+    AppSettings, LanDiscovery, SettingsTarget, SetupInputs, SetupStatus, ViewerWindowMode,
+    build_setup_status,
 };
 use tailpilot_core::tailscale::TailscaleStatus;
 use tauri::{AppHandle, Manager, State};
@@ -79,6 +83,26 @@ pub async fn set_lan_discovery(app: AppHandle, mode: LanDiscovery) -> CommandRes
         .set_lan_discovery(mode)
         .map_err(CommandError::internal)?;
     log::info!("같은 네트워크 검색 설정을 바꿈: {mode:?}");
+    Ok(current_status(&app).await)
+}
+
+/// 새 원격 화면 창을 여는 방식을 적는다. 쓰지 못하면 예전 값이 그대로 남는다.
+fn store_viewer_window(state: &AppState, mode: ViewerWindowMode) -> CommandResult<()> {
+    state
+        .settings()
+        .set_viewer_window(mode)
+        .map_err(CommandError::internal)
+}
+
+/// 새 원격 화면 창을 전체 화면으로 열지 창으로 열지 고른다. 다음에 만드는 창부터 쓰이고,
+/// 이미 열린 창은 건드리지 않는다. 모바일은 값을 적어 두기만 한다(WebView 가 하나라 읽는 곳이 없다).
+#[tauri::command]
+pub async fn set_viewer_window(
+    app: AppHandle,
+    mode: ViewerWindowMode,
+) -> CommandResult<SetupStatus> {
+    store_viewer_window(&app.state::<AppState>(), mode)?;
+    log::info!("원격 화면 창을 여는 방식을 바꿈: {mode:?}");
     Ok(current_status(&app).await)
 }
 

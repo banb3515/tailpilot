@@ -27,6 +27,7 @@
     "allow-local-host-open",
     "allow-get-setup-status",
     "allow-set-lan-discovery",
+    "allow-set-viewer-window",
     "allow-mark-onboarding-seen",
     "allow-open-settings-target"
   ]

@@ -221,6 +221,7 @@ pub fn run() {
             local_host::local_host_open,
             setup::get_setup_status,
             setup::set_lan_discovery,
+            setup::set_viewer_window,
             setup::mark_onboarding_seen,
             setup::open_settings_target,
             bridge::viewer_report,

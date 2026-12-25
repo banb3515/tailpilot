@@ -1,7 +1,8 @@
 //! 권한과 설정 안내(`docs/ARCHITECTURE.md` 12절).
 //!
 //! 처음 실행하면 「시작하기 전에」를 한 번 보여 주고, 같은 내용을 「권한 및 설정」에서 다시 볼 수 있다.
-//! 여기서는 플랫폼마다 어떤 항목을 어떤 상태로 보여 줄지만 정한다. OS 설정을 여는 주소는 셸이 가진다.
+//! 여기서는 플랫폼마다 어떤 항목을 어떤 상태로 보여 줄지와, 그 창에서 고르는 설정값의 모양만 정한다.
+//! OS 설정을 여는 주소는 셸이 가진다.
 //!
 //! 권한을 받았는지 OS 가 알려 주지 않는 항목은 `unknown` 으로 둔다. 추측해서 「허용됨」이라고 하지 않는다.
 
@@ -36,6 +37,19 @@ impl LanDiscovery {
     pub const fn is_on(self) -> bool {
         matches!(self, Self::On)
     }
+}
+
+/// 데스크톱에서 장치에 연결할 때 새로 뜨는 원격 화면 창을 어떻게 열지.
+///
+/// 창을 새로 만들 때만 본다. 이미 열린 창과, 창이 하나뿐인 모바일에는 영향이 없다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewerWindowMode {
+    /// 전체 화면으로 연다.
+    #[default]
+    Fullscreen,
+    /// 평소 크기의 창으로 연다.
+    Window,
 }
 
 /// 안내 항목.
@@ -101,6 +115,8 @@ pub struct SetupStatus {
     /// 지금 버전의 「시작하기 전에」를 이미 보았는가.
     pub onboarding_seen: bool,
     pub lan_discovery: LanDiscovery,
+    /// 새 원격 화면 창을 여는 방식. 모든 플랫폼에서 저장된 값을 그대로 알려 준다.
+    pub viewer_window: ViewerWindowMode,
     /// 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로.
     pub items: Vec<SetupItem>,
 }
@@ -156,6 +172,7 @@ pub fn build_setup_status(inputs: &SetupInputs<'_>) -> SetupStatus {
         platform: inputs.platform,
         onboarding_seen: inputs.settings.onboarding_seen(),
         lan_discovery: inputs.settings.lan_discovery,
+        viewer_window: inputs.settings.viewer_window,
         items,
     }
 }

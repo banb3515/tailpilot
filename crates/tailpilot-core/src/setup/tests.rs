@@ -25,8 +25,8 @@ fn tailscale(phase: TailscalePhase) -> TailscaleStatus {
 
 fn settings(lan_discovery: LanDiscovery) -> AppSettings {
     AppSettings {
-        onboarding_seen_version: 0,
         lan_discovery,
+        ..AppSettings::default()
     }
 }
 
@@ -97,6 +97,7 @@ fn setup_status_json_matches_the_typescript_shape() {
             "platform": "macos",
             "onboardingSeen": false,
             "lanDiscovery": "ask",
+            "viewerWindow": "fullscreen",
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -113,6 +114,11 @@ fn enums_serialize_to_the_spec_names() {
     assert_eq!(
         serde_json::to_value(modes).expect("직렬화"),
         json!(["ask", "on", "off"])
+    );
+    let windows = [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window];
+    assert_eq!(
+        serde_json::to_value(windows).expect("직렬화"),
+        json!(["fullscreen", "window"])
     );
     let states = [
         SetupState::Ok,
@@ -153,6 +159,53 @@ fn command_arguments_are_read_from_the_spec_names() {
     let target: SettingsTarget = serde_json::from_value(json!("firewallApps")).expect("해석");
     assert_eq!(target, SettingsTarget::FirewallApps);
     assert!(serde_json::from_value::<SettingsTarget>(json!("https://example.com")).is_err());
+    let window: ViewerWindowMode = serde_json::from_value(json!("window")).expect("해석");
+    assert_eq!(window, ViewerWindowMode::Window);
+    let fullscreen: ViewerWindowMode = serde_json::from_value(json!("fullscreen")).expect("해석");
+    assert_eq!(fullscreen, ViewerWindowMode::Fullscreen);
+    // 명령 인자는 두 값만 받는다. 모르는 값은 기본값으로 바꿔 읽지 않고 거절한다.
+    for unknown in [
+        json!("maximized"),
+        json!("Window"),
+        json!(""),
+        json!(true),
+        json!(null),
+    ] {
+        assert!(
+            serde_json::from_value::<ViewerWindowMode>(unknown.clone()).is_err(),
+            "{unknown}"
+        );
+    }
+}
+
+#[test]
+fn new_viewer_windows_open_in_fullscreen_unless_the_user_chose_a_window() {
+    assert_eq!(ViewerWindowMode::default(), ViewerWindowMode::Fullscreen);
+    assert_eq!(
+        AppSettings::default().viewer_window,
+        ViewerWindowMode::Fullscreen
+    );
+}
+
+#[test]
+fn viewer_window_in_the_status_follows_the_stored_setting_on_every_platform() {
+    let running = tailscale(TailscalePhase::Running);
+    for platform in ALL_PLATFORMS {
+        for mode in [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window] {
+            let chosen = SetupInputs {
+                settings: AppSettings {
+                    viewer_window: mode,
+                    ..AppSettings::default()
+                },
+                ..inputs(platform, LanDiscovery::Ask, &running)
+            };
+            assert_eq!(
+                build_setup_status(&chosen).viewer_window,
+                mode,
+                "{platform:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -301,6 +354,7 @@ fn onboarding_seen_follows_the_stored_version() {
         settings: AppSettings {
             onboarding_seen_version: ONBOARDING_VERSION,
             lan_discovery: LanDiscovery::On,
+            ..AppSettings::default()
         },
         ..inputs(Platform::Macos, LanDiscovery::Ask, &running)
     };

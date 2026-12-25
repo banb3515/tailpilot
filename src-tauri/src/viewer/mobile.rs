@@ -2,6 +2,11 @@
 
 use super::single_webview::Navigation;
 use super::*;
+use crate::viewer_registry::{CloseVerdict, HOST_DOCUMENT_TIMEOUT, WatchVerdict};
+
+/// 목록 화면으로 돌아가는 중이라 새 열기를 받지 않았을 때의 거절 문구. 첫 화면은 이 문구를 보이지 않고
+/// 코드(`withheld`)에 맞는 화면 언어의 안내를 보인다.
+const RETURNING_HOME: &str = "목록 화면으로 돌아가는 중이라 열지 않았습니다";
 
 pub fn open(
     app: &AppHandle,
@@ -16,23 +21,100 @@ pub fn open(
         .get_webview_window(MAIN_LABEL)
         .ok_or_else(|| CommandError::internal("main 창이 없습니다"))?;
     ensure_capability(app, MAIN_LABEL, &origin)?;
-    {
-        let state = app.state::<AppState>();
-        let mut viewers = state.viewers();
-        viewers.remove(MAIN_LABEL);
-        viewers.insert(MAIN_LABEL, &origin, Some(title.to_string()));
-    }
-    let moved = main.navigate(url).map_err(CommandError::internal);
-    if moved.is_err() {
+    let state = app.state::<AppState>();
+    // 이동을 시작하기 전에 등록한다. 이때부터 목록 화면에 줄 답과 이벤트가 막힌다.
+    let begun = state
+        .viewers()
+        .begin_open(MAIN_LABEL, &origin, Some(title.to_string()));
+    let Some(serial) = begun else {
+        // 포기했거나 닫아서 목록 화면을 다시 부른 참이다. 그 화면이 뜬 뒤에 다시 누르면 열린다.
+        return Err(CommandError::new(ErrorCode::Withheld, RETURNING_HOME));
+    };
+    if let Err(err) = main.navigate(url) {
         // 이동을 시작하지 못했으면 목록 화면이 그대로 떠 있다. 등록을 되돌려야
-        // 목록 화면이 계속 이벤트를 받는다.
-        app.state::<AppState>().viewers().remove(MAIN_LABEL);
+        // 목록 화면이 계속 답과 이벤트를 받는다.
+        state.viewers().end_open(MAIN_LABEL);
+        return Err(CommandError::internal(err));
+    }
+    watch_open(app, serial);
+    Ok(())
+}
+
+/// 방금 시작한 열기를 지켜본다. 호스트의 문서가 [`HOST_DOCUMENT_TIMEOUT`] 안에 뜨지 않으면 포기한다.
+///
+/// 호스트가 문서를 주지 않으면(내용 없는 답, 파일을 내려받게 하는 답, 다른 출처로 넘기는 답, 답 없음)
+/// 목록 화면이 그대로 떠 있는데도 답과 이벤트는 계속 막혀 있다. 누가 풀어 주지 않으면 앱을 다시 켤 때까지
+/// 목록 화면을 쓸 수 없다.
+fn watch_open(app: &AppHandle, serial: u64) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(HOST_DOCUMENT_TIMEOUT).await;
+        give_up_if_stuck(&app, serial);
+    });
+}
+
+/// `serial` 번 열기가 아직 호스트의 문서를 보지 못했으면 목록 화면으로 되돌린다.
+///
+/// 등록은 여기서 지우지 않는다. 목록 화면 주소를 다시 불러, 그 화면이 실제로 뜰 때 [`forget_viewer`] 가
+/// 지우게 한다. 지금 지우면 아직 진행 중인 이동이 늦게 끝나 호스트의 페이지가 떴을 때, 목록 화면에 줄
+/// 답과 이벤트가 그 페이지로 들어간다. 목록 화면을 다시 부르면 진행 중인 이동도 함께 취소된다.
+/// 포기한 장치는 「연결 실패」로 남아, 다시 뜬 목록 화면이 `list_viewers` 로 읽는다.
+fn give_up_if_stuck(app: &AppHandle, serial: u64) {
+    let state = app.state::<AppState>();
+    let verdict = state.viewers().expire_open(MAIN_LABEL, serial);
+    if verdict == WatchVerdict::Leave {
+        return;
+    }
+    log::warn!(
+        "호스트의 페이지가 {}초 안에 뜨지 않아 목록 화면으로 돌아감",
+        HOST_DOCUMENT_TIMEOUT.as_secs()
+    );
+    if let Err(err) = return_home(app) {
+        // 되돌리지 못했으면 등록도 그대로 둔다. 목록 화면을 못 쓰더라도 답이 호스트의 페이지로 새지는 않는다.
+        log::error!("목록 화면으로 돌아가지 못함: {err}");
+    }
+}
+
+/// 목록 화면이 떠 있을 수 있는 때(포기, 목록 화면의 닫기)에 그 주소를 다시 부른다.
+///
+/// 부르기 전에 기록이 새 열기를 막아 두었다(`ViewerRegistry::begin_open`). 그 사이에 등록된 열기는 곧 뜨는
+/// 목록 화면이 등록을 지워 버려서, 뒤따라 뜬 호스트의 페이지에 목록 화면용 답과 이벤트가 들어갈 수 있다.
+/// 부르지 못했으면 그 막음을 거둔다. 목록 화면이 다시 뜰 일이 없으므로, 남겨 두면 다른 장치를 여는 길까지 없어진다.
+fn return_home(app: &AppHandle) -> CommandResult<()> {
+    let moved = go_home(app);
+    if moved.is_err() {
+        app.state::<AppState>().viewers().abandon_return();
     }
     moved
 }
 
-pub fn close(app: &AppHandle, _origin: &str) -> CommandResult<()> {
-    go_home(app)
+/// shim 이 보고했다. 호스트의 문서가 떴다는 뜻이므로 이 열기의 감시를 끝낸다.
+///
+/// 페이지 로드 알림(`on_page_load`)은 쓰지 않는다. API 36 에뮬레이터의 WebView 133 에서 재 보니 시작 알림은
+/// 문서가 바뀔 때 오지만 호스트에 닿지 못해 뜬 오류 화면에도 오고, 끝 알림은 내용 없는 답(204)처럼 문서가
+/// 바뀌지 않았을 때도 호스트 주소로 온다. Android 문서는 시작 알림이 문서가 바뀌기 전에 올 수 있다고도 한다.
+/// 부르는 쪽(`viewer_report`)이 먼저 [`caller_origin`] 으로 보고한 문서가 등록된 호스트의 것인지 확인한다.
+pub fn note_host_document(webview: &Webview) {
+    webview.state::<AppState>().viewers().host_document_seen();
+}
+
+/// 목록 화면의 `close_viewer`. `main` 이 그 장치로 가 있으면(가는 중 포함) 목록 화면으로 되돌린다.
+///
+/// 포기한 열기가 남긴 「연결 실패」 표시뿐이면 표시만 지우고 닫혔다고 알린다. 목록 화면이 이미 떠 있으므로
+/// 다시 부르지 않는다(다시 부르면 목록이 처음부터 다시 그려진다). 다른 장치를 여는 중에 온 것이면 그 열기를
+/// 건드리지 않는다. 그때는 알림도 막혀 있어서, 목록 화면은 다음에 다시 뜰 때 표시가 없어진 것을 안다.
+pub fn close(app: &AppHandle, origin: &str) -> CommandResult<()> {
+    let verdict = app
+        .state::<AppState>()
+        .viewers()
+        .close_open(MAIN_LABEL, origin);
+    match verdict {
+        CloseVerdict::GoHome => return_home(app),
+        CloseVerdict::AlreadyHome => {
+            emit_state(app, &ViewerState::closed(origin));
+            Ok(())
+        }
+    }
 }
 
 /// shim 의 `viewer_exit`: 목록 화면으로 돌아간다.
@@ -101,9 +183,9 @@ pub fn main_shows_host(app: &AppHandle) -> bool {
     state.viewers().origin_of(MAIN_LABEL).is_some()
 }
 
-/// 목록 화면이 다시 떴을 때 남아 있는 Viewer 기록을 지운다.
+/// 목록 화면이 다시 떴을 때 남아 있는 Viewer 기록을 지우고, 진행 중이던 열기의 감시도 끝낸다.
 pub fn forget_viewer(app: &AppHandle) {
-    let next = app.state::<AppState>().viewers().remove(MAIN_LABEL);
+    let next = app.state::<AppState>().viewers().end_open(MAIN_LABEL);
     if let Some(next) = next {
         emit_state(app, &next);
     }

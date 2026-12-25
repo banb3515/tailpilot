@@ -292,17 +292,23 @@ fn not_running_status(
         phase,
         version: install.version.clone(),
         issues,
+        // 떠 있지 않으면 확인할 준비 상태가 없다.
+        readiness_checked: true,
         needs_admin_approval,
         download_url: upstream::DOWNLOAD_URL.to_string(),
     }
 }
 
 /// 포트가 답할 때의 상태. 호스트가 스스로 알린 문제가 있으면 `needsAttention` 이다.
+///
+/// 준비 상태를 읽지 못했으면(이 기기의 이름을 모름, 닿지 못함, 답을 알아보지 못함) `running` 은
+/// 「떠 있다」까지만 뜻한다. 그 사실을 `readiness_checked` 에 남겨 화면이 「준비됨」이라고 하지 않게 한다.
 fn running_status(
     install: Option<&Install>,
     reading: Option<Result<HostReadiness, ProbeError>>,
 ) -> LocalHostStatus {
     let installed_version = install.and_then(|install| install.version.clone());
+    let readiness_checked = matches!(reading, Some(Ok(_)));
     let (phase, version, issues) = match reading {
         None => (LocalHostPhase::Running, installed_version, Vec::new()),
         Some(Ok(readiness)) => {
@@ -325,6 +331,7 @@ fn running_status(
         phase,
         version,
         issues,
+        readiness_checked,
         needs_admin_approval: false,
         download_url: upstream::DOWNLOAD_URL.to_string(),
     }

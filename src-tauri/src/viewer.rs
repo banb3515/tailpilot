@@ -27,8 +27,8 @@ const VIEWER_PERMISSIONS: [&str; 5] = [
 const MAX_DISPLAY_ID_LEN: usize = 128;
 
 /// 네이티브 쪽이 전체 화면이라고 shim 에 알리는 스크립트. 새로 뜬 문서는 전체 화면이 아니라고 알고
-/// 시작하므로, 전체 화면인 채로 페이지가 다시 뜨면(새로 고침, 인증 뒤 이동) 이것으로 알려 준다.
-/// shim 은 이미 아는 상태면 아무것도 하지 않는다.
+/// 시작하므로, 전체 화면인 채로 페이지가 뜨면(데스크톱에서 처음부터 전체 화면으로 연 창의 첫 문서,
+/// 새로 고침, 인증 뒤 이동) 이것으로 알려 준다. shim 은 이미 아는 상태면 아무것도 하지 않는다.
 const ANNOUNCE_FULLSCREEN: &str =
     "window.__tailpilot && window.__tailpilot.onNativeFullscreen(true);";
 
@@ -144,7 +144,7 @@ pub use desktop::{close, exit, is_focused, open, set_fullscreen};
 #[cfg(mobile)]
 pub use mobile::{
     allow_main_navigation, announce_fullscreen, close, exit, forget_viewer, is_focused,
-    main_shows_host, open, set_fullscreen,
+    main_shows_host, note_host_document, open, set_fullscreen,
 };
 #[cfg(mobile)]
 pub use single_webview::home_origins;

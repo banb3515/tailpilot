@@ -8,6 +8,13 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+/// 모바일에서 호스트로 보낸 `main` WebView 를 지켜보는 규칙. 모바일에서만 쓰지만 데스크톱에서 테스트로 확인한다.
+#[cfg(any(mobile, test))]
+mod open_watch;
+
+#[cfg(mobile)]
+pub use open_watch::{CloseVerdict, HOST_DOCUMENT_TIMEOUT, WatchVerdict};
+
 /// 데스크톱의 Viewer 창 이름 앞머리. 모바일은 창이 `main` 하나뿐이다.
 #[cfg(any(desktop, test))]
 pub const VIEWER_LABEL_PREFIX: &str = "viewer-";
@@ -106,21 +113,30 @@ struct ViewerEntry {
     fullscreen_check_pending: bool,
 }
 
+impl ViewerEntry {
+    fn new(origin: &str, phase: ViewerPhase, title: Option<String>) -> Self {
+        Self {
+            origin: origin.to_string(),
+            state: ViewerState::new(origin, phase, title),
+            fullscreen: false,
+            #[cfg(any(desktop, test))]
+            fullscreen_check_pending: false,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ViewerRegistry {
     entries: HashMap<String, ViewerEntry>,
     capabilities: HashSet<String>,
+    /// 모바일에서 호스트로 보낸 `main` WebView 를 지켜보는 기록([`open_watch`]).
+    #[cfg(any(mobile, test))]
+    open_watch: open_watch::OpenWatch,
 }
 
 impl ViewerRegistry {
     pub fn insert(&mut self, label: &str, origin: &str, title: Option<String>) {
-        let entry = ViewerEntry {
-            origin: origin.to_string(),
-            state: ViewerState::new(origin, ViewerPhase::Opening, title),
-            fullscreen: false,
-            #[cfg(any(desktop, test))]
-            fullscreen_check_pending: false,
-        };
+        let entry = ViewerEntry::new(origin, ViewerPhase::Opening, title);
         self.entries.insert(label.to_string(), entry);
     }
 
@@ -252,9 +268,12 @@ impl ViewerRegistry {
     }
 
     /// 문서 제목을 창의 제목으로 적는다. 적기 전에 [`limit_title`] 로 다듬는다.
+    /// 다듬고 남는 글자가 없으면 지금까지 알던 제목을 그대로 둔다.
     pub fn set_title(&mut self, label: &str, title: &str) -> Option<ViewerState> {
         let entry = self.entries.get_mut(label)?;
-        entry.state.title = Some(limit_title(title));
+        if let Some(title) = limit_title(title) {
+            entry.state.title = Some(title);
+        }
         let origin = entry.origin.clone();
         self.aggregate(&origin)
     }
@@ -278,10 +297,11 @@ impl ViewerRegistry {
 }
 
 /// 문서 제목을 다듬고 상한([`MAX_TITLE_CHARS`])까지만 남긴다. 호스트가 알려 준 이름과 같은 규칙이다.
-/// 데스크톱에서 창 제목과 첫 화면으로 가는 알림에 쓰기 전에 거친다. 남는 글자가 없으면 빈 제목이다.
+/// 데스크톱에서 창 제목과 첫 화면으로 가는 알림에 쓰기 전에 거친다. 남는 글자가 없으면 `None` 이다.
+/// 그때는 창 제목과 기록을 바꾸지 않는다(빈 제목의 창을 만들지 않는다).
 #[cfg(any(desktop, test))]
-pub fn limit_title(title: &str) -> String {
-    tailpilot_core::text::clean_display_text(title, MAX_TITLE_CHARS).unwrap_or_default()
+pub fn limit_title(title: &str) -> Option<String> {
+    tailpilot_core::text::clean_display_text(title, MAX_TITLE_CHARS)
 }
 
 /// 프로세스 안에서만 일정하면 되는 값이다. 창 이름에 쓸 수 없는 문자를 피하려고 해시를 쓴다.
@@ -428,7 +448,10 @@ mod tests {
 
         let kept = state.title.expect("제목");
         assert_eq!(kept.chars().count(), MAX_TITLE_CHARS);
-        assert_eq!(limit_title("DESK · TailRemote"), "DESK · TailRemote");
+        assert_eq!(
+            limit_title("DESK · TailRemote").as_deref(),
+            Some("DESK · TailRemote")
+        );
     }
 
     #[test]
@@ -442,11 +465,31 @@ mod tests {
 
         assert_eq!(state.title.as_deref(), Some("DESK · TailRemote"));
         assert_eq!(
-            limit_title("\u{202E}DESK\t· TailRemote "),
-            "DESK · TailRemote"
+            limit_title("\u{202E}DESK\t· TailRemote ").as_deref(),
+            Some("DESK · TailRemote")
         );
-        // 보이는 글자가 없는 제목은 빈 제목과 같다.
-        assert_eq!(limit_title("\u{200B}\u{202E}"), "");
+        // 보이는 글자가 없는 제목은 빈 제목과 같다. 둘 다 쓸 제목이 없는 것이다.
+        assert_eq!(limit_title("\u{200B}\u{202E}"), None);
+        assert_eq!(limit_title(""), None);
+    }
+
+    #[test]
+    fn document_title_with_nothing_to_show_keeps_the_title_known_so_far() {
+        let mut registry = ViewerRegistry::default();
+        registry.insert("viewer-a", A, Some("책상".into()));
+        registry
+            .set_title("viewer-a", "DESK · TailRemote")
+            .expect("등록된 창");
+
+        // 페이지가 제목을 비우거나 보이지 않는 글자만 넣어도 창 제목이 빈칸이 되면 안 된다.
+        for blank in ["", "   ", "\u{200B}\u{202E}"] {
+            let state = registry.set_title("viewer-a", blank).expect("등록된 창");
+            assert_eq!(
+                state.title.as_deref(),
+                Some("DESK · TailRemote"),
+                "{blank:?}"
+            );
+        }
     }
 
     #[test]
@@ -554,6 +597,27 @@ mod tests {
         registry.end_fullscreen_check("viewer-a");
         assert!(registry.begin_fullscreen_check("viewer-a"));
         assert!(!registry.set_fullscreen("viewer-x", true));
+    }
+
+    #[test]
+    fn window_opened_in_fullscreen_is_corrected_only_when_the_system_refused() {
+        // 설정에 따라 새 창을 전체 화면으로 열면 만들자마자 전체 화면으로 적어 둔다.
+        let mut registry = ViewerRegistry::default();
+        registry.insert("viewer-a", A, None);
+        assert!(registry.set_fullscreen("viewer-a", true));
+
+        // 전환이 끝난 뒤 실제 상태를 읽었더니 전체 화면이다. 바뀐 것이 없으니 페이지에 다시 알리지 않는다.
+        assert!(registry.begin_fullscreen_check("viewer-a"));
+        registry.end_fullscreen_check("viewer-a");
+        assert!(!registry.set_fullscreen("viewer-a", true));
+        assert_eq!(registry.fullscreen("viewer-a"), Some(true));
+
+        // OS 가 전환을 받아 주지 않았으면 실제 상태로 고치고, 그때 한 번 알린다.
+        registry.insert("viewer-b", B, None);
+        registry.set_fullscreen("viewer-b", true);
+        assert!(registry.set_fullscreen("viewer-b", false));
+        assert!(!registry.set_fullscreen("viewer-b", false));
+        assert_eq!(registry.fullscreen("viewer-b"), Some(false));
     }
 
     #[test]

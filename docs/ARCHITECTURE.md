@@ -294,18 +294,24 @@ pub enum LocalHostError { Unsupported, NotInstalled, OpenFailed(String) }
 pub const ADMIN_APPROVAL_CANCELLED: &str = "Administrator approval was cancelled.";
 ```
 
-규칙은 11절에 있다. `self_dns_name` 은 Tailscale 이 알려 준 이 기기의 MagicDNS 전체 이름이다.
+규칙은 11절에 있다. `self_dns_name` 은 Tailscale 이 알려 준 이 기기의 MagicDNS 전체 이름이다. 이 이름이 없으면 떠 있는지만 알 수 있고, 그때 돌려주는 `LocalHostStatus` 는 `readiness_checked`(JSON 의 `readinessChecked`)가 거짓이다.
 
 ### `setup`
 
 ```rust
-pub struct AppSettings { pub onboarding_seen_version: u32, pub lan_discovery: LanDiscovery }
+pub enum ViewerWindowMode { Fullscreen, Window }   // 기본값은 Fullscreen. JSON 으로는 "fullscreen" | "window"
+pub struct AppSettings {
+    pub onboarding_seen_version: u32,
+    pub lan_discovery: LanDiscovery,
+    pub viewer_window: ViewerWindowMode,
+}
 pub struct SettingsStore { /* 경로 + 설정값 */ }
 impl SettingsStore {
     pub fn load(path: PathBuf) -> Result<Self, StoreError>;   // 파일이 없으면 기본값, 깨진 파일은 .bak 으로 옮긴다
     pub fn load_or_default(path: PathBuf) -> Self;            // 읽지 못해도 기본값으로 시작한다. 앱을 켤 때 쓴다
     pub fn settings(&self) -> AppSettings;
     pub fn set_lan_discovery(&mut self, mode: LanDiscovery) -> Result<(), StoreError>;
+    pub fn set_viewer_window(&mut self, mode: ViewerWindowMode) -> Result<(), StoreError>;
     pub fn mark_onboarding_seen(&mut self) -> Result<(), StoreError>;
 }
 pub struct SetupInputs<'a> { /* 플랫폼, 설정값, Tailscale 상태, 마지막으로 끝난 탐색의 mDNS 결과 */ }
@@ -408,12 +414,12 @@ interface AppInfo {
 }
 
 interface CommandError {
-  code: 'invalidAddress' | 'invalidToken' | 'unreachable' | 'notTailRemote' | 'notFound' | 'internal';
+  code: 'invalidAddress' | 'invalidToken' | 'unreachable' | 'notTailRemote' | 'notFound' | 'internal' | 'withheld';
   message: string;
 }
 ```
 
-명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다. 10~12절의 명령 11개도 같은 방식이고, 모두 `main` 창의 앱 자체 출처에만 허용한다.
+명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다. 10~12절의 명령 12개도 같은 방식이고, 모두 `main` 창의 앱 자체 출처에만 허용한다.
 
 | 명령 | 인자 | 결과 | 설명 |
 | --- | --- | --- | --- |
@@ -424,9 +430,9 @@ interface CommandError {
 | `remove_host` | `{ id }` | `void` | 저장된 장치가 아니면 `notFound` |
 | `rename_host` | `{ id, alias: string \| null }` | `void` | 아직 저장되지 않은 장치는 이때 저장된다 |
 | `host_details` | `{ id }` | `HostDetails` | 모니터 목록, 버전. 쿠키가 필요한 LAN 모드 호스트는 `notFound` |
-| `open_viewer` | `{ id, displayId?: string }` | `void` | 창을 열거나 기존 창을 앞으로 가져온다. 첫 화면이 아는 장치만 연다 |
-| `close_viewer` | `{ id }` | `void` | |
-| `list_viewers` | — | `ViewerState[]` | 장치마다 대표 상태 하나 |
+| `open_viewer` | `{ id, displayId?: string }` | `void` | 창을 열거나 기존 창을 앞으로 가져온다. 첫 화면이 아는 장치만 연다. 데스크톱에서 새로 만드는 창은 설정(12절 `viewerWindow`)에 따라 전체 화면으로 연다(7절). Android 에서 셸이 목록 화면을 다시 부르는 짧은 동안에는 `withheld` 로 거절한다(7절의 열기 감시) |
+| `close_viewer` | `{ id }` | `void` | Android 에서는 `main` 이 그 장치로 가 있을 때(가는 중 포함)만 목록 화면을 다시 부른다. 그 장치에 「연결 실패」 표시(7절)만 남아 있으면 표시를 지우고 `closed` 를 알린다 |
+| `list_viewers` | — | `ViewerState[]` | 장치마다 대표 상태 하나. Android 에서는 포기한 열기가 `failed` 로 실린다(7절) |
 | `open_external` | `{ url }` | `void` | 도움말 링크를 기본 브라우저로 연다. `https` 주소만 받는다 |
 
 이벤트(`listen`). `main` 창에만 보낸다.
@@ -440,11 +446,11 @@ interface CommandError {
 
 - **탐색.** 한 번에 하나만 돈다. 첫 화면은 창이 보이는 동안 10초마다, 그리고 창이 다시 앞에 왔을 때 `refresh_devices` 를 부른다. 같은 네트워크 검색(mDNS)은 데스크톱에서 `lanDiscovery` 가 `on` 일 때만 켠다(12절). Tailscale 은 10절의 문지기를 거쳐 읽는다.
 - **아는 장치.** `open_viewer`, `rename_host`, 연결됐을 때의 저장은 장치를 가장 최근 보고서에서 찾고, 그 탐색이 아직 도는 중일 때만 마지막으로 끝난 탐색의 보고서에서도 찾는다. 탐색은 시작하자마자 저장된 호스트만 담은 보고서를 내보내므로, 그 사이에 방금까지 보이던 장치를 모른다고 답하지 않기 위해서다. 끝난 탐색에 없는 장치는 사라진 것이고 `notFound` 다. `add_host` 가 쓰는 MagicDNS 접미사도 같은 방식으로 얻되, 도는 탐색이 Tailscale 의 답을 이미 들었으면(꺼져 있다는 답 포함) 예전 값을 쓰지 않는다. 탐색이 도는 동안의 고침(삭제, 이름 바꾸기, 추가)은 끝난 보고서에도 같이 반영한다.
-- **저장되는 때.** `add_host` 는 프로브가 TailRemote 호스트(또는 인증이 필요한 LAN 모드 호스트)임을 확인하면 바로 저장한다. 응답이 없으면 `unreachable`, TailRemote 가 아니면 `notTailRemote` 로 거절하고 저장하지 않는다. 탐색으로 찾은 장치는 Viewer 가 처음 `connected` 를 보고했을 때 저장된다. 연결하지 못한 장치는 저장하지 않는다.
+- **저장되는 때.** `add_host` 는 프로브가 TailRemote 호스트(또는 인증이 필요한 LAN 모드 호스트)임을 확인하면 바로 저장한다. 응답이 없으면 `unreachable`, TailRemote 가 아니면 `notTailRemote` 로 거절하고 저장하지 않는다. 탐색으로 찾은 장치는 Viewer 가 처음 `connected` 를 보고했을 때 저장된다. 연결하지 못한 장치는 저장하지 않는다. 이미 저장된 장치를 `add_host` 로 다시 넣을 때 호스트가 이름을 비워 알려 오면(보이는 글자가 없는 이름 포함) 전에 알던 이름을 그대로 둔다.
 - **토큰.** 주소와 함께 입력된 LAN 모드 토큰은 메모리에만 두고 다음 `open_viewer` 한 번에 쓴 뒤 버린다. 디스크에 쓰지 않는다.
 - **LAN 모드 장치의 상태.** LAN 모드 호스트는 쿠키 없는 프로브에 늘 「인증 필요」로 답한다. 이 앱으로 연결에 성공한 적이 있는(`last_connected_at`) 장치는 WebView 에 쿠키가 남아 있으므로 `online` 으로 보여 준다. 쿠키가 만료됐거나 호스트가 코드를 바꿨으면 Viewer 가 스스로 코드를 다시 묻는다.
-- **Android 의 이벤트.** `main` WebView 가 호스트의 페이지를 보여 주는 동안에는 두 이벤트를 보내지 않는다. Tauri 는 이벤트를 그 WebView 의 지금 문서에 스크립트로 넣으므로, 보내면 장치 목록이 호스트가 내려준 페이지에 들어간다. 목록 화면은 돌아와서 다시 뜰 때 `get_devices`, `list_viewers` 로 읽는다.
-- **Android 의 명령 답.** Tauri 는 Android 에서 명령의 답도 같은 길로 지금 문서에 넣는다. 그래서 `get_devices`, `refresh_devices`, `add_host`, `host_details` 는 호스트의 페이지가 `main` 을 차지한 뒤에 끝나면 결과도 오류 내용도 싣지 않고 `internal`(「화면이 바뀌어 결과를 전달하지 않습니다」)로 거절한다. 오래 걸리는 탐색이 도는 사이에 장치를 열었을 때 장치 목록이 호스트의 페이지로 들어가지 않게 하려는 것이다. 탐색 결과는 셸에 그대로 남아 목록 화면이 돌아왔을 때 읽힌다. 데스크톱에서는 `main` 창이 목록 화면만 띄우므로 해당하지 않는다.
+- **Android 의 이벤트.** `main` WebView 를 호스트로 보낸 때부터 목록 화면이 다시 뜰 때까지는 두 이벤트를 보내지 않는다. 호스트의 페이지가 아직 뜨지 않은 동안도 포함한다. Tauri 는 이벤트를 그 WebView 의 지금 문서에 스크립트로 넣으므로, 보내면 장치 목록이 호스트가 내려준 페이지에 들어간다. 목록 화면은 돌아와서 다시 뜰 때 `get_devices`, `list_viewers` 로 읽는다.
+- **Android 의 명령 답.** Tauri 는 Android 에서 명령의 답도 같은 길로 지금 문서에 넣는다. 그래서 `get_devices`, `refresh_devices`, `add_host`, `host_details` 는 같은 동안에 끝나면 결과도 오류 내용도 싣지 않고 `withheld`(「화면이 바뀌어 결과를 전달하지 않습니다」)로 거절한다. 오래 걸리는 탐색이 도는 사이에 장치를 열었을 때 장치 목록이 호스트의 페이지로 들어가지 않게 하려는 것이다. `withheld` 는 무엇이 잘못됐다는 뜻이 아니라서 첫 화면은 이 코드를 오류로 보이지 않고 셸의 문구도 쓰지 않는다. 탐색처럼 뒤에서 도는 호출은 조용히 버리고, 사용자가 시킨 일(장치 추가와 모니터 고르기의 대화상자, 「연결」의 알림)만 화면 언어의 일반 안내를 보인다. 탐색 결과는 셸에 그대로 남아 목록 화면이 돌아왔을 때 읽힌다. 막힌 상태는 목록 화면이 다시 뜰 때 풀린다. 호스트의 문서가 끝내 뜨지 않으면 셸이 20초 뒤에 목록 화면을 다시 불러서 푼다(7절의 열기 감시). 데스크톱에서는 `main` 창이 목록 화면만 띄우므로 해당하지 않는다.
 - **별칭.** 앞뒤 공백을 지우고 60자까지만 받는다. 비면 별칭이 없는 것이다.
 
 `src/lib/api.ts` 가 이 명령과 이벤트를 감싼다. Tauri 밖(브라우저에서 `pnpm dev`)에서는 같은 형식의 가짜 구현으로 바뀌어 UI 를 따로 개발하고 확인할 수 있다. 가짜 구현은 개발 서버에서만 들어가고, 주소의 `?mock=<시나리오>` 로 상태를 고른다(`src/lib/mock/`).
@@ -498,7 +504,7 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 | `viewer_set_fullscreen` | `{ on: boolean }` | `void` | 데스크톱: 그 창을 전체 화면으로 바꾼다. Android: 시스템 막대를 숨기거나 되돌리고, 실제로 적용되지 않았으면 거절한다 |
 | `viewer_exit` | — | `void` | 데스크톱: 그 창을 닫는다. Android: 목록으로 돌아간다 |
 
-셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 다시 뜨면(새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다.
+셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 뜨면(처음부터 전체 화면으로 연 창의 첫 문서, 새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다.
 
 클립보드는 읽기와 쓰기 모두 그 창이 앞에 있을 때만 허용한다. 뒤에 열어 둔 호스트의 페이지가 이 기기의 클립보드를 계속 읽어 가거나 아무 때나 바꿔 놓지 못하게 하려는 것이고, 브라우저가 앞에 있지 않은 문서에 거는 조건과 같다. 셸이 쓰기를 거절하면 shim 은 페이지의 원래 `writeText` 로 넘어가고, 그것도 없거나 거절하면 프라미스를 거절한다(원본은 그때 자체 복사 안내를 띄운다). Android 는 창이 하나뿐이라 늘 앞에 있는 것으로 본다.
 
@@ -509,7 +515,18 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 - 탐색은 그 호스트 출처 안에서만 허용한다(`about:` 은 둔다). 다른 `http`/`https` 주소는 기본 브라우저로 넘기고, 그 밖의 형식은 열지 않는다.
 - 새 창 요청(`target=_blank` 의 `/display/<id>`)은 같은 호스트의 Viewer 창을 하나 더 연다. 그 경로의 창이 이미 있으면 앞으로 가져온다. 이 요청이 셸에 닿도록 opener 플러그인의 링크 가로채기 스크립트는 끈다(켜 두면 모든 WebView 에서 `target=_blank` 링크의 기본 동작이 막힌다).
 - 한 장치에 열 수 있는 창은 16개까지다. 넘는 요청은 열지 않는다(`notFound`). 호스트의 페이지가 `window.open` 으로 창을 끝없이 만들지 못하게 하려는 것이다.
-- 창 제목은 `document.title` 을 따르되 호스트가 알려 준 이름과 같은 규칙으로 다듬어(5절 `text`) 200자까지만 쓴다. `viewer://state` 로 나가는 제목도 같다.
+- **여는 방식.** 창을 새로 만들 때 설정 `viewerWindow`(12절)를 읽는다. `fullscreen`(기본값)이면 전체 화면으로, `window` 면 1280×800 창으로 연다. 장치의 첫 창, 모니터를 골라 여는 창, 호스트의 페이지가 새 창으로 여는 창이 모두 같다. 이미 열린 창을 앞으로 가져올 때(「창 보기」)는 그 창의 상태를 바꾸지 않는다.
+  - 창은 1280×800 으로 만든 다음 `viewer_set_fullscreen` 이 쓰는 것과 같은 함수로 전체 화면으로 바꾼다. 만들 때부터 전체 화면으로 주면 macOS 에서 창의 틀이 화면 크기로 잡혀, 전체 화면에서 나왔을 때 화면을 가득 채운 창이 남는다. 만든 뒤에 바꾸면 나왔을 때 1280×800 창이 된다. Windows 는 두 방법이 같은 코드로 간다.
+  - 페이지에는 첫 문서가 다 떴을 때 `onNativeFullscreen(true)` 로 알린다. 그래서 Viewer 의 전체 화면 단추가 처음부터 전체 화면인 상태로 보이고, 그 단추로 나올 수 있다.
+  - OS 가 전환을 받아 주지 않으면(macOS 에서 다른 화면 전환이 도는 중일 때 등) 창은 1280×800 으로 남는다. 다시 시도하지 않는다. 창을 만들고 0.7초 뒤에 창이 알려 주는 상태를 한 번 읽어, 전체 화면이 아니면 셸의 기록을 고치고 페이지에 알린다. macOS 에서 창(tao)은 전환을 요청받은 때부터 전체 화면이라고 답하고 OS 가 실패를 알렸을 때만 되돌리므로, 이 확인이 고치는 것은 그때까지 OS 가 알린 거절뿐이다. 알림이 더 늦거나 오지 않으면 창은 1280×800 인데 기록과 Viewer 의 단추는 전체 화면으로 남는다.
+- **전체 화면에서 나오기.** Viewer 에서 누른 키는 원격 컴퓨터로 가야 하므로 앱은 Esc 나 F11 같은 단축키를 두지 않는다. 나오는 길은 아래와 같다.
+  - Viewer 의 전체 화면 단추. shim 이 `viewer_set_fullscreen { on: false }` 를 불러 창을 되돌린다(macOS, Windows).
+  - 첫 화면의 줄 메뉴 「연결 끊기」(`close_viewer`). 그 장치의 창을 닫는다(macOS, Windows).
+  - macOS: 포인터를 화면 맨 위로 옮기면 메뉴 막대와 창의 제목 막대가 나온다. 초록 단추로 전체 화면에서 나오고 빨간 단추로 창을 닫는다. 메뉴의 「View > Toggle Full Screen」과 「Window > Close Window」도 같은 일을 한다.
+  - Windows: 테두리 없는 전체 화면이라 제목 막대도 닫기 단추도 없다. OS 쪽에서는 Alt+Tab 이나 Windows 키로 다른 창에 가서 첫 화면의 「연결 끊기」를 쓰거나, 작업 표시줄의 창 미리 보기에서 닫는다.
+  - 호스트의 페이지가 뜨지 못하면 Viewer 의 단추가 없다. macOS 는 제목 막대로 나올 수 있다. Windows 는 화면에 누를 것이 하나도 없는 전체 화면 창이 남으므로, 위의 Alt+Tab 이나 작업 표시줄로 나와야 한다. 이 경우를 위한 장치는 아직 없다.
+  - 위 내용은 tauri 2.13.1, tauri-runtime-wry 2.14, tao 0.38 의 코드를 읽고 적었다. 창을 띄워 확인한 것은 아직 없다. 메뉴의 단축키(⌃⌘F, ⌘W)와 Windows 의 Alt+F4 는 Viewer 가 키를 받는 동안에도 듣는지 모른다.
+- 창 제목은 `document.title` 을 따르되 호스트가 알려 준 이름과 같은 규칙으로 다듬어(5절 `text`) 200자까지만 쓴다. `viewer://state` 로 나가는 제목도 같다. 다듬고 남는 글자가 없으면(빈 제목, 보이지 않는 글자뿐인 제목) 창 제목과 기록을 바꾸지 않고 앞선 제목을 둔다.
 - LAN 모드에서 토큰이 있으면 첫 주소를 `/t/<토큰>` 으로 열어 호스트가 쿠키를 심게 한다. 그 장치의 창이 이미 있으면 그 창을 그 주소로 보낸다.
 - 다운로드는 그 호스트 출처가 주는 파일만 받는다. 다운로드 폴더에 두고, 호스트가 준 이름에 든 폴더는 버리고, 같은 이름이 있으면 `이름 (1).확장자` 처럼 번호를 붙인다.
 - Windows 에서는 WebView2 에 WebRTC H.265 수신과 소리 자동 재생을 켜는 인자를 넘기고(모든 창이 같은 값을 쓴다), Viewer 창의 클립보드 접근을 켜 둔다.
@@ -518,6 +535,15 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 
 - `main` WebView 는 목록 화면과 지금 연 호스트로만 갈 수 있다. 다른 `http`/`https` 주소는 기본 브라우저로 넘긴다. 웹 주소가 아닌 형식(`intent:`, `tel:`, `content:`, `file:`, `data:` 등)은 `about:` 과 `tauri:` 를 빼고 모두 막는다.
 - 목록 화면의 출처는 `http://tauri.localhost`(와 `https://tauri.localhost`)이고, 개발 서버 주소는 개발 빌드에서만 목록 화면으로 친다.
+- **열기.** 장치를 열면 `main` WebView 를 그 호스트로 등록한 다음 호스트의 주소로 보낸다. 등록은 목록 화면이 실제로 다시 뜰 때(목록 화면 출처의 페이지 로드가 시작될 때) 지우고, 그 사이에는 목록 화면에 줄 답과 이벤트를 막는다(6절).
+- **열기 감시.** 호스트의 문서가 떴다는 것은 그 문서의 shim 이 처음 `viewer_report` 를 보냈을 때 안다. 보낸 지 20초 안에 그 보고가 없으면 셸이 그 열기를 포기하고 목록 화면의 주소를 다시 부른다. 호스트가 문서를 주지 않는 답(내용 없는 204, 파일을 내려받게 하는 답, 다른 출처로 넘기는 답)을 하거나 답하지 않으면 목록 화면이 떠 있는 채로 계속 막혀 있기 때문이다. 목록 화면을 다시 부르면 진행 중이던 이동도 취소된다. 등록은 이때도 목록 화면이 다시 뜰 때 지우므로, 취소가 한발 늦어 호스트의 페이지가 잠깐 뜨더라도 그 사이의 답과 이벤트는 계속 막혀 있다.
+  - 호스트에 닿지 못해 뜬 WebView 의 오류 화면은 호스트의 문서가 아니다. 뒤로 가기로 돌아올 수 있고, 그대로 두면 같은 20초에 목록 화면으로 돌아온다.
+  - 포기한 장치는 `ViewerState` 가 `failed` 로 남는다. 다시 뜬 목록 화면이 `list_viewers` 로 읽어 그 줄에 「연결 실패」를 보인다. 뒤에 남은 창이 없으므로 그 줄의 버튼은 「창 보기」가 아니라 「연결」이고, 누르면 새로 연결한다. 다음에 어느 장치든 열거나 그 장치에 `close_viewer`(줄 메뉴의 「연결 실패 표시 지우기」)를 부르면 지워진다. 표시만 지울 때는 목록 화면을 다시 부르지 않고 그 장치의 `closed` 를 `viewer://state` 로 알린다. 다른 장치를 여는 중에 부른 것이면 그 열기는 그대로 두고, 알림은 막혀 있으므로(6절) 목록 화면은 다음에 다시 뜰 때 표시가 없어진 것을 안다.
+  - 기다리는 동안 셸은 목록 화면에 아무것도 알려 주지 않으므로(6절), 「연결」을 누른 줄의 「연결 중」은 목록 화면이 스스로 보이고 셸에 묻지 않는다. 그동안 그 줄의 버튼은 다시 눌리지 않고, 그 장치에 남아 있던 「연결 실패」는 가린다. `open_viewer` 가 거절되거나 다른 장치를 열면 거두고, 그 밖에는 호스트의 페이지가 뜨거나 셸이 목록 화면을 다시 부를 때 목록 화면과 함께 사라진다.
+  - 감시는 열기마다 번호를 매겨 따로 돈다. 먼저 연 것의 시간이 다 돼도 그 뒤에 연 것은 건드리지 않고, 호스트의 문서가 보고했거나 목록 화면이 먼저 다시 떴으면 아무것도 하지 않는다.
+  - 셸이 포기해서(또는 목록 화면이 기다리던 그 장치를 `close_viewer` 로 닫아서) 목록 화면의 주소를 다시 부른 때부터 그 화면이 뜰 때까지는 `open_viewer` 를 받지 않고 `withheld` 로 거절한다. 이때는 아직 앞선 목록 화면이 떠 있어 다른 장치를 누를 수 있는데, 그 사이에 한 등록은 곧 뜨는 목록 화면이 지워 버린다. 그러면 뒤따라 뜬 호스트의 페이지가 등록 없이 떠서 목록 화면에 줄 답과 이벤트가 그 페이지로 들어간다. 목록 화면이 다시 뜬 뒤에 누르면 평소대로 열린다. 목록 화면을 다시 부르지 못했으면 이 막음을 거둔다.
+  - 20초는 처음에 답이 없던 호스트가 깨어나는 경우까지 기다려 주는 값이다. 에뮬레이터(API 36, WebView 133)에서 가짜 호스트로 재면 페이지는 1초 안에 뜨고 shim 의 첫 보고는 그 뒤 0.3초쯤에 온다. 페이지를 15초 늦게 주는 호스트도 열린다.
+  - 페이지 로드 알림은 이 판단에 쓰지 않는다. 같은 WebView 에서 시작 알림은 오류 화면에도 오고, 끝 알림은 문서가 바뀌지 않은 204 에도 호스트 주소로 온다.
 - 다운로드, 전체 화면, 뒤로 가기는 8절에 있다.
 
 ## 8. 플랫폼별 차이
@@ -679,6 +705,7 @@ interface LocalHostStatus {
   phase: LocalHostPhase;
   version: string | null;
   issues: { kind: LocalHostIssueKind; detail: string | null }[];
+  readinessChecked: boolean;    // 거짓이면 `running` 은 「떠 있다」는 뜻일 뿐이다. 준비됐는지는 읽지 못했다
   needsAdminApproval: boolean;  // Windows: 시작할 때 관리자 승인 창이 뜰 수 있다
   downloadUrl: string;          // 설치 안내 주소(https)
 }
@@ -690,13 +717,15 @@ interface LocalHostStatus {
 | `local_host_start` | — | `LocalHostStatus` | 꺼져 있을 때만 호스트를 켜고, 준비되거나 실패한 뒤의 상태를 돌려준다 |
 | `local_host_open` | — | `void` | 호스트의 자체 창을 연다(권한 부여는 그 창에서 한다) |
 
-- **떠 있는지.** `http://127.0.0.1:17581/` 에 요청을 보내 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다(연결 0.4초, 전체 1초). 프로세스 이름으로는 판단하지 않는다. 호스트의 비밀 파일(`local.key`)은 읽지 않는다.
+- **떠 있는지.** `http://127.0.0.1:17581/` 에 요청을 보내 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다(연결 0.4초, 전체 1초). 프로세스 이름으로는 판단하지 않는다. 호스트의 비밀 파일(`local.key`)은 읽지 않는다. 그래서 이 포트로는 떠 있는지만 안다. 호스트는 비밀값 없이 온 요청에 403 으로 답하므로 준비됐는지는 여기서 읽을 수 없다.
 - **버전.** 떠 있고 준비 상태를 읽었으면 호스트가 알려 준 버전을, 아니면 설치된 버전(macOS 는 `Info.plist`, Windows 는 레지스트리의 `Version`)을 싣는다.
 - **설치됐는지.** macOS 는 `/Applications/TailRemote.app`(다음으로 `~/Applications`)이고, `Info.plist` 의 번들 id 가 `com.reddawn.tailremote` 이며 실행 파일이 있어야 한다. `Info.plist` 는 XML 형식만 읽고, 이진 형식이면 설치되지 않은 것으로 본다. Windows 는 `%ProgramFiles%\TailRemote\TailRemote.exe`, 다음으로 레지스트리 `Software\TailRemote` 의 `InstallLocation`(`HKLM`, 다음으로 `HKCU`, 절대 경로만). `PATH` 는 찾지 않는다. 포트가 답하면 정해진 자리에서 설치를 찾지 못했어도 떠 있는 것이다.
-- **준비됐는지.** Tailscale 로 이 기기의 이름을 알면 `https://<이 기기>:7443/api/status` 를 읽는다.
+- **준비됐는지.** Tailscale 로 이 기기의 이름을 알면 `https://<이 기기>:7443/api/status` 를 읽는다. 그 답에서 준비 상태를 실제로 읽었는지를 `readinessChecked` 로 알린다.
+  - 읽었고 문제가 없으면 `running` 이고 `readinessChecked` 가 참이다. 첫 화면이 「준비됨」이라고 하는 것은 이때뿐이다.
   - 호스트가 스스로 문제를 알렸으면 `needsAttention` 이고 `issues` 에 담는다. `screenRecording`·`accessibility` 가 거짓(macOS 호스트만. Windows 호스트는 이 값을 권한이 아닌 뜻으로 쓴다), `networkError` 가 있음(`tailscale`), `displays` 가 빔(`noDisplay`).
-  - 포트는 답하는데 그 주소를 읽지 못했으면 단계는 `running` 그대로 두고 알게 된 것만 `issues` 에 붙인다. 닿지 못했으면 `tailscale`(Tailscale 이 연결되지 않았거나 HTTPS 인증서가 꺼져 있으면 호스트가 그 주소를 열지 못한다), 그 밖은 `other` 다. 첫 화면은 이것을 「준비됨」이 아니라 「실행 중」으로 보여 준다.
-  - 이 기기의 이름을 모르면 떠 있는지만 안다(`running`, 문제 없음).
+  - 포트는 답하는데 그 주소를 읽지 못했으면 단계는 `running` 그대로 두고 알게 된 것만 `issues` 에 붙인다. 닿지 못했으면 `tailscale`(Tailscale 이 연결되지 않았거나 HTTPS 인증서가 꺼져 있으면 호스트가 그 주소를 열지 못한다), 그 밖은 `other` 다. `readinessChecked` 는 거짓이다. 첫 화면은 이것을 「준비됨」이 아니라 「실행 중」으로 보여 준다.
+  - 이 기기의 이름을 모르면 떠 있는지만 안다(`running`, 문제 없음, `readinessChecked` 는 거짓). 첫 화면은 이것도 「실행 중」으로 보여 주고, 「시작」이 이렇게 끝났을 때 「준비됐다」가 아니라 「실행 중」이라고 알린다. Tailscale 상태 줄(10절)이 연결돼 있지 않다고 말하는 동안에는 「Tailscale 이 연결되면 준비 상태를 확인합니다」를 덧붙인다. 연결돼 있는데도 아직 읽지 못한 것은 다음 탐색에서 풀리므로 까닭을 대지 않는다.
+  - `readinessChecked` 가 거짓인 것은 떠 있는데 읽지 못한 이 두 경우(주소를 읽지 못함, 이름을 모름)뿐이다. 떠 있지 않은 단계(`unsupported`, `notInstalled`, `stopped`, `starting`)에서는 확인할 것이 없어 참이다.
 - **이 기기의 이름.** 셸은 탐색이 Tailscale 에게서 마지막으로 들은 이름을 기억해 쓴다. 탐색이 막 시작돼 이름 칸이 빈 보고서로는 지우지 않는다. 앱을 막 켰을 때는 첫 답을 3초까지 기다린다. Tailscale 을 연결하거나 계정을 바꾼 뒤에는 이름을 버리고, 그 뒤에 시작한 탐색의 답을 기다린다.
 - **켜기.** 찾은 실행 파일에 `start` 만 넘긴다. 표준 출력은 읽지 않고 버린다(접속 코드가 든 주소가 나올 수 있다). macOS 25초, Windows 45초(관리자 승인이 필요할 수 있으면 120초) 제한. 기다리는 동안 1초마다 포트를 확인해 `running` 을 먼저 알아챈다. 포트가 답한 뒤에도 `start` 가 스스로 끝나도록 5초를 더 주고(Windows 는 서비스를 켠 다음에 트레이 앱을 띄운다), 호스트의 tailnet 주소가 열리기를 8초까지 기다린 뒤 상태를 돌려준다.
 - **켜지 못했을 때.** `stopped` 와 함께 `issues` 에 `other` 하나를 담는다. `detail` 은 CLI 가 `Error:` 뒤에 적은 이유다. 관리자 승인 창을 취소한 경우는 고정 문구 `Administrator approval was cancelled.` 로 바꿔 담고, 첫 화면이 그 문구를 화면 언어의 안내로 바꾼다.
@@ -709,10 +738,11 @@ interface LocalHostStatus {
 
 ## 12. 권한과 설정 안내
 
-앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있고, 어떻게 닫든 본 것으로 기록한다.
+앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있고, 어떻게 닫든 본 것으로 기록한다. 데스크톱의 「권한 및 설정」에는 앱의 설정 하나(원격 화면 창을 여는 방식)도 같이 둔다.
 
 ```ts
 type LanDiscovery = 'ask' | 'on' | 'off';
+type ViewerWindowMode = 'fullscreen' | 'window';
 type SetupItemId = 'tailscale' | 'lanDiscovery' | 'downloads' | 'paste';
 type SetupState = 'ok' | 'needed' | 'optional' | 'denied' | 'unknown';
 type SettingsTarget = 'localNetwork' | 'filesAndFolders' | 'paste' | 'firewallApps' | 'appDetails' | 'vpn';
@@ -723,6 +753,7 @@ interface SetupStatus {
   platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
   onboardingSeen: boolean;
   lanDiscovery: LanDiscovery;
+  viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 모바일에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }
 ```
@@ -731,6 +762,7 @@ interface SetupStatus {
 | --- | --- | --- | --- |
 | `get_setup_status` | — | `SetupStatus` | |
 | `set_lan_discovery` | `{ mode: LanDiscovery }` | `SetupStatus` | `on` 으로 바꾸면 다음 탐색부터 같은 네트워크 검색을 한다 |
+| `set_viewer_window` | `{ mode: ViewerWindowMode }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 두 값이 아닌 인자는 거절한다. 모바일에서는 적어 두기만 한다 |
 | `mark_onboarding_seen` | — | `void` | |
 | `open_settings_target` | `{ target: SettingsTarget }` | `void` | OS 설정의 해당 화면을 연다. 주소는 셸 안의 고정 목록에서만 고른다 |
 
@@ -760,6 +792,14 @@ interface SetupStatus {
 - 아직 고르지 않았을 때(`ask`) LAN / VPN 모드 주소를 직접 추가해 저장되면 `on` 이 된다. 사용자가 끈 것(`off`)은 주소를 추가해도 그대로 둔다.
 - 모바일에는 이 검색이 없다. LAN / VPN 모드 호스트는 주소나 공유 URL 로 추가한다.
 
+원격 화면 창을 여는 방식(`viewerWindow`):
+
+- 데스크톱에서 장치에 연결할 때 새로 만드는 Viewer 창을 어떻게 열지 정한다. `fullscreen` 이면 전체 화면으로, `window` 면 1280×800 창으로 연다. 창을 여는 쪽의 동작과 전체 화면에서 나오는 길은 7절에 있다.
+- 기본값은 `fullscreen` 이다. 이 설정이 생기기 전에 쓰인 `settings.json` 에는 키가 없으므로 그 사용자도 `fullscreen` 을 받는다. 파일에 적힌 값이 두 값이 아니면 그 필드만 기본값으로 읽고 파일은 그대로 둔다. 명령의 인자는 그렇게 읽지 않고 거절한다.
+- 이미 열린 창은 바꾸지 않는다. 다음에 만드는 창부터 쓰인다.
+- 사용자가 직접 연 「권한 및 설정」의 맨 위에 라디오 둘(「전체 화면으로 열기」, 「창으로 열기」)로 보인다. 고르면 바로 `set_viewer_window` 로 저장한다. 저장하지 못하면 알리고 앞선 값을 다시 보인다. 저장하는 중에 다시 고르면 앞선 저장이 끝난 뒤에 마지막으로 고른 값을 보낸다.
+- 처음 실행 안내(「시작하기 전에」)에는 넣지 않는다. 모바일은 WebView 하나가 목록과 원격 화면을 오가서 창을 여는 방식이 없으므로 화면에 보이지 않는다. 셸은 모바일에서도 값을 저장하고 `SetupStatus` 에 싣지만 읽어 쓰는 곳이 없다.
+
 설정 화면 열기(`open_settings_target`): WebView 에서는 「어느 화면인가」만 받고 주소는 받지 않는다. 화면마다 여는 방법을 순서대로 두고, 앞의 것이 실패했을 때만 다음 것을 쓴다. 이 플랫폼에 없는 화면은 `notFound` 다.
 
 | 플랫폼 | 화면 | 여는 방법 |
@@ -772,8 +812,8 @@ interface SetupStatus {
 그 밖:
 
 - 설치 단계에서 막히는 것(macOS 의 확인되지 않은 개발자 경고, Windows SmartScreen, Galaxy 의 보안 위험 자동 차단)은 앱이 뜨기 전의 일이라 README 에 적는다.
-- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`version`, `onboardingSeenVersion`, `lanDiscovery`). 쓰는 방식과 깨진 파일을 다루는 방식은 `hosts.json` 과 같다.
-- 앱을 켤 때 `settings.json` 을 읽지 못하면(권한 없음 등) 기본값으로 뜨고 오류를 기록한다. 설정은 안내를 봤는지와 검색 여부뿐이라 그것 때문에 앱이 뜨지 않게 하지 않는다. `hosts.json` 은 다르다. 읽지 못한 채로 뜨면 다음 저장이 그 파일을 덮어쓸 수 있으므로 켜지 않는다.
+- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`version`, `onboardingSeenVersion`, `lanDiscovery`, `viewerWindow`). 쓰는 방식과 깨진 파일을 다루는 방식은 `hosts.json` 과 같다. 필드 하나가 없거나 모르는 값이면 그 필드만 기본값으로 읽는다.
+- 앱을 켤 때 `settings.json` 을 읽지 못하면(권한 없음 등) 기본값으로 뜨고 오류를 기록한다. 설정은 안내를 봤는지, 검색 여부, 원격 화면 창을 여는 방식뿐이라 그것 때문에 앱이 뜨지 않게 하지 않는다. `hosts.json` 은 다르다. 읽지 못한 채로 뜨면 다음 저장이 그 파일을 덮어쓸 수 있으므로 켜지 않는다.
 - 첫 화면은 `get_setup_status` 를 처음 한 번, 안내 창이 열려 있는 동안, 그리고 버튼을 누른 뒤에만 읽는다.
 
 ## 13. 처음 보는 LAN 장치 확인

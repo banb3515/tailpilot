@@ -218,6 +218,92 @@ async fn unreadable_tailnet_address_keeps_running_with_a_tailscale_note() {
 }
 
 #[tokio::test]
+async fn running_host_is_marked_unchecked_when_its_readiness_was_not_read() {
+    let listening = || mac(FakeSystem::new().with_mac_install("2.4.0").listening());
+
+    // 이 기기의 tailnet 이름을 몰라 묻지 못했다. 떠 있는 것만 안다.
+    let unknown_name = listening().status(&FakeReadiness::unknown()).await;
+    assert_eq!(unknown_name.phase, LocalHostPhase::Running);
+    assert!(unknown_name.issues.is_empty());
+    assert!(!unknown_name.readiness_checked);
+
+    // 물었지만 답을 읽지 못했다.
+    let unreadable = listening()
+        .status(&FakeReadiness::always(Err(unreachable())))
+        .await;
+    assert_eq!(unreadable.phase, LocalHostPhase::Running);
+    assert!(!unreadable.readiness_checked);
+}
+
+#[tokio::test]
+async fn running_host_is_marked_checked_when_its_status_answer_was_read() {
+    let listening = || mac(FakeSystem::new().with_mac_install("2.4.0").listening());
+
+    let ready = listening()
+        .status(&FakeReadiness::always(Ok(ready_mac())))
+        .await;
+    assert_eq!(ready.phase, LocalHostPhase::Running);
+    assert!(ready.readiness_checked);
+
+    let without_permission = HostReadiness {
+        screen_recording: Some(false),
+        ..ready_mac()
+    };
+    let attention = listening()
+        .status(&FakeReadiness::always(Ok(without_permission)))
+        .await;
+    assert_eq!(attention.phase, LocalHostPhase::NeedsAttention);
+    assert!(attention.readiness_checked);
+}
+
+#[tokio::test]
+async fn host_that_is_not_running_has_no_readiness_left_to_check() {
+    let without_host = HostEnv {
+        os: None,
+        ..mac_env()
+    };
+    let unsupported = Manager::new(FakeSystem::new(), without_host)
+        .status(&FakeReadiness::unknown())
+        .await;
+    assert_eq!(unsupported.phase, LocalHostPhase::Unsupported);
+    assert!(unsupported.readiness_checked);
+
+    let not_installed = mac(FakeSystem::new())
+        .status(&FakeReadiness::unknown())
+        .await;
+    assert_eq!(not_installed.phase, LocalHostPhase::NotInstalled);
+    assert!(not_installed.readiness_checked);
+
+    let stopped = mac(FakeSystem::new().with_mac_install("2.4.0"))
+        .status(&FakeReadiness::unknown())
+        .await;
+    assert_eq!(stopped.phase, LocalHostPhase::Stopped);
+    assert!(stopped.readiness_checked);
+
+    let failing = FakeSystem::new()
+        .with_mac_install("2.4.0")
+        .with_start(StartBehavior::CannotSpawn);
+    let failed_start = mac(failing).start(&FakeReadiness::unknown()).await;
+    assert_eq!(failed_start.phase, LocalHostPhase::Stopped);
+    assert!(failed_start.readiness_checked);
+}
+
+#[tokio::test]
+async fn start_without_a_tailnet_name_ends_running_but_unchecked() {
+    let manager = mac(FakeSystem::new().with_mac_install("2.4.0"));
+    let status = manager.start(&FakeReadiness::unknown()).await;
+    assert_eq!(status.phase, LocalHostPhase::Running);
+    assert!(status.issues.is_empty());
+    assert!(!status.readiness_checked);
+
+    let checked = mac(FakeSystem::new().with_mac_install("2.4.0"))
+        .start(&FakeReadiness::always(Ok(ready_mac())))
+        .await;
+    assert_eq!(checked.phase, LocalHostPhase::Running);
+    assert!(checked.readiness_checked);
+}
+
+#[tokio::test]
 async fn portable_copy_that_answers_is_running_without_a_version() {
     let manager = mac(FakeSystem::new().listening());
     let status = manager.status(&FakeReadiness::unknown()).await;
@@ -486,6 +572,10 @@ async fn second_start_while_one_is_running_only_reports_starting() {
 
     assert_eq!(first.phase, LocalHostPhase::Running);
     assert_eq!(second.phase, LocalHostPhase::Starting);
+    assert!(
+        second.readiness_checked,
+        "켜는 중에는 확인할 것이 아직 없다"
+    );
     assert_eq!(manager.system.starts().len(), 1);
     // 끝난 뒤에는 다시 켤 수 있어야 한다(깃발이 내려갔다).
     assert!(!manager.starting.load(Ordering::SeqCst));

@@ -19,7 +19,7 @@ use tailpilot_core::model::{DeviceStatus, DiscoveryReport, HostDetails, Provider
 use tailpilot_core::probe::{PeerRow, ProbeError, ProbeOutcome, Prober};
 use tailpilot_core::setup::{
     AppSettings, LanDiscovery, ONBOARDING_VERSION, SettingsStore, SettingsTarget, SetupInputs,
-    SetupStatus, build_setup_status,
+    SetupStatus, ViewerWindowMode, build_setup_status,
 };
 use tailpilot_core::store::{SavedHost, Store, StoreError};
 use tailpilot_core::tailscale::{
@@ -132,6 +132,8 @@ fn control_entry_points_keep_their_shapes_and_are_send() {
     let _: fn(&SettingsStore) -> AppSettings = SettingsStore::settings;
     let _: fn(&mut SettingsStore, LanDiscovery) -> Result<(), StoreError> =
         SettingsStore::set_lan_discovery;
+    let _: fn(&mut SettingsStore, ViewerWindowMode) -> Result<(), StoreError> =
+        SettingsStore::set_viewer_window;
     let _: fn(&mut SettingsStore) -> Result<(), StoreError> = SettingsStore::mark_onboarding_seen;
     let _: fn(&SetupInputs<'_>) -> SetupStatus = build_setup_status;
 }
@@ -146,6 +148,14 @@ fn setup_flow_works_end_to_end_without_network() {
         .set_lan_discovery(LanDiscovery::On)
         .expect("설정 저장");
     settings.mark_onboarding_seen().expect("설정 저장");
+    // 원격 화면 창은 따로 고르지 않으면 전체 화면으로 연다.
+    assert_eq!(
+        settings.settings().viewer_window,
+        ViewerWindowMode::Fullscreen
+    );
+    settings
+        .set_viewer_window(ViewerWindowMode::Window)
+        .expect("설정 저장");
     assert!(settings.settings().lan_discovery.is_on());
     assert_eq!(
         settings.settings().onboarding_seen_version,
@@ -170,6 +180,7 @@ fn setup_flow_works_end_to_end_without_network() {
             "platform": "android",
             "onboardingSeen": true,
             "lanDiscovery": "on",
+            "viewerWindow": "window",
             "items": [{ "id": "tailscale", "state": "needed" }]
         })
     );
@@ -213,6 +224,23 @@ fn contract_values_match_the_architecture_document() {
         local_host::ADMIN_APPROVAL_CANCELLED,
         "Administrator approval was cancelled."
     );
+}
+
+/// 11절: 떠 있는 호스트의 준비 상태를 실제로 읽었는지가 첫 화면용 JSON 에 실린다.
+/// 첫 화면은 이 값으로 「준비됨」과 「실행 중」을 가른다.
+#[test]
+fn local_host_status_says_whether_readiness_was_checked() {
+    let json = serde_json::json!({
+        "phase": "running",
+        "version": "2.4.0",
+        "issues": [],
+        "readinessChecked": false,
+        "needsAdminApproval": false,
+        "downloadUrl": "https://tailremote.com/download"
+    });
+    let status: LocalHostStatus = serde_json::from_value(json.clone()).expect("해석");
+    assert!(!status.readiness_checked);
+    assert_eq!(serde_json::to_value(&status).expect("직렬화"), json);
 }
 
 /// 주소를 직접 추가하는 흐름: 입력 해석 → 저장 → 장치 한 줄 → 첫 화면용 JSON.

@@ -1,6 +1,6 @@
 use serde_json::json;
 use tailpilot_core::model::{DeviceSource, ProviderState};
-use tailpilot_core::setup::{SettingsStore, SetupItemId, SetupState};
+use tailpilot_core::setup::{SettingsStore, SetupItemId, SetupState, ViewerWindowMode};
 use tailpilot_core::tailscale::TailscalePhase;
 
 use super::*;
@@ -19,8 +19,8 @@ fn tailscale(phase: TailscalePhase) -> TailscaleStatus {
 
 fn settings(lan_discovery: LanDiscovery) -> AppSettings {
     AppSettings {
-        onboarding_seen_version: 0,
         lan_discovery,
+        ..AppSettings::default()
     }
 }
 
@@ -102,6 +102,7 @@ fn first_run_on_macos_lists_every_item_without_guessing() {
             "platform": "macos",
             "onboardingSeen": false,
             "lanDiscovery": "ask",
+            "viewerWindow": "fullscreen",
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -195,5 +196,46 @@ fn stored_settings_show_up_in_the_status() {
     assert_eq!(
         state_of(&status, SetupItemId::LanDiscovery),
         SetupState::Optional
+    );
+}
+
+#[test]
+fn viewer_window_choice_is_written_and_shows_up_in_the_status() {
+    let app = TestApp::new();
+    let status_of = |app: &TestApp| {
+        assemble(
+            Platform::Macos,
+            app.state.app_settings(),
+            &tailscale(TailscalePhase::Running),
+            None,
+        )
+    };
+    // 고른 적이 없으면 전체 화면이다.
+    assert_eq!(status_of(&app).viewer_window, ViewerWindowMode::Fullscreen);
+
+    store_viewer_window(&app.state, ViewerWindowMode::Window).expect("기록");
+
+    assert_eq!(status_of(&app).viewer_window, ViewerWindowMode::Window);
+    let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
+    assert_eq!(reloaded.settings().viewer_window, ViewerWindowMode::Window);
+    // 다른 설정은 건드리지 않는다.
+    assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Ask);
+}
+
+#[test]
+fn viewer_window_choice_that_could_not_be_written_is_refused_and_keeps_the_old_value() {
+    let app = TestApp::new();
+    // 파일 자리에 폴더를 두면 쓰기가 실패한다.
+    std::fs::create_dir(app.settings_path()).expect("폴더 만들기");
+
+    let error = store_viewer_window(&app.state, ViewerWindowMode::Window).expect_err("실패");
+
+    assert_eq!(
+        serde_json::to_value(&error).expect("직렬화")["code"],
+        "internal"
+    );
+    assert_eq!(
+        app.state.app_settings().viewer_window,
+        ViewerWindowMode::Fullscreen
     );
 }

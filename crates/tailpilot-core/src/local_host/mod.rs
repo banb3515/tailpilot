@@ -82,6 +82,12 @@ pub struct LocalHostStatus {
     /// 떠 있으면 호스트가 알려 준 버전, 아니면 설치된 버전.
     pub version: Option<String>,
     pub issues: Vec<LocalHostIssue>,
+    /// 떠 있는 호스트의 준비 상태를 그 호스트의 `/api/status` 답에서 실제로 읽었는가.
+    ///
+    /// 포트는 답하는데 준비 상태를 읽지 못했을 때만 거짓이다(이 기기의 tailnet 이름을 아직 모르거나,
+    /// 그 주소에 닿지 못했거나, 답을 알아보지 못했을 때). 그때의 `running` 은 「떠 있다」는 뜻일 뿐
+    /// 「준비됐다」는 뜻이 아니다. 떠 있지 않은 단계에서는 확인할 것이 없어 늘 참이다.
+    pub readiness_checked: bool,
     /// Windows: 시작할 때 관리자 승인 창이 뜰 수 있다.
     pub needs_admin_approval: bool,
     /// 설치 안내 주소(https).
@@ -95,6 +101,7 @@ impl LocalHostStatus {
             phase,
             version: None,
             issues: Vec::new(),
+            readiness_checked: true,
             needs_admin_approval: false,
             download_url: upstream::DOWNLOAD_URL.to_string(),
         }
@@ -130,7 +137,7 @@ impl LocalHost {
     ///
     /// `self_dns_name` 은 Tailscale 이 알려 준 이 기기의 MagicDNS 전체 이름이다
     /// (`TailnetInfo::self_name`). 주면 호스트의 `https://<이름>:7443/api/status` 를 읽어
-    /// 준비됐는지와 손볼 것을 알아낸다. 없으면 떠 있는지만 안다.
+    /// 준비됐는지와 손볼 것을 알아낸다. 없으면 떠 있는지만 안다(`readiness_checked` 가 거짓).
     pub async fn status(&self, prober: &Prober, self_dns_name: Option<&str>) -> LocalHostStatus {
         let readiness = TailnetReadiness::new(prober, self_dns_name);
         self.manager.status(&readiness).await

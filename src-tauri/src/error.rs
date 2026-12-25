@@ -13,6 +13,12 @@ pub enum ErrorCode {
     NotTailRemote,
     NotFound,
     Internal,
+    /// 답을 싣지 않았다. 모바일에서 `main` WebView 가 호스트의 페이지로 넘어갔거나 넘어가는 중이라,
+    /// 목록 화면에 줄 답이 그 페이지로 들어가지 않게 막은 것이다(`commands::launcher_reply`).
+    /// 무엇이 잘못된 것이 아니므로 첫 화면은 이 코드를 사용자에게 오류로 보이지 않는다.
+    /// 모바일에서 목록 화면을 다시 부르는 짧은 동안에 온 `open_viewer` 도 이 코드로 거절한다
+    /// (`viewer::mobile::open`). 그 화면이 뜬 뒤에 다시 누르면 된다.
+    Withheld,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,5 +67,14 @@ mod tests {
         let json = serde_json::to_value(&error).expect("직렬화");
         assert_eq!(json["code"], "notTailRemote");
         assert_eq!(json["message"], "x");
+    }
+
+    #[test]
+    fn withheld_reply_has_a_code_of_its_own() {
+        // 첫 화면은 이 코드를 보고 답을 조용히 버린다. 원인을 모르는 오류(`internal`)와 섞이면 안 된다.
+        let error = CommandError::new(ErrorCode::Withheld, "x");
+        let json = serde_json::to_value(&error).expect("직렬화");
+        assert_eq!(json["code"], "withheld");
+        assert_ne!(ErrorCode::Withheld, ErrorCode::Internal);
     }
 }

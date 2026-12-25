@@ -5,9 +5,10 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{LanDiscovery, ONBOARDING_VERSION};
+use super::{LanDiscovery, ONBOARDING_VERSION, ViewerWindowMode};
 use crate::lenient::u32_field;
 use crate::store::StoreError;
 use crate::store::file::{move_to_backup, read_if_exists, write_atomically};
@@ -17,6 +18,7 @@ const FORMAT_VERSION: u32 = 1;
 const VERSION_FIELD: &str = "version";
 const ONBOARDING_FIELD: &str = "onboardingSeenVersion";
 const LAN_DISCOVERY_FIELD: &str = "lanDiscovery";
+const VIEWER_WINDOW_FIELD: &str = "viewerWindow";
 
 /// 저장하는 설정값.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub struct AppSettings {
     /// 사용자가 본 「시작하기 전에」 안내의 버전. 본 적이 없으면 0.
     pub onboarding_seen_version: u32,
     pub lan_discovery: LanDiscovery,
+    /// 데스크톱에서 새 원격 화면 창을 여는 방식. 고른 적이 없으면 전체 화면이다.
+    pub viewer_window: ViewerWindowMode,
 }
 
 impl AppSettings {
@@ -39,6 +43,7 @@ struct StoredSettings {
     version: u32,
     onboarding_seen_version: u32,
     lan_discovery: LanDiscovery,
+    viewer_window: ViewerWindowMode,
 }
 
 /// 설정과 그 파일.
@@ -67,8 +72,9 @@ impl SettingsStore {
     /// 파일을 읽되, 읽지 못해도 기본값으로 시작한다. 앱을 켤 때 쓴다.
     ///
     /// 파일이 없거나 깨진 경우는 [`Self::load`] 가 이미 다룬다. 여기서 더 다루는 것은 그 밖의 실패
-    /// (권한이 없다, `.bak` 으로 옮기지 못했다)다. 설정은 안내를 봤는지와 같은 네트워크 검색 여부뿐이라,
-    /// 그것 때문에 앱이 뜨지 않는 것보다 기본값으로 뜨는 편이 낫다. 읽지 못한 파일은 건드리지 않는다.
+    /// (권한이 없다, `.bak` 으로 옮기지 못했다)다. 설정은 안내를 봤는지, 같은 네트워크 검색 여부,
+    /// 원격 화면 창을 여는 방식뿐이라, 그것 때문에 앱이 뜨지 않는 것보다 기본값으로 뜨는 편이 낫다.
+    /// 읽지 못한 파일은 건드리지 않는다.
     /// 나중에 설정을 바꾸면 같은 경로에 쓰기를 시도하고, 그것도 실패하면 그때 오류로 알린다.
     pub fn load_or_default(path: PathBuf) -> Self {
         Self::load(path.clone()).unwrap_or_else(|error| {
@@ -89,6 +95,14 @@ impl SettingsStore {
     pub fn set_lan_discovery(&mut self, mode: LanDiscovery) -> Result<(), StoreError> {
         self.commit(AppSettings {
             lan_discovery: mode,
+            ..self.settings
+        })
+    }
+
+    /// 새 원격 화면 창을 여는 방식을 바꾼다. 다음에 만드는 창부터 쓰인다.
+    pub fn set_viewer_window(&mut self, mode: ViewerWindowMode) -> Result<(), StoreError> {
+        self.commit(AppSettings {
+            viewer_window: mode,
             ..self.settings
         })
     }
@@ -126,11 +140,15 @@ fn decode(bytes: &[u8]) -> Result<AppSettings, String> {
     Ok(AppSettings {
         onboarding_seen_version: u32_field(&root, ONBOARDING_FIELD)
             .unwrap_or(defaults.onboarding_seen_version),
-        lan_discovery: root
-            .get(LAN_DISCOVERY_FIELD)
-            .and_then(|value| serde_json::from_value(value.clone()).ok())
-            .unwrap_or(defaults.lan_discovery),
+        lan_discovery: known_value(&root, LAN_DISCOVERY_FIELD).unwrap_or(defaults.lan_discovery),
+        viewer_window: known_value(&root, VIEWER_WINDOW_FIELD).unwrap_or(defaults.viewer_window),
     })
+}
+
+/// 정해진 값 가운데 하나를 고르는 필드. 키가 없거나 이 빌드가 모르는 값이면 `None` 이다.
+fn known_value<T: DeserializeOwned>(root: &Value, key: &str) -> Option<T> {
+    root.get(key)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
 }
 
 fn encode(settings: AppSettings) -> Result<Vec<u8>, StoreError> {
@@ -138,6 +156,7 @@ fn encode(settings: AppSettings) -> Result<Vec<u8>, StoreError> {
         version: FORMAT_VERSION,
         onboarding_seen_version: settings.onboarding_seen_version,
         lan_discovery: settings.lan_discovery,
+        viewer_window: settings.viewer_window,
     };
     serde_json::to_vec_pretty(&file).map_err(|error| StoreError::Serialize(error.to_string()))
 }
@@ -170,6 +189,7 @@ mod tests {
             AppSettings {
                 onboarding_seen_version: 0,
                 lan_discovery: LanDiscovery::Ask,
+                viewer_window: ViewerWindowMode::Fullscreen,
             }
         );
         assert!(!store.settings().onboarding_seen());
@@ -183,9 +203,13 @@ mod tests {
         let mut store = SettingsStore::load(path.clone()).expect("불러오기");
         store.set_lan_discovery(LanDiscovery::On).expect("저장");
         store.mark_onboarding_seen().expect("저장");
+        store
+            .set_viewer_window(ViewerWindowMode::Window)
+            .expect("저장");
 
         let reloaded = SettingsStore::load(path).expect("다시 불러오기");
         assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::On);
+        assert_eq!(reloaded.settings().viewer_window, ViewerWindowMode::Window);
         assert_eq!(
             reloaded.settings().onboarding_seen_version,
             ONBOARDING_VERSION
@@ -203,8 +227,82 @@ mod tests {
         let written: Value = serde_json::from_slice(&fs::read(&path).expect("읽기")).expect("JSON");
         assert_eq!(
             written,
-            json!({ "version": 1, "onboardingSeenVersion": 0, "lanDiscovery": "off" })
+            json!({
+                "version": 1,
+                "onboardingSeenVersion": 0,
+                "lanDiscovery": "off",
+                "viewerWindow": "fullscreen"
+            })
         );
+    }
+
+    #[test]
+    fn file_written_before_the_viewer_window_setting_opens_in_fullscreen() {
+        // 이 설정이 생기기 전에 쓰인 파일에는 키가 없다. 그 사용자도 새 기본값(전체 화면)을 받는다.
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = settings_path(&dir);
+        write_json(
+            &path,
+            json!({ "version": 1, "onboardingSeenVersion": 1, "lanDiscovery": "on" }),
+        );
+
+        let store = SettingsStore::load(path.clone()).expect("불러오기");
+
+        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
+        // 나머지 값은 그대로 읽고, 멀쩡한 파일을 백업으로 옮기지 않는다.
+        assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
+        assert!(store.settings().onboarding_seen());
+        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
+    }
+
+    #[test]
+    fn viewer_window_change_is_written_and_keeps_the_other_settings() {
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = settings_path(&dir);
+        write_json(
+            &path,
+            json!({ "version": 1, "onboardingSeenVersion": 1, "lanDiscovery": "off" }),
+        );
+        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
+
+        store
+            .set_viewer_window(ViewerWindowMode::Window)
+            .expect("저장");
+
+        let written: Value = serde_json::from_slice(&fs::read(&path).expect("읽기")).expect("JSON");
+        assert_eq!(
+            written,
+            json!({
+                "version": 1,
+                "onboardingSeenVersion": 1,
+                "lanDiscovery": "off",
+                "viewerWindow": "window"
+            })
+        );
+        // 다시 전체 화면으로 돌려도 파일에 남는다.
+        store
+            .set_viewer_window(ViewerWindowMode::Fullscreen)
+            .expect("저장");
+        let reloaded = SettingsStore::load(path).expect("다시 불러오기");
+        assert_eq!(
+            reloaded.settings().viewer_window,
+            ViewerWindowMode::Fullscreen
+        );
+        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Off);
+    }
+
+    #[test]
+    fn failed_viewer_window_write_keeps_the_previous_value_in_memory() {
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = settings_path(&dir);
+        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
+        // 파일 자리에 폴더를 두면 이름 바꾸기가 실패한다.
+        fs::create_dir(&path).expect("폴더 만들기");
+
+        let result = store.set_viewer_window(ViewerWindowMode::Window);
+
+        assert!(matches!(result, Err(StoreError::Io { .. })));
+        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
     }
 
     #[test]
@@ -223,6 +321,9 @@ mod tests {
         let path = settings_path(&dir);
         let mut store = SettingsStore::load(path.clone()).expect("불러오기");
         store.set_lan_discovery(LanDiscovery::Ask).expect("저장");
+        store
+            .set_viewer_window(ViewerWindowMode::Fullscreen)
+            .expect("저장");
         assert!(!path.exists());
     }
 
@@ -311,17 +412,57 @@ mod tests {
         let path = settings_path(&dir);
         write_json(
             &path,
-            json!({ "onboardingSeenVersion": 3, "lanDiscovery": "sometimes", "extra": true }),
+            json!({
+                "onboardingSeenVersion": 3,
+                "lanDiscovery": "sometimes",
+                "viewerWindow": "window",
+                "extra": true
+            }),
         );
         let store = SettingsStore::load(path.clone()).expect("불러오기");
         assert_eq!(store.settings().onboarding_seen_version, 3);
         assert_eq!(store.settings().lan_discovery, LanDiscovery::Ask);
+        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Window);
         assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
 
         write_json(&path, json!({ "version": 1, "lanDiscovery": "on" }));
         let store = SettingsStore::load(path).expect("불러오기");
         assert_eq!(store.settings().onboarding_seen_version, 0);
         assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
+    }
+
+    #[test]
+    fn viewer_window_value_this_build_does_not_know_falls_back_to_fullscreen() {
+        // 두 값 말고는 모르는 값이다. 대소문자가 다른 것, 글자가 아닌 것도 마찬가지다.
+        let unknown = [
+            json!("maximized"),
+            json!("Window"),
+            json!("FULLSCREEN"),
+            json!(""),
+            json!(1),
+            json!(true),
+            json!(null),
+            json!({ "mode": "window" }),
+        ];
+        for value in unknown {
+            let dir = tempfile::tempdir().expect("임시 폴더");
+            let path = settings_path(&dir);
+            write_json(
+                &path,
+                json!({ "version": 1, "lanDiscovery": "off", "viewerWindow": value.clone() }),
+            );
+
+            let store = SettingsStore::load(path.clone()).expect("불러오기");
+
+            assert_eq!(
+                store.settings().viewer_window,
+                ViewerWindowMode::Fullscreen,
+                "{value}"
+            );
+            // 그 필드만 기본값으로 두고 나머지는 읽는다. 파일을 백업으로 옮기지 않는다.
+            assert_eq!(store.settings().lan_discovery, LanDiscovery::Off, "{value}");
+            assert!(!with_suffix(&path, BACKUP_SUFFIX).exists(), "{value}");
+        }
     }
 
     #[test]
