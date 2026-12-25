@@ -27,6 +27,8 @@ export const COMMANDS = {
   setLanDiscovery: 'set_lan_discovery',
   setViewerWindow: 'set_viewer_window',
   setPictureInPicture: 'set_picture_in_picture',
+  setSwapCtrlCmd: 'set_swap_ctrl_cmd',
+  setInputSourceKey: 'set_input_source_key',
   markOnboardingSeen: 'mark_onboarding_seen',
   openSettingsTarget: 'open_settings_target',
   homeWidgetStatus: 'home_widget_status',

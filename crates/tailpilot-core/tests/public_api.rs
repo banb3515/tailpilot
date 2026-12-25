@@ -138,6 +138,10 @@ fn control_entry_points_keep_their_shapes_and_are_send() {
         SettingsStore::set_viewer_window;
     let _: fn(&mut SettingsStore, bool) -> Result<(), StoreError> =
         SettingsStore::set_picture_in_picture;
+    let _: fn(&mut SettingsStore, bool) -> Result<(), StoreError> =
+        SettingsStore::set_swap_ctrl_cmd;
+    let _: fn(&mut SettingsStore, bool) -> Result<(), StoreError> =
+        SettingsStore::set_input_source_key;
     let _: fn(Platform) -> ViewerWindowMode = ViewerWindowMode::default_for;
     let _: fn(Platform) -> AppSettings = AppSettings::defaults_for;
     let _: fn(&mut SettingsStore) -> Result<(), StoreError> = SettingsStore::mark_onboarding_seen;
@@ -173,6 +177,10 @@ fn setup_flow_works_end_to_end_without_network() {
     // 작은 창(PIP)으로 남기기는 끄기 전까지 켜져 있다.
     assert!(settings.settings().picture_in_picture);
     settings.set_picture_in_picture(false).expect("설정 저장");
+    // 키 설정 둘도 끄기 전까지 켜져 있다. 하나만 꺼 본다.
+    assert!(settings.settings().swap_ctrl_cmd);
+    assert!(settings.settings().input_source_key);
+    settings.set_input_source_key(false).expect("설정 저장");
     assert!(settings.settings().lan_discovery.is_on());
     assert_eq!(
         settings.settings().onboarding_seen_version,
@@ -199,6 +207,8 @@ fn setup_flow_works_end_to_end_without_network() {
             "lanDiscovery": "on",
             "viewerWindow": "fullscreen",
             "pictureInPicture": false,
+            "swapCtrlCmd": true,
+            "inputSourceKey": false,
             "items": [{ "id": "tailscale", "state": "needed" }]
         })
     );

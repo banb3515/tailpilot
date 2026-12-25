@@ -37,6 +37,8 @@ function defaultViewerWindow(platform: AppInfo['platform']): ViewerWindowMode {
 
 /** 고른 적이 없을 때의 값. 셸의 기본값과 같다. */
 const DEFAULT_PICTURE_IN_PICTURE = true;
+const DEFAULT_SWAP_CTRL_CMD = true;
+const DEFAULT_INPUT_SOURCE_KEY = true;
 
 function isViewerWindowMode(value: string): value is ViewerWindowMode {
   return (VIEWER_WINDOW_MODES as readonly string[]).includes(value);
@@ -79,6 +81,8 @@ export class MockSetup {
   private lanDiscovery: LanDiscovery;
   private viewerWindow: ViewerWindowMode;
   private pictureInPicture = DEFAULT_PICTURE_IN_PICTURE;
+  private swapCtrlCmd = DEFAULT_SWAP_CTRL_CMD;
+  private inputSourceKey = DEFAULT_INPUT_SOURCE_KEY;
 
   constructor(
     private readonly platform: AppInfo['platform'],
@@ -96,6 +100,8 @@ export class MockSetup {
       lanDiscovery: this.lanDiscovery,
       viewerWindow: this.viewerWindow,
       pictureInPicture: this.pictureInPicture,
+      swapCtrlCmd: this.swapCtrlCmd,
+      inputSourceKey: this.inputSourceKey,
       items: ITEMS_BY_PLATFORM[this.platform].map((id) => this.item(id, tailscale)),
     };
   }
@@ -115,6 +121,16 @@ export class MockSetup {
   /** 값만 적어 둔다. 브라우저에는 작은 창으로 넘어갈 원격 화면이 없다. */
   setPictureInPicture(enabled: boolean): void {
     this.pictureInPicture = enabled;
+  }
+
+  /** 값만 적어 둔다. 브라우저에는 키를 보낼 원격 화면이 없다. */
+  setSwapCtrlCmd(enabled: boolean): void {
+    this.swapCtrlCmd = enabled;
+  }
+
+  /** 값만 적어 둔다. 브라우저에는 키를 보낼 원격 화면이 없다. */
+  setInputSourceKey(enabled: boolean): void {
+    this.inputSourceKey = enabled;
   }
 
   markSeen(): void {

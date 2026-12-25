@@ -3,10 +3,13 @@ import {
   getSetupStatus,
   markOnboardingSeen,
   openSettingsTarget,
+  setInputSourceKey,
   setLanDiscovery,
   setPictureInPicture,
+  setSwapCtrlCmd,
   setViewerWindow,
 } from '../lib/api';
+import type { MessageKey } from '../i18n';
 import { toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
 import type { LanDiscovery, SettingsTarget, SetupStatus, ViewerWindowMode } from '../lib/types';
@@ -32,6 +35,14 @@ export interface SetupControls {
   pictureInPicturePending: boolean | null;
   /** 작은 창으로 이어 보기를 바로 저장한다(Android). */
   changePictureInPicture: (enabled: boolean) => void;
+  /** Ctrl 과 Cmd 맞바꾸기를 저장하는 중이면 마지막으로 고른 값. */
+  swapCtrlCmdPending: boolean | null;
+  /** Ctrl 과 Cmd 맞바꾸기를 바로 저장한다(데스크톱). 다음에 여는 창부터 쓰인다. */
+  changeSwapCtrlCmd: (enabled: boolean) => void;
+  /** Caps Lock 으로 Mac 의 한/영 전환을 저장하는 중이면 마지막으로 고른 값. */
+  inputSourceKeyPending: boolean | null;
+  /** Caps Lock 으로 Mac 의 한/영 전환을 바로 저장한다(Windows). 다음에 여는 창부터 쓰인다. */
+  changeInputSourceKey: (enabled: boolean) => void;
   /** 홈 화면 위젯을 앱 안에서 놓기(Android). */
   homeWidget: HomeWidgetControls;
   openSettings: (target: SettingsTarget) => void;
@@ -103,21 +114,19 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     [apply, reload],
   );
 
-  // 두 설정 모두 고르면 바로 저장한다. 저장하지 못하면 알리고, 셸에 저장돼 있는 값을 다시 읽어 그 값으로 돌아간다.
-  const viewerWindow = useSavedChoice<ViewerWindowMode>(
-    async (mode) => apply(await setViewerWindow(mode)),
-    (caught) => {
-      latest.current.reportError(toCommandError(caught), 'setup.viewerWindow.changeFailed');
-      reload();
-    },
-  );
-  const pictureInPicture = useSavedChoice<boolean>(
-    async (enabled) => apply(await setPictureInPicture(enabled)),
-    (caught) => {
-      latest.current.reportError(toCommandError(caught), 'setup.pictureInPicture.changeFailed');
-      reload();
-    },
-  );
+  // 앱의 설정은 모두 고르면 바로 저장한다. 저장하지 못하면 알리고, 셸에 저장돼 있는 값을 다시 읽어 그 값으로 돌아간다.
+  const savedBy =
+    <T>(save: (value: T) => Promise<SetupStatus>) =>
+    async (value: T) =>
+      apply(await save(value));
+  const failedWith = (summaryKey: MessageKey) => (caught: unknown) => {
+    latest.current.reportError(toCommandError(caught), summaryKey);
+    reload();
+  };
+  const viewerWindow = useSavedChoice(savedBy(setViewerWindow), failedWith('setup.viewerWindow.changeFailed'));
+  const pictureInPicture = useSavedChoice(savedBy(setPictureInPicture), failedWith('setup.pictureInPicture.changeFailed'));
+  const swapCtrlCmd = useSavedChoice(savedBy(setSwapCtrlCmd), failedWith('setup.swapCtrlCmd.changeFailed'));
+  const inputSourceKey = useSavedChoice(savedBy(setInputSourceKey), failedWith('setup.inputSourceKey.changeFailed'));
 
   const homeWidget = useHomeWidget(dependencies.reportError);
 
@@ -144,6 +153,10 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     changeViewerWindow: viewerWindow.change,
     pictureInPicturePending: pictureInPicture.pending,
     changePictureInPicture: pictureInPicture.change,
+    swapCtrlCmdPending: swapCtrlCmd.pending,
+    changeSwapCtrlCmd: swapCtrlCmd.change,
+    inputSourceKeyPending: inputSourceKey.pending,
+    changeInputSourceKey: inputSourceKey.change,
     homeWidget,
     openSettings,
     markSeen,

@@ -211,7 +211,8 @@ describe('picture-in-picture setting', () => {
 
     const dialog = await openSetup(user);
 
-    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    // 데스크톱에는 키 설정의 스위치가 있다. 작은 창 스위치만 없어야 한다.
+    expect(within(dialog).queryByRole('switch', { name: SWITCH_NAME })).not.toBeInTheDocument();
     expect(within(dialog).queryByText(SWITCH_NAME)).not.toBeInTheDocument();
     expect(within(dialog).getByRole('radiogroup', { name: '원격 화면 창' })).toBeInTheDocument();
     expect(saved(backend)).toEqual([]);

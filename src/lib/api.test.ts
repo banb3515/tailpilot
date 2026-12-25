@@ -69,6 +69,8 @@ describe('commands', () => {
     await api.setLanDiscovery('on');
     await api.setViewerWindow('window');
     await api.setPictureInPicture(false);
+    await api.setSwapCtrlCmd(false);
+    await api.setInputSourceKey(true);
     await api.markOnboardingSeen();
     await api.openSettingsTarget('localNetwork');
     await api.homeWidgetStatus();
@@ -86,6 +88,8 @@ describe('commands', () => {
       { command: 'set_lan_discovery', args: { mode: 'on' } },
       { command: 'set_viewer_window', args: { mode: 'window' } },
       { command: 'set_picture_in_picture', args: { enabled: false } },
+      { command: 'set_swap_ctrl_cmd', args: { enabled: false } },
+      { command: 'set_input_source_key', args: { enabled: true } },
       { command: 'mark_onboarding_seen', args: undefined },
       { command: 'open_settings_target', args: { target: 'localNetwork' } },
       { command: 'home_widget_status', args: undefined },
@@ -94,8 +98,8 @@ describe('commands', () => {
   });
 
   it('has a wrapper for every command name', () => {
-    expect(Object.values(COMMANDS)).toHaveLength(26);
-    expect(new Set(Object.values(COMMANDS)).size).toBe(26);
+    expect(Object.values(COMMANDS)).toHaveLength(28);
+    expect(new Set(Object.values(COMMANDS)).size).toBe(28);
   });
 
   it('returns what the command resolved with', async () => {

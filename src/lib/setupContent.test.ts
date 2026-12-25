@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import { ko } from '../i18n/ko';
 import {
+  hasCtrlCmdSwap,
+  hasInputSourceKey,
   hasPictureInPicture,
   hasViewerWindows,
   lanNoteKey,
@@ -50,6 +52,28 @@ describe('hasViewerWindows', () => {
     // 모바일은 WebView 하나가 목록과 원격 화면을 오간다. 창을 여는 방식을 고를 것이 없다.
     expect(hasViewerWindows('android')).toBe(false);
     expect(hasViewerWindows('ios')).toBe(false);
+  });
+});
+
+describe('hasCtrlCmdSwap', () => {
+  it('is true on the desktops, where the host page swaps the two keys', () => {
+    expect(hasCtrlCmdSwap('macos')).toBe(true);
+    expect(hasCtrlCmdSwap('windows')).toBe(true);
+    expect(hasCtrlCmdSwap('linux')).toBe(true);
+    // 원본은 Android 와 iPhone·iPad 에서 두 키를 바꾸지 않는다. 고를 것이 없다.
+    expect(hasCtrlCmdSwap('android')).toBe(false);
+    expect(hasCtrlCmdSwap('ios')).toBe(false);
+  });
+});
+
+describe('hasInputSourceKey', () => {
+  it('is true only on Windows, whose keyboard cannot switch the input source of a Mac', () => {
+    expect(hasInputSourceKey('windows')).toBe(true);
+
+    expect(hasInputSourceKey('macos')).toBe(false);
+    expect(hasInputSourceKey('linux')).toBe(false);
+    expect(hasInputSourceKey('android')).toBe(false);
+    expect(hasInputSourceKey('ios')).toBe(false);
   });
 });
 

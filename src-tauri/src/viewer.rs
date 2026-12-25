@@ -70,8 +70,14 @@ pub fn emit_state(app: &AppHandle, state: &ViewerState) {
     }
 }
 
+/// 기본 브라우저로 넘겨도 되는 주소인가. 웹 주소(`http`, `https`)뿐이다.
+/// 파일(`file:`)이나 다른 앱을 여는 주소는 호스트의 페이지가 시키더라도, 창에 끌어 놓은 파일이더라도 열지 않는다.
+fn is_web_address(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+}
+
 fn open_external(app: &AppHandle, url: &Url) {
-    if !matches!(url.scheme(), "http" | "https") {
+    if !is_web_address(url) {
         log::warn!("외부로 열 수 없는 주소 형식: {}", url.scheme());
         return;
     }
@@ -157,6 +163,27 @@ mod tests {
 
     fn address(origin: &str) -> HostAddress {
         HostAddress::parse_origin(origin).expect("주소")
+    }
+
+    #[test]
+    fn only_web_addresses_are_handed_to_the_default_browser() {
+        for web in ["https://example.com/docs", "http://192.168.0.10:7444/"] {
+            let target = Url::parse(web).expect("주소");
+            assert!(is_web_address(&target), "{web}");
+        }
+        // 파일, 앱을 여는 주소, 스크립트는 넘기지 않는다. 호스트의 페이지가 이 기기의 파일이나 다른 앱을 열게 하지 못한다.
+        for other in [
+            "file:///Users/tester/Documents/report.pdf",
+            "data:text/html,<p>x</p>",
+            "javascript:alert(1)",
+            "about:blank",
+            "tel:+15550100",
+            "smb://192.168.0.10/share",
+            "ms-settings:privacy",
+        ] {
+            let target = Url::parse(other).expect("주소");
+            assert!(!is_web_address(&target), "{other}");
+        }
     }
 
     #[test]

@@ -63,8 +63,8 @@
     },
     "status": {
       "value": "/api/status",
-      "purpose": "장치 상세(모니터 목록, 버전, 연결 수).",
-      "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+      "purpose": "장치 상세(모니터 목록, 버전, 연결 수). Viewer 창에서는 key-remap.js 가 호스트의 OS 를 알려고 같은 주소를 읽는다.",
+      "usedBy": ["crates/tailpilot-core/src/contract.rs", "shim/key-remap.js"],
       "where": [
         { "dir": "macos/Sources/TailRemote", "pattern": "\"GET\",\\s*\"/api/status\"", "note": "macOS: 라우트" },
         { "dir": "windows/host", "pattern": "Get\\(\"/api/status\"", "note": "Windows: 라우트" },
@@ -136,8 +136,8 @@
     "status": {
       "platform": {
         "value": ["macos", "windows", "linux"],
-        "purpose": "GET /api/status 의 platform 값. 장치의 OS 표시에 쓴다.",
-        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "purpose": "GET /api/status 의 platform 값. 장치의 OS 표시에 쓴다. key-remap.js 는 이 값이 macos 일 때만 Caps Lock 과 한/영 키를 바꿔 보낸다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs", "shim/key-remap.js"],
         "where": [
           { "dir": "macos/Sources/TailRemote", "pattern": "\"platform\"\\s*:\\s*\"macos\"", "note": "macOS" },
           { "dir": "windows/host", "pattern": "\"platform\",\\s*\"windows\"", "note": "Windows" },
@@ -680,6 +680,106 @@
           { "dir": "web", "pattern": "\\bevent\\.code\\b", "note": "Viewer: 물리 키 코드 읽기(event.codec 같은 다른 이름은 세지 않는다)" },
           { "dir": "web", "pattern": "getModifierState\\?*\\.*\\('CapsLock'\\)", "note": "Viewer: Caps Lock 상태 읽기" },
           { "dir": "web", "literal": "isTrusted", "absent": true, "note": "Viewer: 합성 이벤트를 거르는 검사가 없어야 한다" }
+        ]
+      }
+    },
+    "keys": {
+      "swapPreference": {
+        "value": "tailremote.swapCtrlCmd",
+        "purpose": "Viewer 가 「Ctrl / Cmd 바꾸기」(v2.3.0 이상)를 적어 두는 localStorage 키. 값이 '1' 이면 켜짐이다. 본체가 문서가 시작될 때 설정값을 여기에 적고, key-remap.js 는 이 키의 읽기와 쓰기를 지켜봐서 그 문서의 Viewer 가 메모리에 가진 값을 따라간다.",
+        "usedBy": ["shim/viewer-shim.js", "shim/key-remap.js"],
+        "where": [
+          { "dir": "web", "pattern": "let swapCtrlCmd = false;\\s*try \\{\\s*swapCtrlCmd = localStorage\\.getItem\\('tailremote\\.swapCtrlCmd'\\) === '1';", "note": "Viewer: 시작할 때 getItem 으로 읽고 '1' 일 때만 켠다" },
+          { "dir": "web", "pattern": "swapCtrlCmd = Boolean\\(enabled\\);\\s*try \\{\\s*localStorage\\.setItem\\('tailremote\\.swapCtrlCmd', swapCtrlCmd \\? '1' : '0'\\);", "note": "Viewer: 패널에서 바꾸면 메모리의 값을 먼저 바꾸고 setItem 으로 적는다" },
+          { "dir": "web", "pattern": "const getSwapCtrlCmd = \\(\\) => swapCtrlCmd;", "note": "Viewer: 키를 보낼 때는 메모리의 값을 쓴다(저장소를 다시 읽지 않는다)" },
+          { "dir": "web", "pattern": "getItem\\('tailremote\\.swapCtrlCmd'\\)[\\s\\S]*getItem\\('tailremote\\.swapCtrlCmd'\\)", "absent": true, "note": "Viewer: 한 번만 읽는다(한 파일에 읽기가 둘이면 실패한다)" },
+          { "dir": "web", "pattern": "addEventListener\\(\\s*['\\\"]storage['\\\"]", "absent": true, "note": "Viewer: 다른 창이 바꾼 값을 뒤따라 읽지 않는다(storage 이벤트를 듣기 시작하면 따라가는 방법을 다시 본다)" }
+        ]
+      },
+      "swapRule": {
+        "value": "swapCtrlCmd && canSwapCtrlCmd(host.platform, touchViewer)",
+        "purpose": "Viewer 가 Ctrl 과 Cmd 를 바꿔 보내는 조건과 바꾸는 방법. 보는 쪽이 Mac 이면 Windows·Linux 호스트에, 그 밖이면 Mac 호스트에만 바꾸고, 터치 Viewer 와 iPhone·iPad·Android 에서는 바꾸지 않는다. key-remap.js 가 같은 판단으로 Control 을 넣을지 Meta 를 넣을지 정한다. 짐작이 틀리면 Mac 에 Command+Space 가 간다.",
+        "usedBy": ["shim/key-remap.js"],
+        "where": [
+          { "dir": "web", "pattern": "swapEnabled = \\(\\) => Boolean\\(getSwapCtrlCmd\\?\\.\\(\\) && canSwapCtrlCmd\\(getHost\\?\\.\\(\\)\\?\\.platform, touchViewer\\)\\)", "note": "Viewer: 켜 둔 값과 canSwapCtrlCmd 가 모두 참일 때만 바꾼다" },
+          { "dir": "web", "pattern": "export function canSwapCtrlCmd\\(hostPlatform, touchViewer = false\\) \\{\\s*if \\(touchViewer \\|\\| !hostPlatform\\) return false;", "note": "Viewer: 터치 Viewer 이거나 호스트의 OS 를 모르면 바꾸지 않는다" },
+          { "dir": "web", "pattern": "const plat = typeof navigator !== 'undefined' \\? \\(navigator\\.platform \\|\\| ua\\) : '';", "note": "Viewer: 보는 쪽은 navigator.platform(없으면 userAgent)으로 가린다" },
+          { "dir": "web", "pattern": "if \\(/iPhone\\|iPad\\|iPod\\|Android/i\\.test\\(ua\\)\\) return false;", "note": "Viewer: iPhone·iPad·Android 에서는 바꾸지 않는다" },
+          { "dir": "web", "pattern": "return /Mac/i\\.test\\(plat\\) \\? \\(hostPlatform === 'windows' \\|\\| hostPlatform === 'linux'\\) : hostPlatform === 'macos';", "note": "Viewer: Mac 이 아닌 쪽에서 보면 Mac 호스트에만 바꾼다" },
+          { "dir": "web", "pattern": "swapCodes = \\{\\s*ControlLeft: 'MetaLeft',\\s*ControlRight: 'MetaRight',\\s*MetaLeft: 'ControlLeft',\\s*MetaRight: 'ControlRight',?\\s*\\}", "note": "Viewer: 키 코드는 Control 과 Meta 만 맞바꾼다" },
+          { "dir": "web", "literal": "swapModBits = (flags) => (flags & ~10) | ((flags & 2) << 2) | ((flags & 8) >> 2)", "note": "Viewer: 수식 비트는 ctrl(2)과 meta(8)만 맞바꾼다" },
+          { "dir": "web", "pattern": "const status = await api\\('/api/status'\\);[\\s\\S]{0,200}?host = status;", "note": "Viewer: 호스트의 OS 는 /api/status 의 답에서 온다(key-remap.js 도 같은 답의 platform 을 읽는다)" }
+        ]
+      },
+      "touchModeClass": {
+        "value": "touch-mode",
+        "purpose": "Viewer 가 터치 Viewer 일 때 <body> 에 붙이는 클래스. 터치 Viewer 는 Ctrl 과 Cmd 를 바꾸지 않으므로 key-remap.js 가 이 클래스를 본다.",
+        "usedBy": ["shim/key-remap.js"],
+        "where": [
+          { "dir": "web", "literal": "document.body.classList.toggle('touch-mode', touchViewer)", "note": "Viewer: 터치 Viewer 인지를 클래스로 알린다" }
+        ]
+      },
+      "capsLockBit": {
+        "value": 16,
+        "purpose": "Viewer 가 이 컴퓨터의 Caps Lock 상태를 getModifierState('CapsLock') 로 읽어 키·포인터·휠 프레임의 수식 바이트 16 에 싣고, Mac 호스트는 그 비트로 대문자를 친다. key-remap.js 가 Mac 을 조종하는 동안 그 답을 거짓으로 바꾼다.",
+        "usedBy": ["shim/key-remap.js"],
+        "where": [
+          { "dir": "web", "pattern": "event\\?\\.getModifierState\\?\\.\\('CapsLock'\\) \\? 16 : 0", "note": "Viewer: 상태를 이벤트의 getModifierState 로 읽는다" },
+          { "dir": "web", "pattern": "function modifiers\\(event\\) \\{\\s*let flags = rawEventModifiers\\(event\\);", "note": "Viewer: 포인터와 휠 프레임도 같은 함수로 읽는다" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "if bits & 16 != 0 \\{ flags\\.insert\\(\\.maskAlphaShift\\) \\}", "note": "macOS: 비트 16 을 Caps Lock 상태로 넣는다" }
+        ]
+      },
+      "macControlSpace": {
+        "value": ["ControlLeft", "Space"],
+        "purpose": "Mac 호스트가 받는 키 이름과 수식 비트. key-remap.js 가 입력 소스를 바꾸려고 보내는 Control+Space 가 Mac 에서 Control 을 누른 Space 로 들어가려면 두 이름이 키 표에 있고, 비트 2 가 Control 이어야 한다.",
+        "usedBy": ["shim/key-remap.js"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "literal": "Tab,Space,Backquote,Backspace,,Escape,MetaRight,MetaLeft,ShiftLeft,CapsLock,AltLeft,ControlLeft,", "note": "macOS: 키 표의 Space 와 ControlLeft(자리가 키 코드다)" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "if bits & 2 != 0 \\{ flags\\.insert\\(\\.maskControl\\) \\}", "note": "macOS: 비트 2 를 Control 로 넣는다" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "var eventFlags = flags\\(fromBits: modifiers\\)", "note": "macOS: 키 이벤트의 수식 상태는 프레임의 수식 바이트에서만 온다" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "postEvent = \\{ \\$0\\.post\\(tap: \\.cghidEventTap\\) \\}", "note": "macOS: 이벤트를 HID 단계에 넣는다(시스템 단축키가 듣는 자리)" }
+        ]
+      },
+      "inputSourceUnhandled": {
+        "value": "원본은 Mac 의 입력 소스를 바꾸지 않는다",
+        "purpose": "key-remap.js 가 있어야 하는 까닭. 원본이 Mac 호스트의 한/영 전환을 스스로 다루기 시작하면 Caps Lock 한 번에 입력 소스가 두 번 바뀌므로 key-remap.js 를 걷어 낸다.",
+        "usedBy": ["shim/key-remap.js"],
+        "where": [
+          { "dir": "web", "pattern": "if \\(getHost\\?\\.\\(\\)\\?\\.platform === 'windows' && event\\.key === 'HangulMode'\\) return 'Lang1';", "note": "Viewer: 한/영 키를 따로 다루는 것은 Windows 호스트뿐이다" },
+          { "dir": "web", "pattern": "platform === 'macos'[^\\n]{0,160}(HangulMode|CapsLock|Lang1)", "absent": true, "note": "Viewer: Mac 호스트용 한/영·Caps Lock 처리가 없어야 한다" },
+          { "dir": "macos/Sources/TailRemote", "literal": "TISSelectInputSource", "absent": true, "note": "macOS: 호스트가 입력 소스를 직접 고르지 않는다" }
+        ]
+      }
+    },
+    "files": {
+      "nativePaste": {
+        "value": ["paste", "clipboardData.files", "X-Destination: clipboard"],
+        "purpose": "복사한 파일과 이미지를 원격으로 보내는 길. Viewer 는 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)만 막지 않고 엔진의 paste 이벤트를 80ms 기다려, 그 이벤트에 든 파일을 올린 다음 V 를 보낸다. TailPilot 은 파일을 다루지 않는다. Ctrl 과 Cmd 맞바꾸기로 그 단축키가 원격의 붙여넣기로 도착하게 하고, 그 키와 paste 이벤트를 막지 않을 뿐이다.",
+        "usedBy": ["shim/viewer-shim.js"],
+        "where": [
+          { "dir": "web", "pattern": "const isNativePaste = isMacClient\\s*\\? \\(event\\.metaKey && !event\\.ctrlKey && !event\\.shiftKey\\)\\s*: \\(event\\.ctrlKey && !event\\.metaKey\\);", "note": "Viewer: 이 컴퓨터의 붙여넣기 단축키인지 가린다" },
+          { "dir": "web", "pattern": "isClipboardShortcut\\(code, rawMods\\)", "note": "Viewer: 맞바꾸기 전의 수식 키로 붙여넣기를 알아본다" },
+          { "dir": "web", "pattern": "timer: setTimeout\\(\\(\\) => entry\\.resolve\\(undefined\\), 80\\)", "note": "Viewer: paste 이벤트를 80ms 기다린다" },
+          { "dir": "web", "literal": "window.addEventListener('paste'", "note": "Viewer: 엔진의 paste 이벤트를 듣는다" },
+          { "dir": "web", "literal": "pendingPaste.resolve(extractClipboardData(event.clipboardData))", "note": "Viewer: 그 이벤트의 내용을 꺼낸다" },
+          { "dir": "web", "literal": "Array.from(dt.files || [])", "note": "Viewer: 파일은 clipboardData.files 에서 온다" },
+          { "dir": "web", "pattern": "paste\\(\\s*\\(\\) => emitKey\\('down', 'KeyV', mods, false\\),\\s*payloadPromise,", "note": "Viewer: 올린 뒤에 (맞바꾼 수식 키와 함께) V 를 보낸다" },
+          { "dir": "web", "literal": "destination: 'clipboard'", "note": "Viewer: 올린 파일을 원격의 클립보드에 둔다" },
+          { "dir": "web", "literal": "xhr.setRequestHeader('X-Destination', destination)", "note": "Viewer: 올릴 곳을 헤더로 알린다" }
+        ]
+      },
+      "dropHandlers": {
+        "value": ["dragenter", "dragover", "drop"],
+        "purpose": "창에 끌어 놓은 파일과 폴더를 원격으로 보내는 길. Viewer 가 DOM 의 끌어 놓기 이벤트로 받는다. 셸은 Viewer 창에서 tauri 의 끌어 놓기 처리기를 꺼서 그 이벤트가 페이지에 닿게 한다. 연결되기 전이거나 파일이 아니면 Viewer 가 기본 동작을 막지 않으므로, 엔진이 그 주소로 창을 옮기려는 것은 셸의 창 정책이 거절한다.",
+        "usedBy": ["src-tauri/src/viewer/desktop.rs"],
+        "where": [
+          { "dir": "web", "literal": "window.addEventListener('dragenter'", "note": "Viewer: 끌고 들어온 것을 듣는다" },
+          { "dir": "web", "literal": "window.addEventListener('dragover'", "note": "Viewer: 끌고 있는 동안 듣는다" },
+          { "dir": "web", "literal": "window.addEventListener('drop'", "note": "Viewer: 놓은 것을 받는다" },
+          { "dir": "web", "literal": "Array.from(event.dataTransfer?.types || []).includes('Files')", "note": "Viewer: 파일일 때만 받는다" },
+          { "dir": "web", "pattern": "window\\.addEventListener\\('drop', async \\(e\\) => \\{\\s*if \\(!hasFiles\\(e\\) \\|\\| !getCurrent\\(\\)\\) return;\\s*e\\.preventDefault\\(\\);", "note": "Viewer: 연결 전이거나 파일이 아니면 기본 동작을 막지 않는다(셸이 막아야 하는 경우)" },
+          { "dir": "web", "literal": "item.webkitGetAsEntry()", "note": "Viewer: 폴더는 안의 파일까지 읽는다" },
+          { "dir": "web", "literal": ".closest?.('.dropZone')", "note": "Viewer: 놓을 곳(다운로드, 바탕 화면, 클립보드)을 고르는 자리" }
         ]
       }
     }

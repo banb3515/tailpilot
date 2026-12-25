@@ -142,6 +142,8 @@ export function makeSetupStatus(overrides: Partial<SetupStatus> = {}): SetupStat
     lanDiscovery: 'on',
     viewerWindow: 'fullscreen',
     pictureInPicture: true,
+    swapCtrlCmd: true,
+    inputSourceKey: true,
     items: [
       { id: 'tailscale', state: 'ok' },
       { id: 'lanDiscovery', state: 'ok' },

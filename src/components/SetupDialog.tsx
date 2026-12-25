@@ -2,15 +2,23 @@ import { useRef } from 'react';
 import type { SetupControls } from '../hooks/useSetup';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
-import { hasHomeWidget, hasPictureInPicture, hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
+import {
+  hasCtrlCmdSwap,
+  hasHomeWidget,
+  hasInputSourceKey,
+  hasPictureInPicture,
+  hasViewerWindows,
+  setupFlavor,
+  setupItemCopy,
+} from '../lib/setupContent';
 import type { SetupFlavor } from '../lib/setupContent';
 import type { SetupItem, SetupStatus } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
 import { HomeWidgetSetting } from './HomeWidgetSetting';
-import { PictureInPictureSetting } from './PictureInPictureSetting';
 import { Prose } from './Prose';
 import { LanSetupItem, PermissionSetupItem, TailscaleSetupItem } from './SetupItems';
+import { SwitchSetting } from './SwitchSetting';
 import { ViewerWindowSetting } from './ViewerWindowSetting';
 import { Spinner } from './icons';
 
@@ -56,8 +64,8 @@ function SetupItemView({ item, status, flavor, setup, tailscale, onOpenExternal 
 /**
  * 「시작하기 전에」 / 「권한 및 설정」. OS 권한 창이 설명 없이 뜨지 않도록, 무엇을 위해 언제 묻는지를 먼저 보여 준다.
  * (docs/ARCHITECTURE.md 12절) 언제든 닫을 수 있고, 닫아도 앱은 그대로 쓸 수 있다.
- * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식, Android 는 작은 창으로 계속 보기와
- * 홈 화면 위젯 놓기.
+ * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식과 Ctrl 과 Cmd 맞바꾸기,
+ * Windows 는 거기에 Caps Lock 으로 Mac 의 한/영 전환, Android 는 작은 창으로 계속 보기와 홈 화면 위젯 놓기.
  * 처음 실행 안내에는 넣지 않는다. 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
  */
 export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExternal, onClose }: Props) {
@@ -65,9 +73,14 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
   const closeRef = useRef<HTMLButtonElement>(null);
   const { status } = setup;
   const flavor = status ? setupFlavor(status.platform) : null;
-  const showsViewerWindow = status !== null && !isFirstRun && hasViewerWindows(status.platform);
-  const showsPictureInPicture = status !== null && !isFirstRun && hasPictureInPicture(status.platform);
-  const showsHomeWidget = status !== null && !isFirstRun && hasHomeWidget(status.platform);
+  // 앱의 설정은 사용자가 직접 연 창에서만, 그 플랫폼에 있는 것만 보인다.
+  const shows = (isOnPlatform: (platform: SetupStatus['platform']) => boolean) =>
+    status !== null && !isFirstRun && isOnPlatform(status.platform);
+  const showsViewerWindow = shows(hasViewerWindows);
+  const showsSwapCtrlCmd = shows(hasCtrlCmdSwap);
+  const showsInputSourceKey = shows(hasInputSourceKey);
+  const showsPictureInPicture = shows(hasPictureInPicture);
+  const showsHomeWidget = shows(hasHomeWidget);
   // 처음 실행 안내는 저절로 떴으므로, 어디서 다시 볼 수 있는지를 맨 위에서 알려 준다. 닫아도 된다는 문단에 이어 붙인다.
   const intro = isFirstRun ? `${t('setup.intro')} ${t('setup.reopenHint')}` : t('setup.intro');
 
@@ -95,8 +108,28 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
             onChange={setup.changeViewerWindow}
           />
         )}
+        {status && showsSwapCtrlCmd && (
+          <SwitchSetting
+            titleKey="setup.swapCtrlCmd.title"
+            hintKey="setup.swapCtrlCmd.hint"
+            isEnabled={status.swapCtrlCmd}
+            pending={setup.swapCtrlCmdPending}
+            onChange={setup.changeSwapCtrlCmd}
+          />
+        )}
+        {status && showsInputSourceKey && (
+          <SwitchSetting
+            titleKey="setup.inputSourceKey.title"
+            hintKey="setup.inputSourceKey.hint"
+            isEnabled={status.inputSourceKey}
+            pending={setup.inputSourceKeyPending}
+            onChange={setup.changeInputSourceKey}
+          />
+        )}
         {status && showsPictureInPicture && (
-          <PictureInPictureSetting
+          <SwitchSetting
+            titleKey="setup.pictureInPicture.title"
+            hintKey="setup.pictureInPicture.hint"
             isEnabled={status.pictureInPicture}
             pending={setup.pictureInPicturePending}
             onChange={setup.changePictureInPicture}

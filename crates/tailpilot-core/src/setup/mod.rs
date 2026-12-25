@@ -2,6 +2,7 @@
 //!
 //! 처음 실행하면 「시작하기 전에」를 한 번 보여 주고, 같은 내용을 「권한 및 설정」에서 다시 볼 수 있다.
 //! 여기서는 플랫폼마다 어떤 항목을 어떤 상태로 보여 줄지와, 그 창에서 고르는 설정값의 모양만 정한다.
+//! 설정값은 창을 여는 방식, 작은 창으로 남길지, 키를 바꿔 보낼지(Ctrl 과 Cmd, Mac 의 입력 소스 키)다.
 //! OS 설정을 여는 주소는 셸이 가진다.
 //!
 //! 권한을 받았는지 OS 가 알려 주지 않는 항목은 `unknown` 으로 둔다. 추측해서 「허용됨」이라고 하지 않는다.
@@ -133,6 +134,10 @@ pub struct SetupStatus {
     pub viewer_window: ViewerWindowMode,
     /// 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 읽어 쓰는 곳은 Android 뿐이다.
     pub picture_in_picture: bool,
+    /// Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 읽어 쓰는 곳은 데스크톱의 Viewer 창이다.
+    pub swap_ctrl_cmd: bool,
+    /// Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 읽어 쓰는 곳은 Windows 의 Viewer 창이다.
+    pub input_source_key: bool,
     /// 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로.
     pub items: Vec<SetupItem>,
 }
@@ -190,6 +195,8 @@ pub fn build_setup_status(inputs: &SetupInputs<'_>) -> SetupStatus {
         lan_discovery: inputs.settings.lan_discovery,
         viewer_window: inputs.settings.viewer_window,
         picture_in_picture: inputs.settings.picture_in_picture,
+        swap_ctrl_cmd: inputs.settings.swap_ctrl_cmd,
+        input_source_key: inputs.settings.input_source_key,
         items,
     }
 }

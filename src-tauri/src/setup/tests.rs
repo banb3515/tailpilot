@@ -113,6 +113,8 @@ fn first_run_on_macos_lists_every_item_without_guessing() {
             "lanDiscovery": "ask",
             "viewerWindow": "fullscreen",
             "pictureInPicture": true,
+            "swapCtrlCmd": true,
+            "inputSourceKey": true,
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -291,5 +293,91 @@ fn viewer_window_choice_that_could_not_be_written_is_refused_and_keeps_the_old_v
     assert_eq!(
         app.state.app_settings().viewer_window,
         ViewerWindowMode::default_for(Platform::current())
+    );
+}
+
+#[test]
+fn swap_ctrl_cmd_choice_is_written_and_shows_up_in_the_status() {
+    let app = TestApp::new();
+    // 끄기 전까지 켜져 있다.
+    assert!(status_here(&app).swap_ctrl_cmd);
+
+    store_swap_ctrl_cmd(&app.state, false).expect("기록");
+
+    assert!(!status_here(&app).swap_ctrl_cmd);
+    let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
+    assert!(!reloaded.settings().swap_ctrl_cmd);
+    // 다른 설정은 건드리지 않는다.
+    assert!(reloaded.settings().input_source_key);
+    assert!(reloaded.settings().picture_in_picture);
+    assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Ask);
+
+    store_swap_ctrl_cmd(&app.state, true).expect("기록");
+    assert!(status_here(&app).swap_ctrl_cmd);
+}
+
+#[test]
+fn input_source_key_choice_is_written_and_shows_up_in_the_status() {
+    let app = TestApp::new();
+    assert!(status_here(&app).input_source_key);
+
+    store_input_source_key(&app.state, false).expect("기록");
+
+    assert!(!status_here(&app).input_source_key);
+    let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
+    assert!(!reloaded.settings().input_source_key);
+    assert!(reloaded.settings().swap_ctrl_cmd);
+    assert_eq!(
+        reloaded.settings().viewer_window,
+        ViewerWindowMode::default_for(Platform::current())
+    );
+
+    store_input_source_key(&app.state, true).expect("기록");
+    assert!(status_here(&app).input_source_key);
+}
+
+#[test]
+fn key_setting_that_could_not_be_written_is_refused_and_keeps_the_old_value() {
+    let app = TestApp::new();
+    // 파일 자리에 폴더를 두면 쓰기가 실패한다.
+    std::fs::create_dir(app.settings_path()).expect("폴더 만들기");
+
+    let swap = store_swap_ctrl_cmd(&app.state, false).expect_err("실패");
+    let input_source = store_input_source_key(&app.state, false).expect_err("실패");
+
+    for error in [swap, input_source] {
+        assert_eq!(
+            serde_json::to_value(&error).expect("직렬화")["code"],
+            "internal"
+        );
+    }
+    assert!(app.state.app_settings().swap_ctrl_cmd);
+    assert!(app.state.app_settings().input_source_key);
+}
+
+#[test]
+fn viewer_windows_get_the_key_settings_stored_at_the_time_they_are_built() {
+    use crate::shim::KeySettings;
+
+    let app = TestApp::new();
+    let keys = |app: &TestApp| KeySettings::from(app.state.app_settings());
+    assert_eq!(
+        keys(&app),
+        KeySettings {
+            swap_ctrl_cmd: true,
+            input_source_key: true,
+        }
+    );
+
+    store_swap_ctrl_cmd(&app.state, false).expect("기록");
+    store_input_source_key(&app.state, false).expect("기록");
+
+    // 다음에 만드는 창부터 이 값을 받는다. 이미 만든 창의 스크립트는 바뀌지 않는다.
+    assert_eq!(
+        keys(&app),
+        KeySettings {
+            swap_ctrl_cmd: false,
+            input_source_key: false,
+        }
     );
 }

@@ -55,12 +55,12 @@ TailRemote 의 Viewer 는 각 호스트가 자기 버전에 맞는 것을 직접
 - 데스크톱: 장치마다 별도 창을 연다. 같은 장치를 다시 열면 기존 창을 앞으로 가져온다. 앱은 하나만 뜬다. 두 번째로 실행하면 이미 떠 있는 쪽의 목록 창이 앞으로 온다(닫혀 있었으면 다시 만든다). `hosts.json` 을 두 프로세스가 따로 쓰는 일도 이것으로 막는다.
 - Android: 창이 하나라서 같은 WebView 를 목록 화면과 Viewer 사이에서 오가게 한다. 뒤로 가기는 Viewer 가 쌓은 기록이 있으면 그것부터 되짚고, 그다음에 목록으로 돌아온다. 목록 화면은 늘 기록의 처음이다(8절).
 - 모든 Viewer 창은 하나의 영구 저장소(쿠키, localStorage)를 같이 쓴다. Viewer 가 `localStorage` 의 `tailremote.clientId` 로 「같은 기기」를 판단하므로, 저장소가 창마다 다르면 우리 창끼리 서로를 끊는다.
-- 앱이 스스로 내보내는 네트워크 요청은 호스트 프로브(`/api/device`, `/api/status`, `/api/peers`), 같은 네트워크 검색(mDNS, 켰을 때만), 이 기기 안의 포트 확인(11절)뿐이다. TailPilot 의 서버는 없다. Android 에서 홈 화면 위젯을 놓아 두면 앱이 떠 있지 않을 때도 같은 호스트 프로브가 나간다(30분마다, 그리고 위젯의 새로 고침을 눌렀을 때. 8절).
+- 앱이 스스로 내보내는 네트워크 요청은 호스트 프로브(`/api/device`, `/api/status`, `/api/peers`), 같은 네트워크 검색(mDNS, 켰을 때만), 이 기기 안의 포트 확인(11절)뿐이다. TailPilot 의 서버는 없다. Android 에서 홈 화면 위젯을 놓아 두면 앱이 떠 있지 않을 때도 같은 호스트 프로브가 나간다(30분마다, 그리고 위젯의 새로 고침을 눌렀을 때. 8절). Windows 에서 「Caps Lock 으로 Mac 의 한/영 전환」(12절)이 켜져 있으면 Viewer 창에 넣은 `key-remap.js` 가 그 창의 호스트에 `GET /api/status` 를 한 번 보낸다. 답을 받지 못하면 원격 화면을 쓰는 동안 2초에 한 번까지 다시 묻는다(7절).
 - 디스크에 남기는 것은 앱 데이터 폴더의 `hosts.json`(5절 `store`)과 `settings.json`(12절), WebView 저장소, 그리고 진단 로그 파일 하나다. Android 에서는 홈 화면 위젯에 보일 장치의 이름과 주소도 앱 데이터에 적어 둔다(8절). 로그는 Tauri 의 log 플러그인 기본값대로 OS 의 로그 폴더(macOS `~/Library/Logs/app.tailpilot`, Windows `%LOCALAPPDATA%\app.tailpilot\logs`)에 쓰고, 약 40 KB 를 넘으면 지우고 새로 쓴다. 어디로도 보내지 않는다. TailPilot 의 코드는 로그에 경고와 오류, 단계 이름만 적고 장치 이름, 계정, 토큰은 적지 않는다. 다만 `hosts.json` 에서 겹치거나 읽지 못한 항목을 건너뛸 때는 그 항목의 주소가 들어가고, 오류 문구에 파일 경로가 들어갈 수 있다. 라이브러리(mDNS, HTTP 등)가 내는 기록은 `info` 이상만 남긴다.
 
 ## 4. 원본 계약
 
-TailPilot 이 원본에 기대는 것을 묶어 둔 표다. 값은 `crates/tailpilot-core/src/contract.rs` 와 `upstream/contract.json` 에 두고, Viewer 페이지의 DOM id 와 브라우저 API 는 `shim/viewer-shim.js` 가 쓴다. 항목 전체와 항목마다 원본의 어디를 보면 되는지는 `upstream/contract.json` 과 [upstream/CONTRACT.md](../upstream/CONTRACT.md) 에 있다.
+TailPilot 이 원본에 기대는 것을 묶어 둔 표다. 값은 `crates/tailpilot-core/src/contract.rs` 와 `upstream/contract.json` 에 두고, Viewer 페이지의 DOM id 와 브라우저 API 는 `shim/viewer-shim.js` 가 쓴다. Windows 에서 본체 뒤에 붙는 `shim/key-remap.js` 는 아래 「키」 줄들의 값을 따로 가진다. 항목 전체와 항목마다 원본의 어디를 보면 되는지는 `upstream/contract.json` 과 [upstream/CONTRACT.md](../upstream/CONTRACT.md) 에 있다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -77,12 +77,18 @@ TailPilot 이 원본에 기대는 것을 묶어 둔 표다. 값은 `crates/tailp
 | Viewer 경로 | `/`, `/display/<displayId>` |
 | Viewer 창 제목 | `<호스트 이름> · [<모니터> · ]TailRemote` |
 | shim 이 보는 DOM id | `stage`, `connection`, `authForm`, `softKeyboard`, `screen` |
+| 키: Viewer 의 「Ctrl / Cmd 바꾸기」 | localStorage 의 `tailremote.swapCtrlCmd` 가 `'1'` 이면 켜짐(v2.3.0 이상). Viewer 는 시작할 때 한 번 읽고, 패널에서 바꿀 때 적는다 |
+| 키: 그것이 듣는 조건 | 보는 쪽이 Mac 이면 Windows·Linux 호스트에, 그 밖이면 Mac 호스트에만 바꾼다. 터치 Viewer(`<body>` 의 `touch-mode`)와 iPhone·iPad·Android 에서는 바꾸지 않는다. 바꾸는 것은 Control·Meta 키 코드와 수식 비트 2·8 이다 |
+| 키: Caps Lock 상태 | Viewer 가 `getModifierState('CapsLock')` 로 읽어 키·포인터·휠 프레임의 수식 바이트 16 에 싣는다 |
+| 키: Mac 호스트 | 키 이름 `ControlLeft`, `Space` 를 알고, 수식 비트 2 를 Control 로 넣는다. 입력 소스를 스스로 바꾸지는 않는다 |
+| 파일: 붙여넣기 | Viewer 가 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)만 막지 않고, 엔진의 `paste` 이벤트에 든 파일(`clipboardData.files`)을 올린 뒤 V 를 보낸다 |
+| 파일: 끌어 놓기 | Viewer 가 `window` 의 `dragenter`·`dragover`·`drop` 으로 받는다. 연결됐고 파일일 때만 기본 동작을 막는다 |
 | 이 기기의 호스트: 떠 있는지 | `127.0.0.1:17581` (macOS·Windows. Linux 호스트는 포트가 달라 다루지 않는다) |
 | 이 기기의 호스트: macOS | `TailRemote.app`(`/Applications`, 다음으로 `~/Applications`), 번들 id `com.reddawn.tailremote`, 실행 파일 `Contents/MacOS/TailRemote`, XML 형식의 `Contents/Info.plist` |
 | 이 기기의 호스트: Windows | `%ProgramFiles%\TailRemote\TailRemote.exe`, 레지스트리 `Software\TailRemote` 의 `InstallLocation`·`Version`, 서비스 이름 `TailRemote` |
 | 이 기기의 호스트: CLI | 켜는 동사 `start`, 실패 이유 앞의 `Error:`, 관리자 승인 취소 문구 `Administrator approval was cancelled` |
 
-원본의 다른 모든 것(시그널링, 데이터 채널, 입력 프레임, 패널 UI)은 Viewer 가 알아서 하므로 TailPilot 은 관여하지 않는다.
+원본의 다른 모든 것(시그널링, 데이터 채널, 입력 프레임, 패널 UI)은 Viewer 가 알아서 하므로 TailPilot 은 관여하지 않는다. 키와 파일도 원격으로 보내는 것은 Viewer 다. TailPilot 이 하는 일은 셋이고 모두 7절에 있다. Viewer 의 「Ctrl / Cmd 바꾸기」를 설정대로 켜 두는 것, Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키 대신 Control+Space 를 Viewer 에 넣는 것, 창에 끌어 놓은 파일이 Viewer 에 닿게 하는 것이다. 사용자가 누른 키 이벤트를 고쳐 쓰지 않고, 입력 프레임과 데이터 채널에 손대지 않고, 파일을 스스로 올리지 않는다.
 
 ## 5. core 크레이트 (`crates/tailpilot-core`)
 
@@ -311,6 +317,8 @@ pub struct AppSettings {                                     // 고르지 않은
     pub lan_discovery: LanDiscovery,
     pub viewer_window: ViewerWindowMode,
     pub picture_in_picture: bool,                            // 끄기 전까지 true
+    pub swap_ctrl_cmd: bool,                                 // 끄기 전까지 true
+    pub input_source_key: bool,                              // 끄기 전까지 true
 }
 impl AppSettings {
     pub fn defaults_for(platform: Platform) -> Self;         // Default 는 이 빌드가 도는 플랫폼의 값이다
@@ -323,6 +331,8 @@ impl SettingsStore {
     pub fn set_lan_discovery(&mut self, mode: LanDiscovery) -> Result<(), StoreError>;
     pub fn set_viewer_window(&mut self, mode: ViewerWindowMode) -> Result<(), StoreError>;
     pub fn set_picture_in_picture(&mut self, enabled: bool) -> Result<(), StoreError>;
+    pub fn set_swap_ctrl_cmd(&mut self, enabled: bool) -> Result<(), StoreError>;
+    pub fn set_input_source_key(&mut self, enabled: bool) -> Result<(), StoreError>;
     pub fn mark_onboarding_seen(&mut self) -> Result<(), StoreError>;
 }
 pub struct SetupInputs<'a> { /* 플랫폼, 설정값, Tailscale 상태, 마지막으로 끝난 탐색의 mDNS 결과 */ }
@@ -430,7 +440,7 @@ interface CommandError {
 }
 ```
 
-명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다. 10~12절의 명령 13개도 같은 방식이고, 모두 `main` 창의 앱 자체 출처에만 허용한다.
+명령(`invoke`). 인자는 camelCase 객체다. 실패하면 `CommandError` 로 거절한다. 10~12절의 명령 17개도 같은 방식이고, 모두 `main` 창의 앱 자체 출처에만 허용한다.
 
 | 명령 | 인자 | 결과 | 설명 |
 | --- | --- | --- | --- |
@@ -477,15 +487,18 @@ window.__TAILPILOT_CONFIG__ = {
   platform: "macos",                 // 'macos' | 'windows' | 'linux' | 'android' | 'ios'
   engine: "webkit",                  // 'webkit' | 'chromium' (WebView2 와 Android WebView 는 chromium)
   debug: false,                      // 개발 빌드에서만 true. shim 이 console.debug 로 기록을 남긴다
-  features: { clipboard: true, fullscreen: true, webkitPatches: true, hevcSmoothPatch: false, stats: true }
+  features: { clipboard: true, fullscreen: true, webkitPatches: true, hevcSmoothPatch: false, stats: true },
+  keys: { swapCtrlCmd: true }        // 데스크톱만. 창을 만드는 때의 설정값(12절). 아래 「키 설정」
 };
 ```
 
-`webkitPatches` 는 엔진이 WebKit 일 때만 참이고, `hevcSmoothPatch` 는 지금 어느 플랫폼에서도 켜지 않는다. Android 에서는 WebView 가 하나라서 같은 스크립트가 목록 화면에도 들어간다. 그때는 설정을 만들지 않으므로 shim 이 아무것도 하지 않는다.
+`webkitPatches` 는 엔진이 WebKit 일 때만 참이고, `hevcSmoothPatch` 는 지금 어느 플랫폼에서도 켜지 않는다. Android 에서는 WebView 가 하나라서 같은 스크립트가 목록 화면에도 들어간다. 그때는 설정을 만들지 않으므로 shim 이 아무것도 하지 않는다. `keys` 는 데스크톱의 설정에만 있고 Android 의 설정에는 없다. 없으면 shim 은 Viewer 의 저장 값을 건드리지 않는다.
+
+셸이 한 창에 넣는 스크립트는 이 순서로 이은 하나다. 설정, 본체(`viewer-shim.js`), Windows 에서 설정 `inputSourceKey` 가 켜져 있을 때만 `key-remap.js`, Windows 와 Linux 에서만 `fullscreen-shortcut.js`. 뒤의 둘은 본체가 만든 `window.__tailpilot` 을 보고 돌므로 본체 뒤에 온다. 둘 사이의 순서는 동작에 영향이 없다(듣는 키가 겹치지 않는다). 설정값은 창을 만들 때 스크립트에 구워 넣으므로, 창을 만든 뒤에 설정을 바꿔도 그 창은 새로 고쳐도 예전 값을 쓴다.
 
 shim 의 원칙:
 
-- 의존성 없는 스크립트 한 개. 빌드 단계가 없다.
+- 의존성 없는 스크립트 한 개. 빌드 단계가 없다. 어떤 플랫폼에만 넣는 것(`key-remap.js`, `fullscreen-shortcut.js`)은 파일을 따로 두고 셸이 뒤에 붙인다. 넣지 않는 플랫폼에는 그 코드가 가지 않고, 본체가 800줄을 넘지 않는다.
 - 설정이 없거나, `location.origin !== config.origin` 이거나, 최상위 문서가 아니거나, 같은 문서에서 이미 실행됐으면 즉시 끝낸다.
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 Viewer 는 평소대로 동작해야 한다.
 - 찾는 요소가 없으면 그 기능만 조용히 끈다. 원본이 DOM 을 바꿔도 Viewer 자체는 계속 쓸 수 있어야 한다.
@@ -504,7 +517,9 @@ shim 이 하는 일(기능마다의 자세한 동작은 [shim/README.md](../shim
 | HEVC 보정 | `hevcSmoothPatch` 가 켜졌을 때만. WebRTC H.265 의 `decodingInfo` 가 `supported && powerEfficient && !smooth` 면 `smooth` 를 참으로 돌려준다 |
 | 키 주입 | `window.__tailpilot.key(code, down, mods)` 가 `#stage` 에 `KeyboardEvent` 를 보낸다. 네이티브 단축키 가로채기가 쓸 입구다 |
 | 나가기 | `window.__tailpilot.exit()` 가 `viewer_exit` 을 부른다 |
-| 전체 화면 단축키와 안내 | 본체가 아니라 `shim/fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 바로 뒤에 붙여 넣고, macOS 와 Android 에는 넣지 않는다. Ctrl+Alt+Enter 를 원본보다 먼저 듣고(캡처 단계의 `window`) 원격으로 보내지 않은 채 창의 전체 화면을 켜고 끈다. 창이 전체 화면이 되면 그 단축키를 알리는 글을 `<html>` 바로 아래에 4초 동안 둔다. 본체와는 본체가 네이티브 창에 이어 둔 Fullscreen API 와 `window.__tailpilot.injecting`(셸이 넣는 키를 보내는 중인가)으로만 이어지고, 원본의 DOM id 는 쓰지 않는다. 자세한 동작은 아래 「전체 화면에서 나오기」 |
+| Ctrl 과 Cmd 맞바꾸기 | 설정의 `keys.swapCtrlCmd` 가 참·거짓이면 가장 먼저 Viewer 의 저장 값(localStorage 의 `tailremote.swapCtrlCmd`)을 `'1'`·`'0'` 으로 적는다. 키를 바꿔 보내는 일은 Viewer 가 한다. 값이 없으면(Android) 적지 않는다. 자세한 동작은 아래 「키 설정」 |
+| Mac 의 입력 소스 전환 키 | 본체가 아니라 `shim/key-remap.js` 에 있다. 셸이 Windows 에서만, 설정 `inputSourceKey` 가 켜져 있을 때만 본체 바로 뒤에 붙여 넣는다. 호스트가 Mac 인 동안 Caps Lock 과 한/영 키를 원본보다 먼저 듣고(캡처 단계의 `window`) 원격으로 보내지 않은 채, 대신 `window.__tailpilot.key` 로 Control+Space 를 한 번 넣는다. 이 PC 의 Caps Lock 상태도 Mac 으로 가지 않게 한다. Viewer 에 요소를 넣지 않는다. 자세한 동작은 아래 「키 설정」 |
+| 전체 화면 단축키와 안내 | 본체가 아니라 `shim/fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 뒤에(`key-remap.js` 가 들면 그 뒤에) 붙여 넣고, macOS 와 Android 에는 넣지 않는다. Ctrl+Alt+Enter 를 원본보다 먼저 듣고(캡처 단계의 `window`) 원격으로 보내지 않은 채 창의 전체 화면을 켜고 끈다. 창이 전체 화면이 되면 그 단축키를 알리는 글을 `<html>` 바로 아래에 4초 동안 둔다. 본체와는 본체가 네이티브 창에 이어 둔 Fullscreen API 와 `window.__tailpilot.injecting`(셸이 넣는 키를 보내는 중인가)으로만 이어지고, 원본의 DOM id 는 쓰지 않는다. 자세한 동작은 아래 「전체 화면에서 나오기」 |
 | 작은 창 | `window.__tailpilot.onPictureInPicture(on)`. Android 에서 앱이 작은 창(PIP)인 동안 `<html>` 에 `tailpilot-pip` 표시를 붙이고, 규칙 하나(`html.tailpilot-pip #stage ~ *:not(#connection) { visibility: hidden !important }`)로 무대 뒤에 이어지는 것(도구 막대, 터치용 단추 등 원격 화면 위에 겹쳐 뜨는 것)을 가린다. 연결 상태를 알리는 `#connection` 은 남긴다. 규칙은 스크립트로 만든 스타일시트(`adoptedStyleSheets`)로 붙여 페이지에 요소를 넣지 않고, 원본 요소의 속성도 건드리지 않는다. `#screen` 이 `#stage` 안에 없거나 엔진이 받지 않으면 페이지를 그대로 둔다. 셸에 아무것도 보내지 않는다 |
 
 shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). 부르는 쪽은 우리가 만든 페이지가 아니므로 셸은 모든 인자를 믿지 않는 입력으로 다룬다.
@@ -517,7 +532,7 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 | `viewer_set_fullscreen` | `{ on: boolean }` | `void` | 데스크톱: 그 창을 전체 화면으로 바꾼다. Android: 시스템 막대를 숨기거나 되돌리고, 실제로 적용되지 않았으면 거절한다 |
 | `viewer_exit` | — | `void` | 데스크톱: 그 창을 닫는다. Android: 목록으로 돌아간다 |
 
-셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 뜨면(처음부터 전체 화면으로 연 창의 첫 문서, 새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다. 데스크톱의 셸은 페이지가 실패한 창을 전체 화면에서 꺼냈을 때도 `onNativeFullscreen(false)` 로 알린다(아래 「전체 화면에서 나오기」). 함수를 부르는 것은 아니지만 데스크톱의 셸은 5초마다 `window.__tailpilot` 이 있는지도 읽는다(아래 「페이지 감시」). Android 는 `window.__tailpilot.onPictureInPicture(on)` 도 부른다. 앱이 작은 창(PIP)이 됐을 때, 거기서 나왔을 때, 작은 창인 채로 호스트의 새 문서가 떴을 때다(8절). 이 함수는 화면 쪽(Kotlin)이 WebView 에 바로 부른다.
+셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 뜨면(처음부터 전체 화면으로 연 창의 첫 문서, 새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다. 데스크톱의 셸은 페이지가 실패한 창을 전체 화면에서 꺼냈을 때도 `onNativeFullscreen(false)` 로 알린다(아래 「전체 화면에서 나오기」). 함수를 부르는 것은 아니지만 데스크톱의 셸은 5초마다 `window.__tailpilot` 이 있는지도 읽는다(아래 「페이지 감시」). Android 는 `window.__tailpilot.onPictureInPicture(on)` 도 부른다. 앱이 작은 창(PIP)이 됐을 때, 거기서 나왔을 때, 작은 창인 채로 호스트의 새 문서가 떴을 때다(8절). 이 함수는 화면 쪽(Kotlin)이 WebView 에 바로 부른다. `window.__tailpilot.key` 는 지금 셸이 부르지 않고, 같은 창에 든 `key-remap.js` 가 Control+Space 를 넣는 데 쓴다(아래 「키 설정」).
 
 클립보드는 읽기와 쓰기 모두 그 창이 앞에 있을 때만 허용한다. 뒤에 열어 둔 호스트의 페이지가 이 기기의 클립보드를 계속 읽어 가거나 아무 때나 바꿔 놓지 못하게 하려는 것이고, 브라우저가 앞에 있지 않은 문서에 거는 조건과 같다. 셸이 쓰기를 거절하면 shim 은 페이지의 원래 `writeText` 로 넘어가고, 그것도 없거나 거절하면 프라미스를 거절한다(원본은 그때 자체 복사 안내를 띄운다). Android 는 창이 하나뿐이라 늘 앞에 있는 것으로 본다.
 
@@ -525,7 +540,7 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 
 창 정책(데스크톱):
 
-- 탐색은 그 호스트 출처 안에서만 허용한다(`about:` 은 둔다). 다른 `http`/`https` 주소는 기본 브라우저로 넘기고, 그 밖의 형식은 열지 않는다.
+- 탐색은 그 호스트 출처 안에서만 허용한다(`about:` 은 둔다). 다른 `http`/`https` 주소는 기본 브라우저로 넘기고, 그 밖의 형식은 열지 않는다. 창에 끌어 놓은 파일을 Viewer 가 받지 않았을 때 엔진이 그 파일의 주소(`file:`)로 창을 옮기려는 것도 이 규칙이 거절한다(아래 「파일 보내기」).
 - 새 창 요청(`target=_blank` 의 `/display/<id>`)은 같은 호스트의 Viewer 창을 하나 더 연다. 그 경로의 창이 이미 있으면 앞으로 가져온다. 이 요청이 셸에 닿도록 opener 플러그인의 링크 가로채기 스크립트는 끈다(켜 두면 모든 WebView 에서 `target=_blank` 링크의 기본 동작이 막힌다).
 - 한 장치에 열 수 있는 창은 16개까지다. 넘는 요청은 열지 않는다(`notFound`). 호스트의 페이지가 `window.open` 으로 창을 끝없이 만들지 못하게 하려는 것이다.
 - **여는 방식.** 창을 새로 만들 때 설정 `viewerWindow`(12절)를 읽는다. `fullscreen`(macOS 의 기본값)이면 전체 화면으로, `window`(Windows 의 기본값)면 1280×800 창으로 연다. 장치의 첫 창, 모니터를 골라 여는 창, 호스트의 페이지가 새 창으로 여는 창이 모두 같다. 이미 열린 창을 앞으로 가져올 때(「창 보기」)는 그 창의 상태를 바꾸지 않는다.
@@ -563,6 +578,32 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
   - 그 인자를 뺀 까닭: v0.1.0 을 Windows 11 PC 에서 처음 돌렸더니 장치 목록은 뜨는데, Mac 호스트에 연결하면 Viewer 의 페이지가 `STATUS_ACCESS_VIOLATION` 으로 죽었다. 원본의 자동 코덱 선택은 브라우저가 H.265 를 받을 수 있다고 알리고(`RTCRtpReceiver.getCapabilities`), 하드웨어로 매끄럽게 풀 수 있다고 답하고(`mediaCapabilities.decodingInfo`), 호스트가 H.265 를 주면 H.265 를 고른다(`web/codec.js`, `web/session.js`). Mac 호스트는 H.265 를 준다. 원본에는 H.264 로 물러나는 길이 있지만 페이지가 살아서 「프레임이 풀리지 않는다」를 두 번 봐야 듣는다. 프로세스가 죽으면 그 기억도 같이 사라져서, 새로 고쳐도 다시 H.265 를 고른다. 이 인자만 뺀 빌드를 같은 PC 에 설치하자 원격 화면이 정상으로 나왔다.
   - 그 인자가 원인이라는 것은 짐작이다. Windows 에서 돌려 볼 수 없었다. 인자를 빼도 죽으면 같은 주소를 그 PC 의 Edge 로 열어 본다. Edge 에서도 죽으면 TailPilot 이 넣은 것(인자, shim)과 무관하다.
 - Windows 에서는 Viewer 창의 클립보드 접근을 켜 둔다. 켜 두지 않으면 WebView2 가 Viewer 가 클립보드를 읽을 때마다 권한 창을 띄운다.
+- **키 설정.** Mac 과 Windows 는 단축키의 수식 키가 다르고(⌘ 과 Ctrl), 한/영을 바꾸는 키도 다르다. 설정 둘(12절)이 그 차이를 메운다. 둘 다 창을 만들 때의 값이 그 창에 쓰이고, 열려 있는 창에는 닿지 않는다.
+  - **Ctrl 과 Cmd 맞바꾸기(`swapCtrlCmd`, macOS·Windows·Linux).** 원본 Viewer 에 이 기능이 있다(v2.3.0 이상, 패널의 「Swap Ctrl / Cmd」, 기본은 꺼짐). TailPilot 은 그것을 켜 둘 뿐이다. 본체가 문서가 시작될 때 가장 먼저 localStorage 의 `tailremote.swapCtrlCmd` 를 설정대로 `'1'` 이나 `'0'` 으로 적고, Viewer 가 시작하면서 그 값을 읽는다.
+    - 바꾸는 것은 Viewer 다. Control 과 Meta 의 키 코드, 그리고 키·포인터·휠 프레임의 수식 비트를 맞바꾼다. 단축키 표가 아니라 통째로 바꾸는 것이다. Mac 에서 Windows 를 조종하면 ⌘ 이 Ctrl 로, Control 이 Windows 키로 간다. Windows 에서 Mac 을 조종하면 Ctrl 이 ⌘ 으로, Windows 키가 Control 로 간다.
+    - Viewer 는 서로 다른 계열일 때만 바꾼다. 보는 쪽이 Mac 이면 Windows·Linux 호스트에, 그 밖이면 Mac 호스트에만이다. Mac 에서 Mac, Windows 에서 Windows 는 값이 켜져 있어도 그대로다. 터치 Viewer 와 Android 에서는 바꾸지 않으므로 Android 의 설정에는 값을 싣지 않는다. v2.3.0 보다 오래된 호스트는 이 값을 읽지 않아 아무것도 달라지지 않는다.
+    - 문서가 뜰 때마다 설정값으로 덮어쓴다. Viewer 의 패널에서 바꾼 것은 그 문서가 떠 있는 동안에만 남는다. 그 창에서만 잠깐 끄는 길이기도 하다(예: Windows 에서 Mac 의 터미널에 진짜 Control+C 를 보내야 할 때).
+    - 사용자가 누른 키 이벤트는 고치지 않는다. 그래서 Viewer 가 이 컴퓨터의 붙여넣기 단축키를 알아보고 엔진의 붙여넣기를 기다리는 길(아래 「파일 보내기」)이 그대로 남는다. 키 이벤트를 만들어 넣거나 데이터 채널의 프레임을 고치는 방법은 그 길을 끊고 원본의 프레임 형식에 묶이므로 쓰지 않는다.
+    - 확인한 것: 값을 적는 때와 조건은 jsdom 테스트(`shim/__tests__/swap.test.js`)로 본다. 원본 v2.4.0 의 `web/input.js` 를 jsdom 에 그대로 올려, 이 값이 켜져 있으면 Mac 에서 누른 ⌘V 가 Windows·Linux 호스트로 Ctrl+V 로, Windows 에서 누른 Ctrl+V 가 Mac 호스트로 ⌘V 로 나가고 같은 계열끼리는 그대로인 것을 프레임으로 보았다. 실제 창에서 눌러 본 적은 없다.
+  - **Mac 의 입력 소스 전환 키(`inputSourceKey`, Windows).** Windows 키보드의 Caps Lock 과 한/영 키로는 원격 Mac 의 한/영이 바뀌지 않는다. Mac 호스트는 Caps Lock 을 키 이벤트로 넣는데 macOS 는 그 이벤트로 입력 소스를 바꾸지 않고, 한/영 키는 오른쪽 Option 이나 가나 키로 도착한다. 그래서 `shim/key-remap.js` 가 그 두 키를 삼키고 Control+Space(macOS 의 「이전 입력 소스 선택」)를 대신 넣는다.
+    - **호스트가 Mac 인지.** 스크립트가 문서가 시작될 때 Viewer 가 하는 것과 같은 요청(`GET /api/status`, `cache: 'no-store'`)을 한 번 보내 `platform` 이 `macos` 인지 본다. 답을 받지 못하면(LAN 모드에서 토큰을 넣기 전의 401) 원격 화면에 키나 마우스 단추가 눌릴 때 다시 묻되 2초에 한 번을 넘지 않는다. 답을 알면 더 묻지 않는다. 셸이 아는 OS 는 쓰지 않는다. 주소로 추가한 장치는 그 값이 비어 있고, 호스트의 페이지가 새 창을 열 때는 장치 정보가 없다. Mac 인 것을 알기 전과 Mac 이 아닐 때는 키도 Caps Lock 상태도 건드리지 않는다. 쿠키 없는 요청은 호스트의 인증 실패 횟수에 들지 않는다(세 호스트의 소스에서 읽었다). 예전 토큰의 쿠키가 남아 있을 때는 다르다. 세 호스트 모두 틀린 쿠키가 실린 요청을 실패로 세므로, 그 창을 열 때 Viewer 의 요청에 더해 이 요청도 한 번 세어진다(1분에 5번이 한도다). 호스트가 첫 답에서 그 쿠키를 지우므로 그 뒤의 요청은 세어지지 않는다.
+    - **듣는 키.** `code` 가 `CapsLock` 이거나 `key` 가 `HangulMode` 인 키다(한/영 키는 자판에 따라 `code` 가 `Lang1` 이거나 `AltRight` 다). 원격 화면(`#stage`) 안이거나 아무것도 포커스를 갖지 않았을 때, 곧 Viewer 가 원격으로 보낼 수 있는 키일 때만 듣는다. 토큰 입력란과 패널 안의 요소에서 누른 것은 건드리지 않는다. Viewer 보다 조금 넓게 듣는다. Viewer 는 포커스 없는 키를 패널이 열려 있거나 연결 안내가 떠 있는 동안에는 보내지 않는데, 스크립트는 그 둘을 보지 않는다(그 요소들의 id 까지 계약에 넣지 않으려는 것이다). 그래서 그때 누른 Caps Lock 도 Control+Space 가 된다. 누름, 누르고 있어 되풀이되는 것, 뗌을 모두 삼켜서 Viewer 가 보지 못한다. Mac 인 것을 알기 전에 Viewer 가 이미 받은 누름의 뗌은 삼키지 않는다(삼키면 원격에 눌린 채로 남는다). 되풀이는 처음 누름이 어디로 갔든 삼킨다. 다른 입력란에서 누른 채 원격 화면으로 옮겨 온 Caps Lock 의 되풀이를 넘기면 Viewer 가 그것을 Caps Lock 누름으로 보내기 때문이다.
+    - **보내는 것.** 처음 누를 때 한 번, `window.__tailpilot.key` 로 수식 키 누름, Space 누름, Space 뗌, 수식 키 뗌을 한꺼번에 넣는다. 넷을 한 번에 넣으므로 창이 포커스를 잃어도 원격에 눌린 채 남는 키가 없다. 누르고 있어도 한 번뿐이다. Shift, Ctrl, Alt, Windows 키와 같이 눌렸으면 삼키기만 하고 보내지 않는다(보내면 Mac 에서 다른 단축키가 된다). 한/영 키가 오른쪽 Alt 로 알려지는 자판에서 그 키 자신은 같이 눌린 Alt 로 세지 않는다.
+    - **Control 로 넣을지 Meta 로 넣을지.** Viewer 가 Ctrl 과 Cmd 를 맞바꾸는 중이면 Control 로 넣은 것이 Command 가 되어 Mac 에 Command+Space(Spotlight)가 간다. 그때는 Meta 로 넣어 Viewer 가 Control 로 바꾸게 한다. Viewer 가 맞바꾸는지는 Viewer 와 같은 판단으로 안다. 스크립트가 `Storage.prototype` 의 `getItem`·`setItem` 을 감싸 `tailremote.swapCtrlCmd` 의 읽기와 쓰기를 지켜보므로(값은 그대로 넘긴다), 그 문서의 Viewer 가 메모리에 가진 값을 그대로 안다. 저장소를 지금 읽는 것으로는 알 수 없다(같은 호스트의 다른 창이 그 뒤에 바꿨을 수 있다). 여기에 터치 Viewer 가 아닌지(`<body>` 의 `touch-mode`)와 Viewer 의 `canSwapCtrlCmd` 규칙을 더한다. 읽은 적이 없으면 그 기능이 없는 오래된 Viewer 이므로 Control 로 넣는다. 저장소를 감쌀 수 없는 문서에서는 스크립트가 아무것도 걸지 않아 모든 키가 예전처럼 간다.
+    - **Caps Lock 상태.** Windows 는 Caps Lock 을 누를 때마다 그 상태를 켜고 끈다. 페이지는 막을 수 없다. Viewer 는 그 상태를 키·포인터·휠 프레임에 실어 보내고 Mac 은 그대로 대문자를 친다. 그래서 호스트가 Mac 인 동안 `KeyboardEvent`·`MouseEvent` 의 `getModifierState('CapsLock')` 이 거짓을 답하게 한다. 다른 이름(전체 화면 단축키가 AltGr 을 가려내는 `AltGraph` 등)은 엔진의 답을 그대로 넘긴다. 셸이 일부러 넣는 Caps Lock 상태(`window.__tailpilot.key` 의 비트 16)는 그대로 간다.
+    - **Mac 쪽에서 해 둘 것.** macOS 의 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 한다(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스). 꺼져 있으면 Control+Space 가 그냥 앱으로 간다. 설정의 안내문이 이것을 적는다. 안내문에 적은 메뉴 이름(「키보드」, 「키보드 단축키」, 「입력 소스」, 「이전 입력 소스 선택」 / `Select the previous input source`)은 macOS 27 의 키보드 설정에 든 한국어·영어 문구와 맞춰 보았다. 설정 화면을 열어 본 것은 아니다.
+    - **잃는 것.** 이 설정이 켜져 있는 동안 Windows 에서 Mac 으로 Caps Lock 을 보낼 수 없다(대문자는 Shift 로 친다). 이 PC 의 Caps Lock 표시등은 누를 때마다 바뀐다(한/영 키는 그렇지 않다). 한국어를 쓰지 않는 사용자에게도 기본으로 켜져 있어, 그 사용자의 Caps Lock 도 Control+Space 가 된다.
+    - **확인한 것.** jsdom 테스트(`shim/__tests__/key-remap.test.js`)가 원본의 키 처리를 줄여 옮긴 가짜 페이지로 원격에 나가는 프레임을 본다. 같은 것을 원본 v2.4.0 의 `web/input.js` 를 그대로 올린 jsdom 에서도 돌려, Viewer 가 맞바꾸든 아니든, 패널에서 바꾼 뒤든, 터치 Viewer 든 Mac 에 나가는 것이 Control+Space 인 것을 보았다. WebView2 에서 눌러 본 적은 없다. Caps Lock 과 한/영 키가 WebView2 에서 위에 적은 `code`·`key` 로 오는지, 뗌이 오는지는 원본의 처리(`hangulDegradedKeys`)에서 미루어 적은 것이다. 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지도 해 보지 않았다(호스트는 키 이벤트를 HID 단계에 넣는다).
+- **파일 보내기.** 파일을 원격으로 보내는 것은 원본 Viewer 다. TailPilot 은 파일을 읽거나 올리지 않고, Viewer 의 두 길이 막히지 않게만 한다.
+  - **붙여넣기.** Viewer 는 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)를 막지 않고 엔진의 `paste` 이벤트를 80ms 기다린다. 그 이벤트에 파일이 있으면 호스트에 올려 원격의 클립보드에 둔 다음 V 를 보낸다. 다른 단축키로 한 붙여넣기는 글자만 간다(그 길은 `navigator.clipboard` 를 읽고, shim 의 다리는 글자만 준다).
+    - 서로 다른 계열일 때는 그 단축키가 원격에서 붙여넣기가 아니다. Mac 의 ⌘V 는 Windows 에 Windows 키+V 로 도착한다. 「Ctrl 과 Cmd 맞바꾸기」가 켜져 있으면 ⌘V 가 Ctrl+V 로 도착하므로 파일을 올린 뒤의 붙여넣기가 원격에서 듣는다. v0.1.0 에서 Mac 의 파일이 Windows 에 붙지 않은 까닭이 이것이라고 본다(소스를 읽고, 원본의 `web/input.js` 를 jsdom 에 올려 프레임으로 확인했다).
+    - macOS 에서 ⌘V 가 WKWebView 의 붙여넣기가 되려면 앱 메뉴에 「Edit > Paste」가 있어야 한다. tauri 가 넣는 기본 메뉴에 있고, 앱은 그 메뉴를 끄거나 바꾸지 않는다. `src-tauri/src/tests.rs` 가 소스에서 그것을 지킨다.
+    - 원본의 한계가 그대로 있다. 올리는 동안 진행 표시가 없고 원격의 키 입력이 기다린다. 창이 포커스를 잃으면 취소된다. 10초 동안 전송이 멈추면 포기한다. 폴더는 붙여넣기로 가지 않는다.
+  - **끌어 놓기.** Viewer 는 창에 끌어 놓은 파일과 폴더를 DOM 의 `dragenter`·`dragover`·`drop` 으로 받아, 다운로드 폴더·바탕 화면·클립보드 가운데 놓은 곳이나 원격 화면에서 놓은 자리의 폴더로 올린다. 진행 표시와 취소가 있어 큰 파일에 맞다. tauri 는 기본으로 창에 끌어 놓은 것을 스스로 받아 창 이벤트로 바꾸고 페이지에는 주지 않는다(wry 0.58.2: macOS 에서는 WKWebView 의 끌어 놓기 메서드를 엔진에 넘기지 않고, Windows 에서는 WebView2 에 `SetAllowExternalDrop(false)` 를 걸고 드롭 대상을 바꿔 끼운다). 그래서 Viewer 창을 만들 때만 그 처리기를 끈다(`disable_drag_drop_handler`). 목록 창은 그대로 둔다. Viewer 창에 tauri 의 끌어 놓기 이벤트가 오지 않게 되지만 쓰는 곳이 없다. 네이티브 쪽에 남는 것은 하나다. macOS 에서 wry 는 처리기가 없어도 끌어 온 항목의 경로 목록을 읽고(창에 들어올 때와 놓을 때) 버린 다음 엔진에 넘긴다(wry 0.58.2 의 `drag_drop.rs`). 파일의 내용은 읽지 않고, 그 목록은 어디에도 전해지지 않는다.
+  - **받지 않은 드롭.** Viewer 는 연결됐고 파일일 때만 기본 동작을 막는다. 그 밖의 드롭은 엔진의 기본 동작으로 가서, 엔진이 그 파일의 주소(`file:`)로 창을 옮기거나 새 창으로 열려고 할 수 있다. 둘 다 위의 탐색 규칙과 새 창 규칙을 거친다. 그 주소는 호스트의 출처가 아니라 창에 뜨지 않고, 웹 주소가 아니라 기본 브라우저로도 넘어가지 않는다(`viewer/desktop.rs` 와 `viewer.rs` 의 테스트). 다른 앱에서 끌어 온 웹 링크를 놓았을 때 엔진이 그 주소로 가려 하면, 같은 규칙에 따라 창은 그대로 두고 기본 브라우저가 그 링크를 연다. 엔진이 받지 않은 드롭에 실제로 무엇을 하는지는 두 엔진 어디서도 해 보지 않았다.
+  - **넘어가는 것.** 호스트의 페이지가 받는 것은 사용자가 그 창에 붙여 넣거나 끌어 놓은 파일뿐이고, 브라우저로 그 호스트를 열었을 때와 같다. 폴더를 끌어 놓으면 그 안의 파일이 모두 호스트로 간다. LAN 모드(평문 HTTP)에서는 파일도 암호화 없이 간다.
+  - **만들지 않은 것.** 클립보드의 파일 목록을 네이티브로 읽어 페이지에 넘기거나 TailPilot 이 직접 올리는 길. 호스트의 페이지가 이 기기의 파일을 읽게 하는 새 입구가 되고, 원본의 올리기 절차를 따로 따라가야 한다. Android 에는 파일을 보내는 길이 없다(터치 Viewer 의 붙여넣기는 `paste` 이벤트를 거치지 않는다).
+  - **확인한 것.** 셸이 넣는 스크립트가 붙여넣기 단축키와 `paste`·`drop` 이벤트를 삼키지 않는다는 것은 jsdom 테스트(`shim/__tests__/files.test.js`)로 본다. 끌어 놓기 처리기를 껐을 때 두 엔진이 드롭을 페이지에 준다는 것은 tauri 2.13.1, tauri-runtime-wry 2.14.0, wry 0.58.2 의 코드를 읽은 것이다. 실제로 파일을 붙여 넣거나 끌어 놓아 본 적은 어느 OS 에서도 없다. WKWebView 와 WebView2 가 Finder·탐색기에서 복사한 파일을 80ms 안에 `paste` 이벤트의 `clipboardData.files` 로 주는지가 남은 가장 큰 물음이다.
 
 창 정책(Android, WebView 하나):
 
@@ -595,6 +636,9 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 | 새 Viewer 창의 기본 모양(12절) | 전체 화면 | 창 | — |
 | 페이지와 상관없이 전체 화면에서 나오는 길(7절) | 화면 위쪽의 제목 막대 | 페이지가 실패하면 저절로, 트레이 메뉴 「전체 화면 끝내기」 | 화면 가장자리를 쓸면 나오는 시스템 막대 |
 | 전체 화면 단축키와 안내(7절) | 없음(키는 모두 원격으로 간다) | Ctrl+Alt+Enter | 없음 |
+| Ctrl 과 Cmd 맞바꾸기(7절, 12절) | 설정으로 켠다(끄기 전까지 켜짐) | 설정으로 켠다(끄기 전까지 켜짐) | 없음 |
+| 원격 Mac 의 한/영 전환 키(7절, 12절) | 없음 | Caps Lock·한/영 키 → Control+Space(설정, 끄기 전까지 켜짐) | 없음 |
+| Viewer 로 파일 보내기(7절) | 붙여넣기, 끌어 놓기 | 붙여넣기, 끌어 놓기 | 없음 |
 | Viewer 의 영상 코덱 | 엔진의 기본값 | Edge 의 기본값(인자로 켜지 않는다) | 엔진의 기본값 |
 | Viewer 페이지 감시(7절) | 5초마다 묻고 20초 안에 답이 없으면 「연결 실패」 | 같다 | 열기 감시(문서가 20초 안에 뜨지 않으면 목록으로) |
 | 앱을 벗어났을 때의 원격 화면 | 창이 그대로 남는다 | 창이 그대로 남는다 | 작은 창(PIP)으로 남는다(설정으로 끌 수 있다) |
@@ -827,7 +871,7 @@ interface LocalHostStatus {
 
 ## 12. 권한과 설정 안내
 
-앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있고, 어떻게 닫든 본 것으로 기록한다. 「권한 및 설정」에는 앱의 설정도 같이 둔다. 데스크톱은 원격 화면 창을 여는 방식, Android 는 원격 화면을 작은 창(PIP)으로 남길지와 홈 화면 위젯 놓기다.
+앱이 OS 권한 창을 설명 없이 띄우지 않게 한다. 처음 실행하면 「시작하기 전에」 창을 한 번 보여 주고, 같은 내용을 언제든 「권한 및 설정」에서 다시 볼 수 있다. 창은 닫아도 앱을 쓸 수 있고, 어떻게 닫든 본 것으로 기록한다. 「권한 및 설정」에는 앱의 설정도 같이 둔다. 데스크톱은 원격 화면 창을 여는 방식과 Ctrl 과 Cmd 맞바꾸기, Windows 는 거기에 Caps Lock 으로 Mac 의 한/영 전환, Android 는 원격 화면을 작은 창(PIP)으로 남길지와 홈 화면 위젯 놓기다.
 
 ```ts
 type LanDiscovery = 'ask' | 'on' | 'off';
@@ -844,6 +888,8 @@ interface SetupStatus {
   lanDiscovery: LanDiscovery;
   viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 고른 값이 없으면 이 플랫폼의 기본값이 실린다. 모바일에서는 쓰이지 않는다
   pictureInPicture: boolean;        // Android 에서 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 다른 플랫폼에서는 쓰이지 않는다
+  swapCtrlCmd: boolean;             // 데스크톱에서 Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 모바일에서는 쓰이지 않는다
+  inputSourceKey: boolean;          // Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 다른 플랫폼에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }
 
@@ -858,6 +904,8 @@ interface HomeWidgetStatus {
 | `set_lan_discovery` | `{ mode: LanDiscovery }` | `SetupStatus` | `on` 으로 바꾸면 다음 탐색부터 같은 네트워크 검색을 한다 |
 | `set_viewer_window` | `{ mode: ViewerWindowMode }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 두 값이 아닌 인자는 거절한다. 모바일에서는 적어 두기만 한다 |
 | `set_picture_in_picture` | `{ enabled: boolean }` | `SetupStatus` | 다음에 호스트의 페이지가 뜰 때부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. Android 가 아닌 곳에서는 적어 두기만 한다 |
+| `set_swap_ctrl_cmd` | `{ enabled: boolean }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. 모바일에서는 적어 두기만 한다 |
+| `set_input_source_key` | `{ enabled: boolean }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. Windows 가 아닌 곳에서는 적어 두기만 한다 |
 | `mark_onboarding_seen` | — | `void` | |
 | `open_settings_target` | `{ target: SettingsTarget }` | `void` | OS 설정의 해당 화면을 연다. 주소는 셸 안의 고정 목록에서만 고른다 |
 | `home_widget_status` | — | `HomeWidgetStatus` | Android 8.0 미만이거나 홈 화면이 지원하지 않으면 `canPin` 이 거짓이다. 플러그인이 답하지 못해도 거짓이다 |
@@ -909,6 +957,26 @@ interface HomeWidgetStatus {
 - 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 Android 뿐이므로 첫 화면은 Android 에서만 보인다.
 - 사용자가 직접 연 「권한 및 설정」의 맨 위에 스위치 하나(「작은 창으로 계속 보기(PIP)」)로 보인다. 바꾸면 바로 `set_picture_in_picture` 로 저장한다. 저장하지 못하면 알리고 앞선 값을 다시 보인다. 저장하는 중에 다시 바꾸면 앞선 저장이 끝난 뒤에 마지막 값을 보낸다. 처음 실행 안내(「시작하기 전에」)에는 넣지 않는다.
 
+Ctrl 과 Cmd 맞바꾸기(`swapCtrlCmd`):
+
+- Mac 과 Windows·Linux 사이를 조종할 때 쓰던 단축키를 그대로 쓰게 한다. Mac 의 ⌘V 가 Ctrl+V 로, Windows 의 Ctrl+V 가 ⌘V 로 나간다. 바꾸는 일은 호스트가 내려준 Viewer 가 스스로 하고, 셸은 Viewer 창을 만들 때 그 Viewer 의 설정값만 적어 준다. 무엇이 어떻게 바뀌는지와 한계는 7절의 「키 설정」에 있다.
+- 기본값은 켜짐(`true`)이다. 이 설정이 생기기 전에 쓰인 `settings.json` 에는 키가 없으므로 그 사용자도 켜짐을 받는다. 그래서 v0.1.0 을 쓰던 사용자는 판을 올린 뒤 처음 여는 창부터 수식 키가 바뀌어 나간다. 파일에 적힌 값이 참·거짓이 아니면 그 필드만 기본값으로 읽고 파일은 그대로 둔다. 명령의 인자는 그렇게 읽지 않고 거절한다.
+- 끄면 v0.1.0 과 똑같다. 누른 수식 키가 그대로 간다(Mac 의 ⌘ 은 Windows 키로, Windows 의 Ctrl 은 Mac 의 Control 로).
+- 이미 열린 창은 바꾸지 않는다. 다음에 만드는 창부터 쓰이고, 호스트의 페이지가 새 창으로 여는 창도 그때의 값을 받는다. 한 창에서만 잠깐 바꾸려면 Viewer 의 패널에 있는 같은 이름의 항목을 쓴다(그 창이 새로 뜰 때 설정값으로 돌아온다).
+- 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 데스크톱의 Viewer 창뿐이라 첫 화면은 macOS, Windows, Linux 에서만 보인다. Viewer 는 Android 와 터치 화면에서 두 키를 바꾸지 않는다.
+- 사용자가 직접 연 「권한 및 설정」에서, 원격 화면 창 라디오 아래에 스위치 하나(「Ctrl 과 Cmd 맞바꾸기」 / `Swap Ctrl and Cmd`)로 보인다. 바꾸면 바로 `set_swap_ctrl_cmd` 로 저장한다. 저장하지 못하면 알리고(「단축키 설정을 바꾸지 못했습니다.」) 앞선 값을 다시 보인다. 저장하는 중에 다시 바꾸면 앞선 저장이 끝난 뒤에 마지막 값을 보낸다. 처음 실행 안내(「시작하기 전에」)에는 넣지 않는다.
+
+Caps Lock 으로 Mac 의 한/영 전환(`inputSourceKey`):
+
+- Windows 에서 Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 그 키 대신 Control+Space 를 Mac 에 보낸다. 동작과 한계는 7절의 「키 설정」에 있다.
+- Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 입력 소스가 바뀐다. 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다). 그래서 스위치의 안내문에 그 단축키의 이름과 찾아가는 길(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스)을 적는다.
+- 기본값은 켜짐(`true`)이고, 키가 없는 파일과 참·거짓이 아닌 값을 다루는 방식은 위와 같다.
+- 끄면 v0.1.0 과 똑같다. Caps Lock 과 한/영 키가 그대로 Mac 으로 가고, 이 PC 의 Caps Lock 상태도 같이 간다.
+- 이미 열린 창은 바꾸지 않는다. 다음에 만드는 창부터 쓰인다.
+- 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 Windows 의 Viewer 창뿐이라(다른 플랫폼에는 그 스크립트를 넣지 않는다) 첫 화면은 Windows 에서만 보인다. Mac 에서 Windows 를 조종할 때는 오른쪽 Option 이 이미 한/영으로 듣는다.
+- 「Ctrl 과 Cmd 맞바꾸기」 아래에 스위치 하나(「Caps Lock 으로 Mac 의 한/영 전환」 / `Switch the Mac’s input language with Caps Lock`)로 보인다. 바꾸면 바로 `set_input_source_key` 로 저장하고, 저장하지 못하면 알리고(「한/영 키 설정을 바꾸지 못했습니다.」) 앞선 값을 다시 보인다. 처음 실행 안내에는 넣지 않는다.
+- 두 설정을 바꾸는 명령은 다른 설정과 마찬가지로 첫 화면에만 허용한다. 호스트가 내려준 페이지는 부를 수 없다.
+
 홈 화면 위젯 놓기(`home_widget_status`, `add_home_widget`):
 
 - Android 의 홈 화면 위젯(8절)을 앱 안에서 놓는 길이다. 사용자가 직접 연 「권한 및 설정」에서, 작은 창 스위치 아래에 칸 하나(「홈 화면 위젯」)로 보인다. 위젯이 무엇을 보이는지와 장치 이름이 홈 화면에 그대로 보인다는 것을 적고, 버튼 「홈 화면에 위젯 추가」 / `Add widget to Home screen` 를 둔다. 처음 실행 안내에는 넣지 않고, Android 가 아닌 곳에서는 보이지 않는다(명령도 부르지 않는다).
@@ -929,8 +997,8 @@ interface HomeWidgetStatus {
 그 밖:
 
 - 설치 단계에서 막히는 것(macOS 의 확인되지 않은 개발자 경고, Windows SmartScreen, Galaxy 의 보안 위험 자동 차단)은 앱이 뜨기 전의 일이라 README 에 적는다.
-- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`version`, `onboardingSeenVersion`, `lanDiscovery`, `pictureInPicture`, 그리고 사용자가 골랐을 때만 `viewerWindow`). 쓰는 방식과 깨진 파일을 다루는 방식은 `hosts.json` 과 같다. 필드 하나가 없거나 모르는 값이면 그 필드만 기본값으로 읽는다.
-- 앱을 켤 때 `settings.json` 을 읽지 못하면(권한 없음 등) 기본값으로 뜨고 오류를 기록한다. 설정은 안내를 봤는지, 검색 여부, 원격 화면 창을 여는 방식, 작은 창으로 남길지뿐이라 그것 때문에 앱이 뜨지 않게 하지 않는다. `hosts.json` 은 다르다. 읽지 못한 채로 뜨면 다음 저장이 그 파일을 덮어쓸 수 있으므로 켜지 않는다.
+- 설정값은 앱 데이터 폴더의 `settings.json` 에 둔다(`version`, `onboardingSeenVersion`, `lanDiscovery`, `pictureInPicture`, `swapCtrlCmd`, `inputSourceKey`, 그리고 사용자가 골랐을 때만 `viewerWindow`). 쓰는 방식과 깨진 파일을 다루는 방식은 `hosts.json` 과 같다. 필드 하나가 없거나 모르는 값이면 그 필드만 기본값으로 읽는다.
+- 앱을 켤 때 `settings.json` 을 읽지 못하면(권한 없음 등) 기본값으로 뜨고 오류를 기록한다. 설정은 안내를 봤는지, 검색 여부, 원격 화면 창을 여는 방식, 작은 창으로 남길지, 키를 바꿔 보낼지뿐이라 그것 때문에 앱이 뜨지 않게 하지 않는다. `hosts.json` 은 다르다. 읽지 못한 채로 뜨면 다음 저장이 그 파일을 덮어쓸 수 있으므로 켜지 않는다.
 - 첫 화면은 `get_setup_status` 를 처음 한 번, 안내 창이 열려 있는 동안, 그리고 버튼을 누른 뒤에만 읽는다.
 - 안내와 알림의 문구는 한 문단에 한 가지만, 길어야 두 문장으로 쓴다. 사전(`src/i18n`)의 문구 안 줄바꿈이 문단을 가르고, 차례로 하는 일(Android 의 Tailscale 연결, 계정 전환 방법)은 한 줄이 한 단계인 번호 목록으로 보인다. 화면에 보이는 이름은 한국어는 낫표(「」), 영어는 굽은 따옴표(“”)로 감싸고, 첫 화면은 그 이름과 뒤에 붙은 조사를 줄 끝에서 가르지 않는다(`src/lib/prose.ts`). 두 사전의 문단 수와 이름 수가 같은지는 테스트가 본다.
 

@@ -29,6 +29,8 @@
     "allow-set-lan-discovery",
     "allow-set-viewer-window",
     "allow-set-picture-in-picture",
+    "allow-set-swap-ctrl-cmd",
+    "allow-set-input-source-key",
     "allow-mark-onboarding-seen",
     "allow-open-settings-target",
     "allow-home-widget-status",

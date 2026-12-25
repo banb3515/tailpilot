@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-input-source-key"
+description = "Enables the set_input_source_key command without any pre-configured scope."
+commands.allow = ["set_input_source_key"]
+
+[[permission]]
+identifier = "deny-set-input-source-key"
+description = "Denies the set_input_source_key command without any pre-configured scope."
+commands.deny = ["set_input_source_key"]

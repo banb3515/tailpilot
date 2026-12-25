@@ -27,6 +27,8 @@
   const ID_SOFT_KEYBOARD = 'softKeyboard';
   const ID_SCREEN = 'screen';
   const CLASS_FAILED = 'failed';
+  // 원본이 「Ctrl / Cmd 바꾸기」를 적어 두는 localStorage 키. 시작할 때 한 번 읽고 '1' 이면 켠다.
+  const SWAP_STORAGE_KEY = 'tailremote.swapCtrlCmd';
 
   // 앱이 작은 창(PIP)인 동안 <html> 에 붙이는 표시와, 그동안 무대 뒤에 이어지는 요소를 가리는 규칙.
   // 연결 상태를 알리는 카드는 남긴다. 원본 요소의 속성은 건드리지 않는다.
@@ -122,6 +124,7 @@
   }
 
   function start() {
+    applySwapSetting();
     exposeApi();
     install('peer tracking', installPeerTracking);
     install('state reporting', installStateReporting);
@@ -132,6 +135,18 @@
       install('webkit soft keyboard guard', installSoftKeyboardGuard);
     }
     if (isEnabled('hevcSmoothPatch')) install('hevc smooth patch', installHevcSmoothPatch);
+  }
+
+  // 설정(12절 swapCtrlCmd)을 원본의 저장 값으로 적는다. 원본은 그 값을 시작할 때 한 번만 읽으므로 가장 먼저
+  // 한다. 키를 바꿔 보내는 일은 원본이 한다. 셸이 값을 주지 않으면(모바일) 원본의 값을 건드리지 않는다.
+  function applySwapSetting() {
+    const keys = config.keys;
+    if (!keys || typeof keys.swapCtrlCmd !== 'boolean') return;
+    try {
+      win.localStorage.setItem(SWAP_STORAGE_KEY, keys.swapCtrlCmd ? '1' : '0');
+    } catch (error) {
+      debug('swap setting was not written', error);
+    }
   }
 
   function install(name, installer) {

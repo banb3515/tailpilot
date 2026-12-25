@@ -162,6 +162,12 @@ class MockBackend implements Backend {
       case COMMANDS.setPictureInPicture:
         this.setup.setPictureInPicture(booleanArg(args, 'enabled'));
         return this.setup.status(this.tailscale.read());
+      case COMMANDS.setSwapCtrlCmd:
+        this.setup.setSwapCtrlCmd(booleanArg(args, 'enabled'));
+        return this.setup.status(this.tailscale.read());
+      case COMMANDS.setInputSourceKey:
+        this.setup.setInputSourceKey(booleanArg(args, 'enabled'));
+        return this.setup.status(this.tailscale.read());
       case COMMANDS.markOnboardingSeen:
         return this.setup.markSeen();
       case COMMANDS.openSettingsTarget:

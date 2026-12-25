@@ -207,6 +207,9 @@ fn build_window(
 ) -> CommandResult<WebviewWindow> {
     ensure_capability(app, label, origin)?;
     let origin_url = parse_origin(origin)?;
+    // 키 설정(12절)은 창을 만드는 지금 읽는다. 장치의 첫 창도, 호스트의 페이지가 새 창으로 여는 창도 이 함수로
+    // 만들어지므로 둘 다 지금의 값을 받는다. 이미 만든 창에는 닿지 않는다.
+    let keys = shim::KeySettings::from(app.state::<AppState>().app_settings());
 
     let nav_app = app.clone();
     let nav_origin = origin_url.clone();
@@ -220,7 +223,11 @@ fn build_window(
         .title(title)
         .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
-        .initialization_script(shim::script_for_origin(origin))
+        .initialization_script(shim::script_for_origin(origin, keys))
+        // tauri 는 창에 끌어 놓은 것을 스스로 받아 창 이벤트로 바꾸고 페이지에는 주지 않는다. 원본의 파일 끌어 놓기
+        // (7절의 「파일 보내기」)가 들으려면 엔진이 받아야 하므로 이 창에서는 그 처리기를 끈다. 목록 창은 그대로 둔다.
+        // 페이지가 받지 않은 드롭은 엔진의 기본 동작으로 가고, 아래의 탐색과 새 창 처리기가 거른다.
+        .disable_drag_drop_handler()
         .on_navigation(move |target| allow_navigation(&nav_app, target, &nav_origin))
         .on_new_window(move |target, _features| {
             handle_new_window(
@@ -256,9 +263,17 @@ fn build_window(
     Ok(window)
 }
 
-/// 탐색은 이 창의 호스트 안에서만 허용하고, 그 밖의 주소는 기본 브라우저로 넘긴다.
+/// 이 창에 그대로 띄울 주소인가. 이 창의 호스트 출처이거나 `about:` 일 때뿐이다.
+///
+/// 창에 끌어 놓은 파일을 호스트의 페이지가 받지 않으면(연결되기 전, 파일이 아닌 것) 엔진은 그 파일의 주소
+/// (`file:`)로 창을 옮기려 한다. 그 주소는 어느 호스트의 출처와도 같지 않으므로 여기서 걸린다.
+fn stays_in_window(target: &Url, origin: &Url) -> bool {
+    target.origin() == origin.origin() || target.scheme() == "about"
+}
+
+/// 탐색은 이 창의 호스트 안에서만 허용하고, 그 밖의 웹 주소는 기본 브라우저로 넘긴다. 웹 주소가 아니면 열지 않는다.
 fn allow_navigation(app: &AppHandle, target: &Url, origin: &Url) -> bool {
-    if target.origin() == origin.origin() || target.scheme() == "about" {
+    if stays_in_window(target, origin) {
         return true;
     }
     open_external(app, target);
@@ -451,6 +466,61 @@ mod tests {
     use tailpilot_core::setup::{AppSettings, ViewerWindowMode};
 
     use super::*;
+
+    const DESK: &str = "https://desk.tail1234.ts.net:7443";
+    const LAN: &str = "http://192.168.0.10:7444";
+    /// 호스트의 페이지가 받지 않은 드롭(연결 전의 드롭, 파일이 아닌 것)에 엔진이 창을 옮기려 할 수 있는 주소.
+    const DROPPED: [&str; 8] = [
+        "file:///Users/tester/Documents/report.pdf",
+        "file:///C:/Users/tester/Documents/report.pdf",
+        "file://desk.tail1234.ts.net/share/report.pdf",
+        "file:///Users/tester/Documents/",
+        "data:text/html,<p>dropped</p>",
+        "blob:https://other.tail1234.ts.net:7443/0a1b2c3d",
+        "javascript:alert(1)",
+        "smb://192.168.0.10/share/report.pdf",
+    ];
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).expect("주소")
+    }
+
+    #[test]
+    fn navigation_stays_in_the_window_only_inside_the_host_origin() {
+        for origin in [DESK, LAN] {
+            let origin = url(origin);
+            for path in ["/", "/display/1", "/t/ABC123", "/?token=ABC123"] {
+                let target = origin.join(path).expect("경로");
+                assert!(stays_in_window(&target, &origin), "{target}");
+            }
+            assert!(stays_in_window(&url("about:blank"), &origin));
+        }
+        // 포트, 스킴, 호스트 가운데 하나만 달라도 다른 출처다.
+        let origin = url(DESK);
+        for other in [
+            "https://desk.tail1234.ts.net/",
+            "http://desk.tail1234.ts.net:7443/",
+            "https://other.tail1234.ts.net:7443/",
+            "https://desk.tail1234.ts.net.example.com:7443/",
+            LAN,
+        ] {
+            assert!(!stays_in_window(&url(other), &origin), "{other}");
+        }
+    }
+
+    #[test]
+    fn dropped_file_can_neither_load_in_the_viewer_window_nor_open_elsewhere() {
+        // 드래그 앤 드롭을 엔진에 맡겼으므로(`disable_drag_drop_handler`), 페이지가 받지 않은 드롭은 엔진의 기본 동작으로
+        // 간다. 탐색이든 새 창 요청이든 이 두 판단을 거치고, 둘 다 거절하면 창은 그대로이고 아무것도 열리지 않는다.
+        for origin in [DESK, LAN] {
+            let origin = url(origin);
+            for dropped in DROPPED {
+                let target = url(dropped);
+                assert!(!stays_in_window(&target, &origin), "{dropped}");
+                assert!(!is_web_address(&target), "{dropped}");
+            }
+        }
+    }
 
     #[test]
     fn new_window_opens_in_fullscreen_only_when_the_setting_says_so() {

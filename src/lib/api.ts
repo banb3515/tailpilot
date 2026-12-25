@@ -187,6 +187,16 @@ export function setPictureInPicture(enabled: boolean): Promise<SetupStatus> {
   return call<SetupStatus>(COMMANDS.setPictureInPicture, { enabled });
 }
 
+/** 데스크톱에서 Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지 정한다. 다음에 여는 창부터 쓰인다. */
+export function setSwapCtrlCmd(enabled: boolean): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.setSwapCtrlCmd, { enabled });
+}
+
+/** Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지 정한다. 다음에 여는 창부터 쓰인다. */
+export function setInputSourceKey(enabled: boolean): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.setInputSourceKey, { enabled });
+}
+
 export function markOnboardingSeen(): Promise<void> {
   return call<void>(COMMANDS.markOnboardingSeen);
 }

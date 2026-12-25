@@ -280,6 +280,16 @@ export const en = {
     'When you leave the app during a remote session, the remote screen stays in a small window.',
   'setup.pictureInPicture.changeFailed': 'Could not change the picture-in-picture setting.',
 
+  // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 에서 보인다
+  'setup.swapCtrlCmd.title': 'Swap Ctrl and Cmd',
+  'setup.swapCtrlCmd.hint':
+    'Keep using your own shortcuts between a Mac and Windows or Linux. ⌘V on a Mac is sent as Ctrl+V, and Ctrl+V on Windows is sent as ⌘V.\nApplies to windows you open from now on.',
+  'setup.swapCtrlCmd.changeFailed': 'Could not change the shortcut setting.',
+  'setup.inputSourceKey.title': 'Switch the Mac’s input language with Caps Lock',
+  'setup.inputSourceKey.hint':
+    'While you control a Mac, Caps Lock or the Han/Eng key sends Control+Space to it.\nIt only works while “Select the previous input source” (⌃Space) is turned on on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources. If it is off, the language does not change and Control+Space goes to the app on the Mac.\nApplies to windows you open from now on.',
+  'setup.inputSourceKey.changeFailed': 'Could not change the input language key setting.',
+
   // 홈 화면 위젯을 앱 안에서 놓기 (12절, Android)
   'setup.homeWidget.title': 'Home screen widget',
   'setup.homeWidget.hint':

@@ -21,9 +21,15 @@ const ONBOARDING_FIELD: &str = "onboardingSeenVersion";
 const LAN_DISCOVERY_FIELD: &str = "lanDiscovery";
 const VIEWER_WINDOW_FIELD: &str = "viewerWindow";
 const PICTURE_IN_PICTURE_FIELD: &str = "pictureInPicture";
+const SWAP_CTRL_CMD_FIELD: &str = "swapCtrlCmd";
+const INPUT_SOURCE_KEY_FIELD: &str = "inputSourceKey";
 
 /// 작은 창(PIP)으로 남기기는 끄기 전까지 켜져 있다.
 const PICTURE_IN_PICTURE_DEFAULT: bool = true;
+/// Ctrl 과 Cmd 맞바꾸기는 끄기 전까지 켜져 있다.
+const SWAP_CTRL_CMD_DEFAULT: bool = true;
+/// Caps Lock 으로 Mac 의 입력 소스 바꾸기는 끄기 전까지 켜져 있다.
+const INPUT_SOURCE_KEY_DEFAULT: bool = true;
 
 /// 앱이 쓰는 설정값. 사용자가 고르지 않은 칸은 기본값으로 채워져 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +42,12 @@ pub struct AppSettings {
     pub viewer_window: ViewerWindowMode,
     /// Android 에서 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 끄기 전까지 켜져 있다.
     pub picture_in_picture: bool,
+    /// 데스크톱에서 Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 끄기 전까지 켜져 있다.
+    /// 다음에 만드는 원격 화면 창부터 쓰인다.
+    pub swap_ctrl_cmd: bool,
+    /// Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 끄기 전까지 켜져 있다.
+    /// 다음에 만드는 원격 화면 창부터 쓰인다.
+    pub input_source_key: bool,
 }
 
 impl AppSettings {
@@ -70,6 +82,8 @@ struct StoredSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     viewer_window: Option<ViewerWindowMode>,
     picture_in_picture: bool,
+    swap_ctrl_cmd: bool,
+    input_source_key: bool,
 }
 
 /// 아무것도 고르지 않은 상태.
@@ -81,6 +95,8 @@ impl Default for StoredSettings {
             lan_discovery: LanDiscovery::default(),
             viewer_window: None,
             picture_in_picture: PICTURE_IN_PICTURE_DEFAULT,
+            swap_ctrl_cmd: SWAP_CTRL_CMD_DEFAULT,
+            input_source_key: INPUT_SOURCE_KEY_DEFAULT,
         }
     }
 }
@@ -95,6 +111,8 @@ impl StoredSettings {
                 .viewer_window
                 .unwrap_or(ViewerWindowMode::default_for(platform)),
             picture_in_picture: self.picture_in_picture,
+            swap_ctrl_cmd: self.swap_ctrl_cmd,
+            input_source_key: self.input_source_key,
         }
     }
 }
@@ -137,8 +155,8 @@ impl SettingsStore {
     ///
     /// 파일이 없거나 깨진 경우는 [`Self::load`] 가 이미 다룬다. 여기서 더 다루는 것은 그 밖의 실패
     /// (권한이 없다, `.bak` 으로 옮기지 못했다)다. 설정은 안내를 봤는지, 같은 네트워크 검색 여부,
-    /// 원격 화면 창을 여는 방식, 작은 창으로 남길지뿐이라, 그것 때문에 앱이 뜨지 않는 것보다 기본값으로
-    /// 뜨는 편이 낫다. 읽지 못한 파일은 건드리지 않는다.
+    /// 원격 화면 창을 여는 방식, 작은 창으로 남길지, 키를 바꿔 보낼지뿐이라, 그것 때문에 앱이 뜨지 않는 것보다
+    /// 기본값으로 뜨는 편이 낫다. 읽지 못한 파일은 건드리지 않는다.
     /// 나중에 설정을 바꾸면 같은 경로에 쓰기를 시도하고, 그것도 실패하면 그때 오류로 알린다.
     pub fn load_or_default(path: PathBuf) -> Self {
         Self::load(path.clone()).unwrap_or_else(|error| {
@@ -181,6 +199,22 @@ impl SettingsStore {
         })
     }
 
+    /// Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지 정한다. 다음에 만드는 창부터 쓰인다.
+    pub fn set_swap_ctrl_cmd(&mut self, enabled: bool) -> Result<(), StoreError> {
+        self.commit(StoredSettings {
+            swap_ctrl_cmd: enabled,
+            ..self.stored
+        })
+    }
+
+    /// Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지 정한다. 다음에 만드는 창부터 쓰인다.
+    pub fn set_input_source_key(&mut self, enabled: bool) -> Result<(), StoreError> {
+        self.commit(StoredSettings {
+            input_source_key: enabled,
+            ..self.stored
+        })
+    }
+
     /// 지금 버전의 안내를 본 것으로 적는다.
     pub fn mark_onboarding_seen(&mut self) -> Result<(), StoreError> {
         self.commit(StoredSettings {
@@ -219,6 +253,9 @@ fn decode(bytes: &[u8]) -> Result<StoredSettings, String> {
         viewer_window: known_value(&root, VIEWER_WINDOW_FIELD),
         picture_in_picture: known_value(&root, PICTURE_IN_PICTURE_FIELD)
             .unwrap_or(unset.picture_in_picture),
+        swap_ctrl_cmd: known_value(&root, SWAP_CTRL_CMD_FIELD).unwrap_or(unset.swap_ctrl_cmd),
+        input_source_key: known_value(&root, INPUT_SOURCE_KEY_FIELD)
+            .unwrap_or(unset.input_source_key),
     })
 }
 
@@ -233,542 +270,4 @@ fn encode(stored: StoredSettings) -> Result<Vec<u8>, StoreError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::Path;
-
-    use serde_json::json;
-
-    use super::*;
-    use crate::store::file::{BACKUP_SUFFIX, TEMP_SUFFIX, with_suffix};
-
-    const ALL_PLATFORMS: [Platform; 5] = [
-        Platform::Macos,
-        Platform::Windows,
-        Platform::Linux,
-        Platform::Android,
-        Platform::Ios,
-    ];
-
-    fn read_json(path: &Path) -> Value {
-        serde_json::from_slice(&fs::read(path).expect("읽기")).expect("JSON")
-    }
-
-    /// 이 플랫폼의 기본값이 아닌 쪽. 고른 값이 기본값과 다를 때를 확인하는 데 쓴다.
-    fn other_than_default(platform: Platform) -> ViewerWindowMode {
-        match ViewerWindowMode::default_for(platform) {
-            ViewerWindowMode::Fullscreen => ViewerWindowMode::Window,
-            ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
-        }
-    }
-
-    fn settings_path(dir: &tempfile::TempDir) -> PathBuf {
-        dir.path().join("settings.json")
-    }
-
-    fn write_json(path: &Path, value: Value) {
-        fs::write(path, value.to_string()).expect("쓰기");
-    }
-
-    #[test]
-    fn missing_file_loads_defaults_without_creating_it() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
-        assert_eq!(
-            store.settings(),
-            AppSettings {
-                onboarding_seen_version: 0,
-                lan_discovery: LanDiscovery::Ask,
-                viewer_window: ViewerWindowMode::Fullscreen,
-                picture_in_picture: true,
-            }
-        );
-        assert!(!store.settings().onboarding_seen());
-        assert!(!path.exists());
-        // 플랫폼을 따로 주지 않으면 이 빌드가 도는 플랫폼의 기본값이다.
-        let here = SettingsStore::load(path).expect("불러오기");
-        assert_eq!(here.settings(), AppSettings::default());
-        assert_eq!(
-            AppSettings::default(),
-            AppSettings::defaults_for(Platform::current())
-        );
-    }
-
-    #[test]
-    fn new_viewer_windows_open_in_fullscreen_on_macos_and_in_a_window_elsewhere() {
-        // Windows 의 전체 화면은 제목 막대가 없는 창이라, 고르지 않은 사용자에게는 창으로 연다.
-        assert_eq!(
-            ViewerWindowMode::default_for(Platform::Macos),
-            ViewerWindowMode::Fullscreen
-        );
-        for platform in [
-            Platform::Windows,
-            Platform::Linux,
-            Platform::Android,
-            Platform::Ios,
-        ] {
-            assert_eq!(
-                ViewerWindowMode::default_for(platform),
-                ViewerWindowMode::Window,
-                "{platform:?}"
-            );
-        }
-        for platform in ALL_PLATFORMS {
-            let dir = tempfile::tempdir().expect("임시 폴더");
-            let store = SettingsStore::load_on(settings_path(&dir), platform).expect("불러오기");
-            assert_eq!(
-                store.settings().viewer_window,
-                ViewerWindowMode::default_for(platform),
-                "{platform:?}"
-            );
-            assert_eq!(
-                store.settings(),
-                AppSettings::defaults_for(platform),
-                "{platform:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn viewer_window_the_user_chose_wins_over_the_platform_default() {
-        for platform in ALL_PLATFORMS {
-            for chosen in [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window] {
-                let dir = tempfile::tempdir().expect("임시 폴더");
-                let path = settings_path(&dir);
-                let mut store = SettingsStore::load_on(path.clone(), platform).expect("불러오기");
-                store.set_viewer_window(chosen).expect("저장");
-                assert_eq!(store.settings().viewer_window, chosen, "{platform:?}");
-
-                // 같은 파일을 어느 플랫폼에서 읽어도 고른 값이다.
-                for reader in ALL_PLATFORMS {
-                    let reloaded = SettingsStore::load_on(path.clone(), reader).expect("다시");
-                    assert_eq!(
-                        reloaded.settings().viewer_window,
-                        chosen,
-                        "{platform:?} → {reader:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn viewer_window_is_written_only_once_the_user_chose_it() {
-        // 고르지 않은 값을 적어 두면 그 값이 「고른 값」이 되어 기본값이 따라오지 못한다.
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load_on(path.clone(), Platform::Windows).expect("불러오기");
-        store.mark_onboarding_seen().expect("저장");
-        assert!(read_json(&path).get("viewerWindow").is_none());
-
-        // 기본값과 같은 값을 골라도 고른 것이므로 적는다.
-        let default = ViewerWindowMode::default_for(Platform::Windows);
-        store.set_viewer_window(default).expect("저장");
-        assert_eq!(read_json(&path)["viewerWindow"], json!("window"));
-        // 그 뒤에 다른 설정을 바꿔도 남는다.
-        store.set_lan_discovery(LanDiscovery::On).expect("저장");
-        assert_eq!(read_json(&path)["viewerWindow"], json!("window"));
-        let on_macos = SettingsStore::load_on(path, Platform::Macos).expect("다시");
-        assert_eq!(on_macos.settings().viewer_window, ViewerWindowMode::Window);
-    }
-
-    #[test]
-    fn picture_in_picture_is_on_until_the_user_turns_it_off() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        for platform in ALL_PLATFORMS {
-            assert!(
-                AppSettings::defaults_for(platform).picture_in_picture,
-                "{platform:?}"
-            );
-        }
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        assert!(store.settings().picture_in_picture);
-
-        store.set_picture_in_picture(false).expect("저장");
-
-        assert!(!store.settings().picture_in_picture);
-        assert_eq!(read_json(&path)["pictureInPicture"], json!(false));
-        let mut reloaded = SettingsStore::load(path.clone()).expect("다시 불러오기");
-        assert!(!reloaded.settings().picture_in_picture);
-        // 다시 켜도 파일에 남고, 다른 설정은 건드리지 않는다.
-        reloaded.set_picture_in_picture(true).expect("저장");
-        assert_eq!(read_json(&path)["pictureInPicture"], json!(true));
-        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Ask);
-        assert!(!reloaded.settings().onboarding_seen());
-    }
-
-    #[test]
-    fn file_written_before_the_picture_in_picture_setting_keeps_it_on() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        write_json(
-            &path,
-            json!({ "version": 1, "onboardingSeenVersion": 1, "lanDiscovery": "on" }),
-        );
-
-        let store = SettingsStore::load(path.clone()).expect("불러오기");
-
-        assert!(store.settings().picture_in_picture);
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
-        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
-    }
-
-    #[test]
-    fn picture_in_picture_value_that_is_not_a_boolean_falls_back_to_on() {
-        let unknown = [
-            json!("false"),
-            json!("off"),
-            json!(0),
-            json!(null),
-            json!([false]),
-            json!({ "enabled": false }),
-        ];
-        for value in unknown {
-            let dir = tempfile::tempdir().expect("임시 폴더");
-            let path = settings_path(&dir);
-            write_json(
-                &path,
-                json!({ "version": 1, "lanDiscovery": "off", "pictureInPicture": value.clone() }),
-            );
-
-            let store = SettingsStore::load(path.clone()).expect("불러오기");
-
-            assert!(store.settings().picture_in_picture, "{value}");
-            assert_eq!(store.settings().lan_discovery, LanDiscovery::Off, "{value}");
-            assert!(!with_suffix(&path, BACKUP_SUFFIX).exists(), "{value}");
-        }
-    }
-
-    #[test]
-    fn failed_picture_in_picture_write_keeps_the_previous_value_in_memory() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        // 파일 자리에 폴더를 두면 이름 바꾸기가 실패한다.
-        fs::create_dir(&path).expect("폴더 만들기");
-
-        let result = store.set_picture_in_picture(false);
-
-        assert!(matches!(result, Err(StoreError::Io { .. })));
-        assert!(store.settings().picture_in_picture);
-    }
-
-    #[test]
-    fn settings_survive_a_round_trip() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        let chosen = other_than_default(Platform::current());
-        store.set_lan_discovery(LanDiscovery::On).expect("저장");
-        store.mark_onboarding_seen().expect("저장");
-        store.set_viewer_window(chosen).expect("저장");
-        store.set_picture_in_picture(false).expect("저장");
-
-        let reloaded = SettingsStore::load(path).expect("다시 불러오기");
-        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::On);
-        assert_eq!(reloaded.settings().viewer_window, chosen);
-        assert!(!reloaded.settings().picture_in_picture);
-        assert_eq!(
-            reloaded.settings().onboarding_seen_version,
-            ONBOARDING_VERSION
-        );
-        assert!(reloaded.settings().onboarding_seen());
-    }
-
-    #[test]
-    fn file_has_a_version_and_camel_case_fields() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        store.set_lan_discovery(LanDiscovery::Off).expect("저장");
-
-        // 창을 여는 방식은 고른 적이 없어서 적지 않는다.
-        assert_eq!(
-            read_json(&path),
-            json!({
-                "version": 1,
-                "onboardingSeenVersion": 0,
-                "lanDiscovery": "off",
-                "pictureInPicture": true
-            })
-        );
-        store
-            .set_viewer_window(ViewerWindowMode::Fullscreen)
-            .expect("저장");
-        assert_eq!(
-            read_json(&path),
-            json!({
-                "version": 1,
-                "onboardingSeenVersion": 0,
-                "lanDiscovery": "off",
-                "viewerWindow": "fullscreen",
-                "pictureInPicture": true
-            })
-        );
-    }
-
-    #[test]
-    fn file_written_before_the_viewer_window_setting_gets_the_platform_default() {
-        // 이 설정이 생기기 전에 쓰인 파일에는 키가 없다. 그 사용자도 플랫폼의 기본값을 받는다.
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        write_json(
-            &path,
-            json!({ "version": 1, "onboardingSeenVersion": 1, "lanDiscovery": "on" }),
-        );
-
-        let store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
-        let on_windows = SettingsStore::load_on(path.clone(), Platform::Windows).expect("불러오기");
-
-        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
-        assert_eq!(
-            on_windows.settings().viewer_window,
-            ViewerWindowMode::Window
-        );
-        // 나머지 값은 그대로 읽고, 멀쩡한 파일을 백업으로 옮기지 않는다.
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
-        assert!(store.settings().onboarding_seen());
-        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
-    }
-
-    #[test]
-    fn viewer_window_change_is_written_and_keeps_the_other_settings() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        write_json(
-            &path,
-            json!({ "version": 1, "onboardingSeenVersion": 1, "lanDiscovery": "off" }),
-        );
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-
-        store
-            .set_viewer_window(ViewerWindowMode::Window)
-            .expect("저장");
-
-        assert_eq!(
-            read_json(&path),
-            json!({
-                "version": 1,
-                "onboardingSeenVersion": 1,
-                "lanDiscovery": "off",
-                "viewerWindow": "window",
-                "pictureInPicture": true
-            })
-        );
-        // 다시 전체 화면으로 돌려도 파일에 남는다.
-        store
-            .set_viewer_window(ViewerWindowMode::Fullscreen)
-            .expect("저장");
-        let reloaded = SettingsStore::load(path).expect("다시 불러오기");
-        assert_eq!(
-            reloaded.settings().viewer_window,
-            ViewerWindowMode::Fullscreen
-        );
-        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Off);
-    }
-
-    #[test]
-    fn failed_viewer_window_write_keeps_the_previous_value_in_memory() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
-        // 파일 자리에 폴더를 두면 이름 바꾸기가 실패한다.
-        fs::create_dir(&path).expect("폴더 만들기");
-
-        let result = store.set_viewer_window(ViewerWindowMode::Window);
-
-        assert!(matches!(result, Err(StoreError::Io { .. })));
-        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
-    }
-
-    #[test]
-    fn write_leaves_no_temporary_file_and_creates_missing_folders() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = dir.path().join("nested").join("settings.json");
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        store.mark_onboarding_seen().expect("저장");
-        assert!(path.is_file());
-        assert!(!with_suffix(&path, TEMP_SUFFIX).exists());
-    }
-
-    #[test]
-    fn unchanged_value_is_not_written() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        store.set_lan_discovery(LanDiscovery::Ask).expect("저장");
-        store.set_picture_in_picture(true).expect("저장");
-        assert!(!path.exists());
-
-        // 이미 고른 값을 다시 골라도 쓰지 않는다. 파일을 치워 두고 다시 생기는지로 확인한다.
-        store
-            .set_viewer_window(ViewerWindowMode::Window)
-            .expect("저장");
-        fs::remove_file(&path).expect("지우기");
-        store
-            .set_viewer_window(ViewerWindowMode::Window)
-            .expect("저장");
-        assert!(!path.exists());
-    }
-
-    #[test]
-    fn failed_write_keeps_the_previous_value_in_memory() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        let mut store = SettingsStore::load(path.clone()).expect("불러오기");
-        // 파일 자리에 폴더를 두면 이름 바꾸기가 실패한다.
-        fs::create_dir(&path).expect("폴더 만들기");
-
-        let result = store.set_lan_discovery(LanDiscovery::On);
-        assert!(matches!(result, Err(StoreError::Io { .. })));
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::Ask);
-        assert!(!with_suffix(&path, TEMP_SUFFIX).exists());
-    }
-
-    #[test]
-    fn corrupt_file_is_moved_to_bak_and_defaults_are_used() {
-        for content in ["not json", "[]", "\"on\"", ""] {
-            let dir = tempfile::tempdir().expect("임시 폴더");
-            let path = settings_path(&dir);
-            fs::write(&path, content).expect("쓰기");
-
-            let store = SettingsStore::load(path.clone()).expect("불러오기");
-            assert_eq!(store.settings(), AppSettings::default(), "{content}");
-            assert!(!path.exists(), "{content}");
-            let backup = with_suffix(&path, BACKUP_SUFFIX);
-            assert_eq!(fs::read_to_string(backup).expect("백업"), content);
-        }
-    }
-
-    #[test]
-    fn unreadable_file_does_not_stop_the_start_and_defaults_are_used() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        // 파일 자리에 폴더가 있으면 읽기가 「없음」도 「깨짐」도 아닌 오류로 끝난다(권한 오류와 같은 갈래).
-        fs::create_dir(&path).expect("폴더 만들기");
-        assert!(matches!(
-            SettingsStore::load(path.clone()),
-            Err(StoreError::Io { .. })
-        ));
-
-        let store = SettingsStore::load_or_default(path.clone());
-
-        assert_eq!(store.settings(), AppSettings::default());
-        // 읽지 못한 것은 건드리지 않는다.
-        assert!(path.is_dir());
-        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
-    }
-
-    #[test]
-    fn load_or_default_reads_a_healthy_or_missing_file_like_load() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        assert_eq!(
-            SettingsStore::load_or_default(path.clone()).settings(),
-            AppSettings::default()
-        );
-        assert!(!path.exists());
-
-        write_json(&path, json!({ "version": 1, "lanDiscovery": "off" }));
-        let mut store = SettingsStore::load_or_default(path.clone());
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::Off);
-        // 같은 파일에 이어서 쓴다.
-        store.mark_onboarding_seen().expect("저장");
-        let reloaded = SettingsStore::load(path).expect("다시 불러오기");
-        assert!(reloaded.settings().onboarding_seen());
-        assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Off);
-    }
-
-    #[test]
-    fn file_from_a_newer_version_is_backed_up_instead_of_overwritten() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        write_json(&path, json!({ "version": 99, "lanDiscovery": "on" }));
-
-        let store = SettingsStore::load(path.clone()).expect("불러오기");
-        assert_eq!(store.settings(), AppSettings::default());
-        assert!(with_suffix(&path, BACKUP_SUFFIX).is_file());
-    }
-
-    #[test]
-    fn unknown_or_missing_fields_fall_back_one_by_one() {
-        let dir = tempfile::tempdir().expect("임시 폴더");
-        let path = settings_path(&dir);
-        write_json(
-            &path,
-            json!({
-                "onboardingSeenVersion": 3,
-                "lanDiscovery": "sometimes",
-                "viewerWindow": "window",
-                "extra": true
-            }),
-        );
-        let store = SettingsStore::load(path.clone()).expect("불러오기");
-        assert_eq!(store.settings().onboarding_seen_version, 3);
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::Ask);
-        assert_eq!(store.settings().viewer_window, ViewerWindowMode::Window);
-        assert!(!with_suffix(&path, BACKUP_SUFFIX).exists());
-
-        write_json(&path, json!({ "version": 1, "lanDiscovery": "on" }));
-        let store = SettingsStore::load(path).expect("불러오기");
-        assert_eq!(store.settings().onboarding_seen_version, 0);
-        assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
-    }
-
-    #[test]
-    fn viewer_window_value_this_build_does_not_know_falls_back_to_the_platform_default() {
-        // 두 값 말고는 모르는 값이다. 대소문자가 다른 것, 글자가 아닌 것도 마찬가지다.
-        let unknown = [
-            json!("maximized"),
-            json!("Window"),
-            json!("FULLSCREEN"),
-            json!(""),
-            json!(1),
-            json!(true),
-            json!(null),
-            json!({ "mode": "window" }),
-        ];
-        for value in unknown {
-            let dir = tempfile::tempdir().expect("임시 폴더");
-            let path = settings_path(&dir);
-            write_json(
-                &path,
-                json!({ "version": 1, "lanDiscovery": "off", "viewerWindow": value.clone() }),
-            );
-
-            let store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
-            let on_windows =
-                SettingsStore::load_on(path.clone(), Platform::Windows).expect("불러오기");
-
-            assert_eq!(
-                store.settings().viewer_window,
-                ViewerWindowMode::Fullscreen,
-                "{value}"
-            );
-            assert_eq!(
-                on_windows.settings().viewer_window,
-                ViewerWindowMode::Window,
-                "{value}"
-            );
-            // 그 필드만 기본값으로 두고 나머지는 읽는다. 파일을 백업으로 옮기지 않는다.
-            assert_eq!(store.settings().lan_discovery, LanDiscovery::Off, "{value}");
-            assert!(!with_suffix(&path, BACKUP_SUFFIX).exists(), "{value}");
-        }
-    }
-
-    #[test]
-    fn older_onboarding_version_counts_as_not_seen() {
-        let seen = |version: u32| {
-            AppSettings {
-                onboarding_seen_version: version,
-                ..AppSettings::default()
-            }
-            .onboarding_seen()
-        };
-        assert!(!seen(0));
-        assert!(seen(ONBOARDING_VERSION));
-        assert!(seen(ONBOARDING_VERSION + 1));
-    }
-}
+mod tests;

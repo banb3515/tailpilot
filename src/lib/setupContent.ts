@@ -29,6 +29,22 @@ export function hasPictureInPicture(platform: SetupStatus['platform']): boolean 
 }
 
 /**
+ * Ctrl 과 Cmd 맞바꾸기를 고를 수 있는 플랫폼인가. 데스크톱이다.
+ * 바꾸는 일은 호스트가 내려준 페이지가 하는데, 그 페이지는 Android 와 터치 화면에서는 두 키를 바꾸지 않는다.
+ */
+export function hasCtrlCmdSwap(platform: SetupStatus['platform']): boolean {
+  return platform === 'macos' || platform === 'windows' || platform === 'linux';
+}
+
+/**
+ * Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꾸는 설정이 있는 플랫폼인가. Windows 뿐이다.
+ * Mac 에서 Windows 를 조종할 때는 오른쪽 Option 이 이미 한/영으로 듣는다.
+ */
+export function hasInputSourceKey(platform: SetupStatus['platform']): boolean {
+  return platform === 'windows';
+}
+
+/**
  * 홈 화면 위젯이 있는 플랫폼인가. Android 뿐이다.
  * 데스크톱에서는 Dock 메뉴와 트레이 메뉴, 점프 목록이 같은 「바로 연결」 목록을 보여 준다.
  */

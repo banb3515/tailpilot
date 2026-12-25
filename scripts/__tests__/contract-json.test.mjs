@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 실제 upstream/contract.json 을 지키는 테스트. 검사 스크립트는 where 만 보므로 value 는 여기서 붙잡는다:
-// 설계 문서 4절의 값과 같은지, 그리고 우리 쪽 파일(contract.rs, shim)이 같은 값을 쓰는지.
+// 설계 문서 4절의 값과 같은지, 그리고 우리 쪽 파일(contract.rs, shim, key-remap.js)이 같은 값을 쓰는지.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,9 +10,16 @@ import { collectItems, validateContract } from "../lib/contract-check.mjs";
 const REPO_ROOT = new URL("../../", import.meta.url);
 const CONTRACT_RS = "crates/tailpilot-core/src/contract.rs";
 const SHIM = "shim/viewer-shim.js";
+// Windows 에서 본체 뒤에 붙는 스크립트(Mac 의 입력 소스 전환 키). 원본의 값을 본체와 따로 가진다.
+const KEY_REMAP = "shim/key-remap.js";
 const PLIST_RS = "crates/tailpilot-core/src/local_host/plist.rs";
-// 값이 아니라 형식에 기대는 항목은 그 형식을 읽는 파일도 함께 가리킨다.
-const EXTRA_USED_BY = { "localHost.macos.infoPlist": [PLIST_RS] };
+// Viewer 창을 만드는 곳. 값이 아니라 Viewer 의 동작(끌어 놓기 이벤트를 DOM 으로 받는다)에 기댄다.
+const VIEWER_WINDOW_RS = "src-tauri/src/viewer/desktop.rs";
+// 값이 아니라 형식이나 동작에 기대는 항목은 그것을 읽는 파일도 함께 가리킨다.
+const EXTRA_USED_BY = {
+  "localHost.macos.infoPlist": [PLIST_RS],
+  "viewer.files.dropHandlers": [VIEWER_WINDOW_RS],
+};
 const HOST_TREES = ["macos/", "windows/", "linux/"];
 // 호스트가 내려주는 값이라 세 호스트 소스를 모두 봐야 하는 묶음.
 const HOST_SIDE_SECTIONS = ["ports", "addresses", "apiPaths", "deviceServiceId", "responses", "directAuth", "mdns"];
@@ -88,6 +95,34 @@ describe("upstream/contract.json", () => {
     expect(valueOf("localHost.downloadUrl")).toMatch(/^https:\/\//);
   });
 
+  it("holds what the key settings and file sending rely on (docs/ARCHITECTURE.md section 7)", () => {
+    expect(valueOf("viewer.keys.swapPreference")).toBe("tailremote.swapCtrlCmd");
+    expect(valueOf("viewer.keys.touchModeClass")).toBe("touch-mode");
+    expect(valueOf("viewer.keys.capsLockBit")).toBe(16);
+    expect(valueOf("viewer.keys.macControlSpace")).toEqual(["ControlLeft", "Space"]);
+    expect(valueOf("viewer.keys.swapRule")).toContain("canSwapCtrlCmd");
+    expect(valueOf("viewer.keys.inputSourceUnhandled")).toBeTruthy();
+    expect(valueOf("viewer.files.nativePaste")).toContain("clipboardData.files");
+    expect(valueOf("viewer.files.dropHandlers")).toEqual(["dragenter", "dragover", "drop"]);
+  });
+
+  it("names the key script wherever it reads an upstream value of its own", () => {
+    const usedByKeyRemap = items.filter((item) => item.usedBy.includes(KEY_REMAP)).map((item) => item.id);
+
+    expect(usedByKeyRemap.sort()).toEqual(
+      [
+        "apiPaths.status",
+        "responses.status.platform",
+        "viewer.keys.swapPreference",
+        "viewer.keys.swapRule",
+        "viewer.keys.touchModeClass",
+        "viewer.keys.capsLockBit",
+        "viewer.keys.macControlSpace",
+        "viewer.keys.inputSourceUnhandled",
+      ].sort(),
+    );
+  });
+
   it("holds the readiness fields of /api/status that the local host check reads", () => {
     for (const field of ["screenRecording", "accessibility", "networkError"]) {
       expect(valueOf(`responses.status.${field}`)).toBe(field);
@@ -96,7 +131,7 @@ describe("upstream/contract.json", () => {
 
   it("explains every item and points only at the files of ours that carry the contract", () => {
     for (const item of items) {
-      const allowed = [CONTRACT_RS, SHIM, ...(EXTRA_USED_BY[item.id] ?? [])];
+      const allowed = [CONTRACT_RS, SHIM, KEY_REMAP, ...(EXTRA_USED_BY[item.id] ?? [])];
 
       expect(item.purpose, item.id).toBeTruthy();
       for (const file of item.usedBy) expect(allowed, item.id).toContain(file);
@@ -237,6 +272,43 @@ describe("upstream/contract.json and our own files", () => {
     const unused = domIdValues().filter((id) => !shimSource.includes(`'${id}'`) && !shimSource.includes(`"${id}"`));
 
     expect(unused).toEqual([]);
+  });
+});
+
+describe("upstream/contract.json and the key scripts", () => {
+  const shimSource = readRepoFile(SHIM);
+  const keyRemapSource = readRepoFile(KEY_REMAP);
+  const quoted = (value) => `'${value}'`;
+
+  it("has the main shim write the storage key the contract names", () => {
+    expect(shimSource).toContain(quoted(valueOf("viewer.keys.swapPreference")));
+  });
+
+  it("has the key script use the contract's values and nothing else of the page", () => {
+    const [control, space] = valueOf("viewer.keys.macControlSpace");
+
+    for (const value of [
+      valueOf("viewer.keys.swapPreference"),
+      valueOf("viewer.keys.touchModeClass"),
+      valueOf("viewer.domIds.stage"),
+      valueOf("apiPaths.status"),
+      control,
+      space,
+    ]) {
+      expect(keyRemapSource, value).toContain(quoted(value));
+    }
+    // 호스트가 Mac 일 때만 돈다. 그 이름은 /api/status 의 platform 값 가운데 하나여야 한다.
+    expect(valueOf("responses.status.platform")).toContain("macos");
+    expect(keyRemapSource).toContain(quoted("macos"));
+    // 페이지의 다른 요소는 찾지 않는다.
+    const otherIds = domIdValues().filter((id) => id !== valueOf("viewer.domIds.stage"));
+    for (const id of otherIds) expect(keyRemapSource, id).not.toContain(quoted(id));
+  });
+
+  it("has the key script decide the swap by the rule the contract pins", () => {
+    // 원본의 canSwapCtrlCmd 와 같은 두 정규식이어야 한다(upstream/contract.json 의 viewer.keys.swapRule).
+    expect(keyRemapSource).toContain("/iPhone|iPad|iPod|Android/i");
+    expect(keyRemapSource).toContain("/Mac/i");
   });
 });
 

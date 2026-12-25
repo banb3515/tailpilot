@@ -13,7 +13,8 @@
   - 같은 문서에서 이미 실행됐다(`window.__tailpilot` 이 있다).
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 나머지와 Viewer 는 그대로 동작한다. 페이지로 예외를 던지지 않는다.
 - Viewer 에 요소를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다(아래 「작은 창」).
-- 넣는 것도 하나뿐이고 이 파일에는 없다. Windows 와 Linux 에서 셸이 이 파일 바로 뒤에 붙여 넣는 `fullscreen-shortcut.js` 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다. 포인터 입력을 받지 않고 스스로 사라진다(아래 「전체 화면 단축키와 안내」).
+- 넣는 것도 하나뿐이고 이 파일에는 없다. Windows 와 Linux 에서 셸이 이 파일 뒤에 붙여 넣는 `fullscreen-shortcut.js` 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다. 포인터 입력을 받지 않고 스스로 사라진다(아래 「전체 화면 단축키와 안내」).
+- 셸이 본체 뒤에 붙이는 스크립트는 둘이다. 순서는 설정, `viewer-shim.js`, `key-remap.js`(Windows 에서 설정 `inputSourceKey` 가 켜져 있을 때만), `fullscreen-shortcut.js`(Windows 와 Linux)다. 뒤의 둘은 본체가 만든 `window.__tailpilot` 을 보고 돌고, 본체의 안쪽을 쓰지 않는다. 넣는 플랫폼과 조건은 `src-tauri/src/shim.rs` 가 정한다.
 
 ## 읽는 설정
 
@@ -26,9 +27,10 @@
 | `features.webkitPatches` | WebKit 보정 두 가지(`engine` 이 `'webkit'` 일 때만) |
 | `features.hevcSmoothPatch` | HEVC 보정(엔진과 무관) |
 | `features.stats` | 스트림 정보를 읽는 `getStats()` 폴링 |
+| `keys.swapCtrlCmd` | 참·거짓이면 Viewer 의 「Ctrl / Cmd 바꾸기」 저장 값을 그렇게 적는다. 없으면(Android) 적지 않는다 |
 | `debug` | `true` 면 `console.debug` 로 기록을 남긴다 |
 
-기능은 값이 정확히 `true` 일 때만 켜진다. 상태 보고, `RTCPeerConnection` 추적, 키 주입, 나가기, 작은 창은 끄는 설정이 없다. `deviceId`, `platform` 은 읽지 않는다.
+기능은 값이 정확히 `true` 일 때만 켜진다. 상태 보고, `RTCPeerConnection` 추적, 키 주입, 나가기, 작은 창은 끄는 설정이 없다. `deviceId`, `platform` 은 읽지 않는다. `key-remap.js` 와 `fullscreen-shortcut.js` 는 설정에서 `debug` 만 읽는다. 둘을 넣을지는 셸이 스크립트를 붙이느냐로 정한다.
 
 ## 네이티브 다리
 
@@ -135,7 +137,47 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - `getModifierState('CapsLock')` 은 caps 비트를 따른다. 엔진이 `modifierCapsLock` 초기값을 무시하면 이벤트 객체의 메서드를 덮어써서 맞춘다.
 - 이벤트를 보냈으면 `true`, `#stage` 가 없거나 `code` 가 빈 값이면 `false` 를 돌려준다. 포커스는 옮기지 않는다.
 - 수식 키를 누른 상태를 원격에 전하려면 수식 키 자체의 `keydown`/`keyup` 도 순서대로 보내야 한다. 예: `MetaLeft` 누름 → `Tab` 누름 → `Tab` 뗌 → `MetaLeft` 뗌.
-- 이벤트를 보내는 동안에만 `window.__tailpilot.injecting` 이 참이다. 전체 화면 단축키가 이 값을 보고, 셸이 넣는 키는 단축키로 듣지 않는다. 그래서 Ctrl+Alt+Enter 도 이 입구로는 원격에 보낼 수 있다.
+- 이벤트를 보내는 동안에만 `window.__tailpilot.injecting` 이 참이다. 전체 화면 단축키와 `key-remap.js` 가 이 값을 보고, 이 입구로 넣는 키는 듣지 않는다. 그래서 Ctrl+Alt+Enter 도 Caps Lock 도 이 입구로는 원격에 보낼 수 있다.
+- 지금 이 입구를 쓰는 것은 `key-remap.js` 하나다(Control+Space 넣기). 셸은 부르지 않는다.
+
+### Ctrl 과 Cmd 맞바꾸기
+
+설정에 `keys.swapCtrlCmd` 가 참·거짓으로 있으면, 본체가 다른 어떤 일보다 먼저 `localStorage` 의 `tailremote.swapCtrlCmd` 를 `'1'`(참)이나 `'0'`(거짓)으로 적는다. 원본 Viewer(v2.3.0 이상)는 시작하면서 이 값을 한 번 읽어 「Ctrl / Cmd 바꾸기」를 켠다. 셸은 스크립트를 문서 시작 시점에 넣으므로 Viewer 의 어느 스크립트보다 먼저다.
+
+- 키를 바꿔 보내는 일은 Viewer 가 한다. 본체는 값 하나를 적을 뿐이고 키 이벤트에 손대지 않는다. 그래서 Viewer 가 이 컴퓨터의 붙여넣기 단축키를 알아보고 엔진의 `paste` 이벤트로 파일을 받는 길이 그대로다.
+- Viewer 는 보는 쪽과 호스트가 서로 다른 계열일 때만 바꾼다(Mac ↔ Windows·Linux). 같은 계열이면 값이 `'1'` 이어도 아무것도 바뀌지 않는다.
+- 문서가 뜰 때마다 설정값으로 덮어쓴다. 사용자가 Viewer 의 패널에서 바꾼 것은 그 문서가 떠 있는 동안에만 남는다. 같은 문서에서 본체가 두 번 실행돼도 다시 적지 않는다.
+- 값이 없거나 참·거짓이 아니면 적지 않는다. Android 의 설정에는 `keys` 가 없다(원본이 Android 에서는 바꾸지 않는다).
+- 적지 못해도(저장소를 쓸 수 없는 문서) 나머지 기능은 그대로 돈다.
+- 출처가 다른 문서와 하위 프레임에는 적지 않는다(본체가 돌지 않는다).
+
+### Mac 의 입력 소스 전환 키
+
+본체가 아니라 `key-remap.js` 에 있다. 셸이 Windows 에서만, 설정 `inputSourceKey` 가 켜져 있을 때만 본체 바로 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_input_source_key`). 설정이 꺼져 있거나 다른 플랫폼이면 코드가 아예 가지 않는다.
+
+Windows 키보드의 Caps Lock 과 한/영 키로는 원격 Mac 의 한/영이 바뀌지 않는다. 그래서 원격이 Mac 인 동안 그 두 키를 원본보다 먼저 삼키고, 대신 Control+Space(macOS 의 「이전 입력 소스 선택」)를 한 번 넣는다.
+
+- 다음 중 하나라도 해당하면 아무것도 하지 않는다.
+  - 이 문서에서 본체가 돌지 않았다(`window.__tailpilot` 이 없다).
+  - 같은 문서에서 이미 실행됐다(`window.__tailpilotKeyRemap` 이 있다).
+  - `localStorage` 를 쓸 수 없다. Viewer 가 Ctrl 과 Cmd 를 바꾸는지 따라갈 수 없으면 Mac 에 Command+Space 가 갈 수 있으므로, 그때는 아무것도 걸지 않는다.
+- **호스트의 OS.** 문서가 시작될 때 `fetch('/api/status', { cache: 'no-store' })` 를 한 번 보내 `platform` 을 읽는다. Viewer 가 스스로 하는 요청과 같다. 답을 받지 못하면(LAN 모드에서 토큰을 넣기 전의 401, 네트워크 오류) 2초 쉬었다가, 원격 화면에 키나 마우스 단추가 눌릴 때 다시 묻는다. 답을 알면 더 묻지 않는다. `platform` 이 `'macos'` 가 아니거나 아직 모르면 키도 Caps Lock 상태도 건드리지 않는다. 쿠키 없는 요청은 호스트가 인증 실패로 세지 않는다. 예전 토큰의 쿠키가 남아 있으면 창을 열 때의 이 요청이 한 번 세어진다(Viewer 의 요청에 더해서다. 한도는 1분에 5번이고, 호스트가 첫 답에서 그 쿠키를 지운다).
+- **듣는 키.** `event.code === 'CapsLock'` 이거나 `event.key === 'HangulMode'` 다. 한/영 키는 자판에 따라 `code` 가 `Lang1` 이거나 `AltRight` 라서 `key` 로 가린다. 한자 키(`HanjaMode`)와 일본어 자판의 가나 키(`KanaMode`)는 건드리지 않는다.
+  - 거는 곳: 캡처 단계의 `window` 의 `keydown`·`keyup`. `preventDefault()` 와 `stopImmediatePropagation()` 으로 삼킨다.
+  - 원본이 원격으로 보낼 수 있는 키일 때만 듣는다. 대상이 `#stage` 안이거나, 아무것도 포커스를 갖지 않았을 때(`<body>`, `<html>`, 문서)다. 토큰 입력란이나 패널 안의 요소에서 누른 것은 건드리지 않는다. `#stage` 가 없으면 삼키지 않는다.
+  - 원본보다 조금 넓게 듣는다. 원본은 포커스 없는 키를 패널이 열려 있거나 연결 안내(`#connection`)가 떠 있는 동안에는 보내지 않는데, 이 스크립트는 그 둘을 보지 않는다(그 요소들의 id 까지 알지 않으려는 것이다). 그래서 그때 누른 Caps Lock 도 Control+Space 가 된다. 원본이 보낼 키를 놓치는 일은 없다.
+  - 삼킨 키는 뗄 때까지 따라간다(`code` 마다 적어 둔다). 되풀이되는 `keydown` 과 그 `keyup` 도 삼킨다. 뗌이 다른 모습으로 오면(빈 `code` 등) 그대로 지나가지만, 원본은 누름을 받은 적 없는 키의 뗌을 보내지 않는다.
+  - 되풀이는 처음 누름을 삼키지 않았어도 삼킨다(다른 입력란에서 누른 채 원격 화면으로 옮겨 온 키, Mac 인 것을 알기 전에 누른 키). 넘기면 원본이 그것을 Caps Lock 누름으로 보낸다. 이렇게 삼킨 것은 적어 두지 않으므로 그 키의 `keyup` 은 원본으로 간다.
+  - Mac 인 것을 알기 전에 원본이 이미 받은 누름의 `keyup` 은 삼키지 않는다. 같은 키를 새로 누르면 앞선 기록을 지우고 다시 정한다.
+  - `window.__tailpilot.injecting` 이 참인 동안의 이벤트는 듣지 않는다.
+- **보내는 것.** 처음 누를 때 `window.__tailpilot.key` 를 네 번 부른다. 수식 키 누름, `Space` 누름, `Space` 뗌, 수식 키 뗌(마지막은 수식 비트 0)이다. 첫 호출이 `false` 면(`#stage` 가 없다) 거기서 멈춘다. Shift, Ctrl, Alt, Windows 키가 같이 눌렸으면 삼키기만 하고 보내지 않는다. `code` 가 `AltLeft`·`AltRight` 인 키 자신의 Alt 는 세지 않는다.
+- **Control 인가 Meta 인가.** Viewer 가 Ctrl 과 Cmd 를 바꾸는 중이면 `MetaLeft`(비트 8), 아니면 `ControlLeft`(비트 2)로 넣는다. 어느 쪽이든 Mac 이 받는 것은 Control 을 누른 Space 다. 바꾸는 중인지는 셋으로 안다.
+  - Viewer 가 가진 값: `Storage.prototype.getItem`·`setItem` 을 감싸 `localStorage` 의 `tailremote.swapCtrlCmd` 를 읽고 쓰는 것을 지켜본다. 읽은 값이 `'1'` 이면 켜짐, 쓰는 값이 `'1'` 이면 켜짐이다. 쓰기는 원래 함수를 부르기 전에 적어 둔다(Viewer 는 쓰기가 실패해도 메모리의 값을 이미 바꿨다). 한 번도 읽지 않았으면 꺼짐이다(그 기능이 없는 Viewer). 다른 키와 `sessionStorage` 는 보지 않고, 모든 호출을 그대로 넘긴다.
+  - 터치 Viewer 가 아닌가: `<body>` 에 `touch-mode` 클래스가 없다.
+  - 보는 쪽: `navigator.userAgent` 가 iPhone·iPad·iPod·Android 가 아니고 `navigator.platform` 이 Mac 이 아니다(Viewer 의 `canSwapCtrlCmd` 와 같은 정규식).
+- **Caps Lock 상태.** `KeyboardEvent.prototype.getModifierState` 와 `MouseEvent.prototype.getModifierState` 를 감싸, 호스트가 Mac 인 동안 `'CapsLock'` 에 거짓을 답한다. 휠과 포인터 이벤트는 `MouseEvent` 의 것을 물려받는다. 다른 이름은 엔진의 답을 그대로 넘긴다. 키 주입이 이벤트 객체에 직접 정의한 `getModifierState`(caps 비트 16)는 프로토타입보다 앞서므로 그대로 듣는다.
+- Viewer 에 요소도 스타일도 넣지 않는다. 네이티브 다리를 부르지 않는다.
+- Windows 는 Caps Lock 을 누를 때마다 이 PC 의 Caps Lock 을 켜고 끈다. 페이지는 막을 수 없다. 토큰 입력란처럼 브라우저가 직접 글자를 넣는 곳에는 그 상태가 그대로 듣는다.
 
 ### 나가기
 
@@ -164,7 +206,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 
 ### 전체 화면 단축키와 안내
 
-본체가 아니라 `fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 바로 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_fullscreen_shortcut`). macOS 와 Android 에는 넣지 않는다. 따로 둔 까닭은 둘이다. 넣지 않는 플랫폼에는 코드가 아예 가지 않고, 본체가 800줄을 넘지 않는다.
+본체가 아니라 `fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 뒤에(Windows 에서 `key-remap.js` 가 들면 그 뒤에) 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_fullscreen_shortcut`). macOS 와 Android 에는 넣지 않는다. 따로 둔 까닭은 둘이다. 넣지 않는 플랫폼에는 코드가 아예 가지 않고, 본체가 800줄을 넘지 않는다.
 
 Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. 그래서 호스트의 페이지가 무엇을 보이든 듣는 단축키 하나와, 그 단축키를 알리는 글을 둔다.
 
@@ -217,7 +259,13 @@ window.__tailpilot = Object.freeze({
 | 페이지 동작 | `[hidden]` 이 화면에서 감춰진다 | 상태 보고 |
 | 페이지 동작 | `new RTCPeerConnection()` 으로 연결을 만들고 `createOffer()` 를 프라미스 형태로 부른다 | 스트림 정보, WebKit 보정 |
 | 페이지 동작 | `#stage` 의 `keydown`/`keyup` 처리기가 `code`, 수식 키 플래그, `getModifierState('CapsLock')` 을 읽고 `isTrusted` 를 보지 않는다 | 키 주입 |
-| 페이지 동작 | 키를 DOM 의 `keydown`/`keyup` 으로 받는다(캡처 단계의 `window` 에서 먼저 삼킨 키는 원격으로 가지 않는다) | 전체 화면 단축키 |
+| 페이지 동작 | 키를 DOM 의 `keydown`/`keyup` 으로 받는다(캡처 단계의 `window` 에서 먼저 삼킨 키는 원격으로 가지 않는다) | 전체 화면 단축키, Mac 의 입력 소스 전환 키 |
+| DOM id | `stage` (`key-remap.js` 가 따로 가진다) | Mac 의 입력 소스 전환 키 |
+| 저장 값 | `localStorage` 의 `tailremote.swapCtrlCmd`. `'1'` 이면 켜짐. 시작할 때 `getItem` 으로 한 번 읽고 바꿀 때 `setItem` 으로 적는다 | Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키 |
+| 페이지 동작 | 켜 둔 값이고 `canSwapCtrlCmd(호스트의 OS, 터치 Viewer)` 일 때만 Control↔Meta 코드와 수식 비트 2↔8 을 바꾼다. 터치 Viewer 는 `<body>` 의 `touch-mode` 로 알린다 | Mac 의 입력 소스 전환 키 |
+| 페이지 동작 | 키·포인터·휠 이벤트의 `getModifierState('CapsLock')` 을 수식 바이트 16 으로 보낸다 | Mac 의 입력 소스 전환 키 |
+| 호스트 | `GET /api/status` 의 `platform` 이 Mac 에서 `'macos'` 다. Mac 호스트가 키 이름 `ControlLeft`·`Space` 를 알고 수식 비트 2 를 Control 로 넣는다 | Mac 의 입력 소스 전환 키 |
+| 페이지 동작 | 이 컴퓨터의 붙여넣기 단축키를 막지 않고 `paste` 이벤트의 파일을 올린다. 창에 끌어 놓은 파일을 `window` 의 `dragenter`/`dragover`/`drop` 으로 받는다 | (shim 이 하는 일은 없다. 막지 않을 뿐이다) |
 | 페이지 동작 | `navigator.clipboard.read`/`readText`/`writeText` 로 클립보드를 다룬다 | 클립보드 |
 | 페이지 동작 | `#viewer.requestFullscreen()`, `document.exitFullscreen()`, `document.fullscreenElement`, `document.fullscreenEnabled`, `fullscreenchange` 로 전체 화면을 다룬다 | 전체 화면 |
 | 페이지 동작 | `navigator.mediaCapabilities.decodingInfo({ type: 'webrtc', video })` 로 HEVC 를 판정한다 | HEVC 보정 |
@@ -242,6 +290,8 @@ window.__tailpilot = Object.freeze({
    window.__tailpilot.key('KeyA', false, 0);
    await navigator.clipboard.readText();            // 네이티브 클립보드 글자
    document.fullscreenEnabled;                      // 전체 화면 연결이 들어왔는지
+   localStorage.getItem('tailremote.swapCtrlCmd');  // '1' 이면 Ctrl 과 Cmd 맞바꾸기를 켜 둔 창이다
+   window.__tailpilotKeyRemap;                      // true 면 key-remap.js 가 들어왔다(Windows, 설정이 켜진 창)
    ```
 
 4. `window.__tailpilot` 이 없으면 위 「형태」의 네 조건을 차례로 본다. 가장 흔한 원인은 출처 불일치다.
@@ -264,13 +314,22 @@ pnpm vitest run shim
 | `patches.test.js` | SDP 줄 제거, `#softKeyboard` 보호, `decodingInfo` |
 | `key.test.js` | 키 이벤트 필드, `exit` |
 | `pip.test.js` | 작은 창인 동안 가리기와 되돌리기, 구조가 다르거나 엔진이 받지 않을 때 |
-| `shortcut.test.js` | `fullscreen-shortcut.js`: 단축키로 켜고 끄기, 원본에 닿지 않는 것, 단축키가 아닌 키, 셸이 넣은 키, 안내의 글·시간·모양, 본체가 없는 문서, 원문 제약 |
+| `shortcut.test.js` | `fullscreen-shortcut.js`: 단축키로 켜고 끄기, 원본에 닿지 않는 것, 단축키가 아닌 키, 셸이 넣은 키, 안내의 글·시간·모양, 본체가 없는 문서, 원문 제약. `key-remap.js` 를 같이 넣은 묶음으로 한 번 더 돈다 |
+| `swap.test.js` | Ctrl 과 Cmd 맞바꾸기: 값을 적는 때와 순서, 덮어쓰기, 값이 없거나 참·거짓이 아닐 때, 다른 출처와 하위 프레임, 저장소를 쓸 수 없을 때 |
+| `key-remap.test.js` | `key-remap.js`: Caps Lock 과 한/영 키가 Control+Space 로 나가는 것(Viewer 가 맞바꾸든 아니든, 패널에서 바꾼 뒤, 터치 Viewer, 오래된 Viewer), 삼키는 범위, 수식 키와 같이 눌렀을 때, Caps Lock 상태 가리기, 호스트를 알기 전과 Mac 이 아닐 때, 다시 묻기, 다른 스크립트와 같이 돌 때, 원문 제약 |
+| `files.test.js` | 파일 보내기를 막지 않는 것: 세 스크립트가 클립보드·끌어 놓기 이벤트를 듣지 않고, 플랫폼마다 넣는 묶음에서 붙여넣기 단축키와 `paste`·`drop` 이벤트가 기본 동작이 막히지 않은 채 원본에 닿는다 |
+| `fake-page.js` | 테스트가 아니다. 원본 v2.4.0 이 키와 포인터를 원격으로 보내는 부분(`web/app.js`, `web/input.js`, `web/input-soft-keyboard.js`)을 줄여 옮긴 것이고, `key-remap.test.js` 가 원격에 나가는 프레임을 보는 데 쓴다 |
 
 ## 알려진 한계
 
 - 다리로 주고받는 클립보드는 글자뿐이다. WebKit 에서는 `read()` 로 이미지를 읽지 않는다. 로컬 이미지 붙여넣기는 원본의 붙여넣기 이벤트 경로(실제 `⌘V`)로만 된다.
 - 키 주입은 `repeat` 을 항상 `false` 로 보낸다.
 - 전체 화면 단축키와 안내는 jsdom 에서만 확인했다. WebView2 에서 눌러 본 적이 없다. 원격에서 Ctrl+Alt+Enter 를 쓰는 프로그램에는 Windows 와 Linux 의 이 창으로 그 키를 보낼 수 없다.
+- Ctrl 과 Cmd 맞바꾸기는 통째로 바꾸는 것이다. 단축키마다 뜻을 옮기지 않는다. Windows 에서 Mac 을 조종할 때 진짜 Control(터미널의 Control+C 등)은 Windows 키 자리로 가는데, Windows 가 그 키의 조합을 대부분 스스로 쓴다. 그 창에서만 끄려면 Viewer 의 패널에 있는 같은 항목을 쓴다. v2.3.0 보다 오래된 호스트에서는 아무것도 바뀌지 않는다.
+- Mac 의 입력 소스 전환 키는 jsdom 에서만 확인했다(가짜 페이지와, 원본 v2.4.0 의 `web/input.js` 를 그대로 올린 jsdom). WebView2 에서 Caps Lock 과 한/영 키가 어떤 `code`·`key` 로 오는지, 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지는 해 보지 않았다. Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다).
+- 그 키가 켜져 있는 동안 Windows 에서 Mac 으로 Caps Lock 을 보낼 수 없고, 이 PC 의 Caps Lock 표시등은 누를 때마다 바뀐다. Shift, Ctrl, Alt, Windows 키와 같이 누른 Caps Lock 은 아무것도 보내지 않는다.
+- 원본이 「Ctrl / Cmd 바꾸기」의 조건이나 저장 방법을 바꾸면 `key-remap.js` 가 Mac 에 Command+Space 를 보낼 수 있다. `upstream/contract.json` 의 `viewer.keys.*` 가 검증한 태그에서 그것을 붙잡지만, 쓰는 사람의 호스트가 그보다 새 버전이면 TailPilot 을 고쳐 내기 전까지 그럴 수 있다. 그때는 설정에서 이 키를 끈다.
+- 파일은 shim 이 다루지 않는다. 붙여넣기와 끌어 놓기는 원본이 하고, 실제 창에서 해 본 적은 없다(계약 문서 7절의 「파일 보내기」).
 - 실제 TailRemote 호스트에 붙여 본 적은 없다. 창 없는 WKWebView(macOS 27.3)와 헤드리스 Chrome 에서 가짜 페이지로 각 기능이 엔진 위에서 동작하는 것까지만 확인했다.
 
 ## 출처

@@ -288,6 +288,8 @@ pub fn run() {
             setup::set_lan_discovery,
             setup::set_viewer_window,
             setup::set_picture_in_picture,
+            setup::set_swap_ctrl_cmd,
+            setup::set_input_source_key,
             setup::mark_onboarding_seen,
             setup::open_settings_target,
             home_widget::home_widget_status,

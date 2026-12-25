@@ -13,6 +13,9 @@ export const SHIM_SOURCE = readFileSync(SHIM_PATH, 'utf8');
 // 셸이 Windows 와 Linux 에서만 본체 뒤에 붙여 넣는 스크립트(전체 화면 단축키와 안내).
 export const SHORTCUT_PATH = path.join(TESTS_DIR, '..', 'fullscreen-shortcut.js');
 export const SHORTCUT_SOURCE = readFileSync(SHORTCUT_PATH, 'utf8');
+// 셸이 Windows 에서만, 설정이 켜져 있을 때만 본체 뒤에 붙여 넣는 스크립트(Mac 의 입력 소스 전환 키).
+export const KEY_REMAP_PATH = path.join(TESTS_DIR, '..', 'key-remap.js');
+export const KEY_REMAP_SOURCE = readFileSync(KEY_REMAP_PATH, 'utf8');
 
 // 실제 장치 주소가 아닌 자리 표시용 값이다.
 export const HOST_ORIGIN = 'https://desk.tail1234.ts.net:7443';
@@ -105,6 +108,7 @@ export function createViewer(options = {}) {
     handlers,
     load: () => window.eval(SHIM_SOURCE),
     loadShortcut: () => window.eval(SHORTCUT_SOURCE),
+    loadKeyRemap: () => window.eval(KEY_REMAP_SOURCE),
     argsFor: (command) => calls.filter((call) => call.command === command).map((call) => call.args),
     reports: () => calls.filter((call) => call.command === 'viewer_report').map((call) => call.args),
     lastReport: () => calls.filter((call) => call.command === 'viewer_report').at(-1)?.args,

@@ -9,8 +9,9 @@ TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote)(이하 원�
 | `scripts/check-upstream-contract.mjs` | 계약 항목이 원본 소스에 아직 있는지 검사한다 |
 | `crates/tailpilot-core/src/contract.rs` | 계약 값을 쓰는 우리 쪽 상수(주소, 경로, 토큰, mDNS, 이 기기의 호스트) |
 | `shim/viewer-shim.js` | 계약 값을 쓰는 우리 쪽 스크립트(Viewer 페이지의 DOM id 와 브라우저 API) |
+| `shim/key-remap.js` | 계약 값을 쓰는 또 하나의 스크립트(Windows 에서 Mac 의 입력 소스를 바꾸는 키). 본체와 따로 붙으므로 값을 따로 가진다 |
 
-원본의 값이 바뀌었을 때 고칠 곳은 `contract.rs` 와 `shim/viewer-shim.js` 두 파일로 한정한다. 값이 아니라 파일 형식이 바뀐 경우만 예외다. 지금은 호스트의 `Info.plist` 형식 하나이고, 그것을 읽는 곳은 `crates/tailpilot-core/src/local_host/plist.rs` 다.
+원본의 값이 바뀌었을 때 고칠 곳은 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js` 세 파일로 한정한다. 값이 아니라 파일 형식이나 동작이 바뀐 경우만 예외다. 지금은 둘이다. 호스트의 `Info.plist` 형식을 읽는 `crates/tailpilot-core/src/local_host/plist.rs` 와, Viewer 가 끌어 놓은 파일을 DOM 이벤트로 받는다는 데 기대어 창의 끌어 놓기 처리기를 끄는 `src-tauri/src/viewer/desktop.rs` 다.
 
 ## 검사 돌리기
 
@@ -30,7 +31,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 
 ## 항목
 
-값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js`, plist 는 `crates/tailpilot-core/src/local_host/plist.rs` 다.
+값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js`, 키 는 `shim/key-remap.js`, plist 는 `crates/tailpilot-core/src/local_host/plist.rs`, 창 은 `src-tauri/src/viewer/desktop.rs` 다.
 
 ### 주소와 포트
 
@@ -46,13 +47,13 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | 항목 | 값 | 쓰는 곳 | 깨지면 |
 | --- | --- | --- | --- |
 | `apiPaths.device` | `/api/device` | core | 프로브가 실패해 모든 장치가 목록에서 빠진다 |
-| `apiPaths.status` | `/api/status` | core | 장치 상세(모니터, 버전)를 못 읽는다 |
+| `apiPaths.status` | `/api/status` | core, 키 | 장치 상세(모니터, 버전)를 못 읽는다. Windows 에서는 호스트가 Mac 인지 알 수 없어 Caps Lock 으로 Mac 의 한/영을 바꾸지 못한다 |
 | `apiPaths.peers` | `/api/peers` | core | Android 에서 다른 장치를 못 찾는다(데스크톱은 Tailscale CLI 로 찾는다) |
 | `apiPaths.pairingPrefix` | `/t/` | core | LAN 모드 토큰 링크로 인증하지 못한다 |
 | `deviceServiceId` | `tailremote` | core | 호스트를 TailRemote 가 아니라고 판단한다 |
 | `responses.deviceFields` | `service`, `name`, `deviceType`, `viewing` | core | 장치 이름, 종류, 「보는 중」 표시가 빈다 |
 | `responses.deviceTypeValues` | `laptop`, `desktop` | core | 장치 아이콘이 틀린다 |
-| `responses.status.platform` | `macos`, `windows`, `linux` | core | 장치의 OS 표시가 빈다 |
+| `responses.status.platform` | `macos`, `windows`, `linux` | core, 키 | 장치의 OS 표시가 빈다. `macos` 라는 이름이 바뀌면 Caps Lock 으로 Mac 의 한/영을 바꾸지 못한다(키는 예전처럼 그대로 간다) |
 | `responses.status.displays` | `displays` | core | 모니터를 골라 열 수 없다 |
 | `responses.status.version` | `update.current` | core | 호스트 버전을 못 보여 준다 |
 | `responses.status.connections` | `connections` | core | 현재 연결 수를 못 보여 준다 |
@@ -127,7 +128,24 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | `viewer.pageApis.hevcDecodingInfo` | `mediaCapabilities.decodingInfo` | shim | HEVC 보정이 듣지 않는다(H.264 로 연결된다) |
 | `viewer.pageApis.stageKeyEvents` | `keydown`, `keyup`, `event.code`, `isTrusted` 검사 없음 | shim | 주입한 키를 Viewer 가 무시한다 |
 
-원본의 나머지(시그널링, 데이터 채널, 입력 프레임, 패널 UI)는 Viewer 가 알아서 하므로 계약에 넣지 않는다.
+### 키 설정과 파일 보내기
+
+Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기와 끌어 놓기(`docs/ARCHITECTURE.md` 7절의 「키 설정」과 「파일 보내기」)가 기대는 것이다. 이 묶음은 값뿐 아니라 Viewer 의 코드 모양(어떤 조건으로 바꾸는지, 언제 읽는지)까지 본다. TailPilot 이 그 일을 스스로 하지 않고 Viewer 가 하는 일에 맞춰 움직이기 때문이다. 그래서 원본이 코드를 다듬기만 해도 실패할 수 있고, 그때는 동작이 같은지 읽어 본 다음 `where` 만 고친다.
+
+| 항목 | 값 | 쓰는 곳 | 깨지면 |
+| --- | --- | --- | --- |
+| `viewer.keys.swapPreference` | localStorage 의 `tailremote.swapCtrlCmd`. `'1'` 이면 켜짐. 시작할 때 `getItem` 으로 한 번 읽고, 바꿀 때 `setItem` 으로 적는다 | shim, 키 | 설정 「Ctrl 과 Cmd 맞바꾸기」가 듣지 않는다. 읽는 방법이나 횟수가 바뀌면 키 가 Viewer 의 값을 잘못 알아 Mac 에 Command+Space 를 보낼 수 있다 |
+| `viewer.keys.swapRule` | 켜 둔 값이고 `canSwapCtrlCmd(호스트의 OS, 터치 Viewer)` 일 때만 바꾼다. Control↔Meta 코드와 수식 비트 2↔8 | 키 | 위와 같다. 조건이 바뀌면 키 가 같은 조건으로 고쳐질 때까지 Mac 에 Command+Space 가 갈 수 있다 |
+| `viewer.keys.touchModeClass` | `<body>` 의 `touch-mode` | 키 | 터치 화면이 달린 Windows PC 에서 Mac 에 Command+Space 가 갈 수 있다 |
+| `viewer.keys.capsLockBit` | `getModifierState('CapsLock')` → 수식 바이트 16 | 키 | 이 PC 의 Caps Lock 이 켜져 있으면 Mac 에 대문자가 쳐진다 |
+| `viewer.keys.macControlSpace` | Mac 호스트의 키 표에 `ControlLeft`, `Space`. 수식 비트 2 가 Control. 이벤트를 HID 단계에 넣는다 | 키 | Caps Lock 을 눌러도 Mac 의 입력 소스가 바뀌지 않는다 |
+| `viewer.keys.inputSourceUnhandled` | 원본이 Mac 의 입력 소스를 스스로 바꾸지 않는다 | 키 | (원본이 바꾸기 시작하면) Caps Lock 한 번에 두 번 바뀐다. 키 를 걷어 낸다 |
+| `viewer.files.nativePaste` | 이 컴퓨터의 붙여넣기 단축키를 막지 않고 `paste` 이벤트의 `clipboardData.files` 를 올린 뒤 V 를 보낸다 | shim | 복사한 파일과 이미지가 붙여넣기로 넘어가지 않는다(글자는 넘어간다) |
+| `viewer.files.dropHandlers` | `window` 의 `dragenter`·`dragover`·`drop`, 파일일 때만, 연결됐을 때만 | 창 | 창에 끌어 놓은 파일이 넘어가지 않는다 |
+
+`viewer.keys.*` 가운데 「Mac 에 Command+Space 가 갈 수 있다」고 적은 셋은 서둘러 본다. Mac 에서 Command+Space 는 Spotlight 를 연다. 급하면 설정 「Caps Lock 으로 Mac 의 한/영 전환」을 끄면 키 가 붙지 않는다. `viewer.files.*` 는 TailPilot 의 코드가 그 값을 쓰지 않는다. Viewer 가 파일을 그 길로 받는다는 사실에 기댈 뿐이라, 실패하면 README 와 설계 문서의 설명이 여전히 맞는지를 본다.
+
+원본의 나머지(시그널링, 데이터 채널, 입력 프레임의 형식, 패널 UI)는 Viewer 가 알아서 하므로 계약에 넣지 않는다.
 
 ## 검사가 실패했을 때
 
@@ -161,7 +179,8 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 ## 검사의 한계
 
 - 소스에 문자열이 있는지만 본다. 동작이 같은지는 보지 않으므로 위 3번(실제 접속 확인)을 건너뛰지 않는다.
-- 릴리스 호스트는 Viewer 를 하나로 묶고 줄인 `/app.js` 로 내려준다. 검사는 묶기 전 소스(`web/`)를 본다. shim 은 변수 이름이 아니라 DOM id 와 브라우저 API 에 기대므로 묶여도 영향이 없다.
+- 릴리스 호스트는 Viewer 를 하나로 묶고 줄인 `/app.js` 로 내려준다. 검사는 묶기 전 소스(`web/`)를 본다. shim 은 변수 이름이 아니라 DOM id 와 브라우저 API 에 기대므로 묶여도 영향이 없다. `shim/key-remap.js` 도 같다. 실행 중에 보는 것은 `localStorage` 의 `getItem`·`setItem` 호출과 그 키, `<body>` 의 클래스, `getModifierState` 호출, `/api/status` 의 답이고, `viewer.keys.*` 의 `where` 가 변수 이름으로 찾는 것은 그 동작이 어떤 조건에서 일어나는지를 붙잡기 위해서다.
+- `viewer.keys.*` 와 `viewer.files.*` 는 `testedTag` 의 소스에서만 확인한다. 쓰는 사람의 호스트는 그보다 새 버전일 수 있다. 새 원본이 「Ctrl / Cmd 바꾸기」의 조건을 바꾸면 TailPilot 을 고쳐 내기 전까지 그 호스트에서 Caps Lock 이 Command+Space 를 보낼 수 있다(감시 워크플로의 이슈가 먼저 알려 준다).
 - `name`, `id`, `url` 처럼 흔한 키는 혼자서는 확인할 수 없다. 같은 응답에만 있는 드문 키(`service`, `isVirtual`, `available`) 가까이에 있는지로 본다. 그래서 원본이 그 줄 묶음에 필드를 많이 끼워 넣으면 값이 그대로여도 실패할 수 있다. 그때는 `where` 의 글자 수 범위(`{0,500}` 등)만 늘린다. `/api/status` 최상위의 `name` 은 확인하지 않는다.
 - 찾는 문자열은 통신에 드러나는 값을 우선하지만, 일부는 원본의 변수·함수 이름(`remotePort`, `replyAuthError` 등)이나 오류 문구(`Authentication required.`)에 기댄다. 원본이 이름만 바꿔도 실패하며, 그때는 `where` 만 고친다.
 - `/api/peers` 와 `/api/device` 의 선택 필드(`latencyMs`, `networkPath`, `lastSeen`, `lan`)와 Tailscale CLI 의 출력 형식은 계약에 넣지 않았다. 없어도 동작하게 해석한다.
@@ -191,6 +210,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 - 항목의 `where` 가 모두 맞아야 그 항목이 통과한다.
 - 원본은 파일을 자주 쪼개고 옮긴다. 그래서 되도록 `dir` 로 범위를 잡고, 변수 이름보다 통신에 드러나는 문자열(경로, JSON 키, 쿠키 이름)을 찾는다. `web/index.html` 처럼 파일 자체가 계약일 때만 `file` 을 쓴다.
 - 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
-- `usedBy` 에는 `contract.rs` 와 `shim/viewer-shim.js` 만 쓴다. 값이 아니라 형식에 기대는 항목(`localHost.macos.infoPlist`)만 그 형식을 읽는 파일을 함께 적는다.
+- `usedBy` 에는 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js` 만 쓴다. 값이 아니라 형식이나 동작에 기대는 항목(`localHost.macos.infoPlist`, `viewer.files.dropHandlers`)만 그것에 기대는 파일을 함께 적는다. `pnpm test` 가 이 목록을 지킨다.
+- `shim/key-remap.js` 가 쓰는 값(`viewer.keys.*`, `viewer.domIds.stage`, `apiPaths.status`)을 고치면 그 파일 맨 위의 상수와, 원본의 키 처리를 줄여 옮긴 `shim/__tests__/fake-page.js` 도 같이 고친다.
 - `localHost` 묶음이나 `/api/status` 의 준비 상태 필드를 더하거나 고치면 `scripts/__tests__/fixtures/local-host-upstream.mjs`(계약을 만족하는 가짜 원본)와 `scripts/__tests__/contract-local-host.test.mjs` 의 표(사실을 하나씩 지웠을 때 실패해야 하는 항목)도 같이 고친다. `where` 한 줄이라도 표에 빠지면 테스트가 알려 준다.
 - 고친 뒤 `pnpm vitest run scripts` 와 `node scripts/check-upstream-contract.mjs <원본>` 을 돌린다.

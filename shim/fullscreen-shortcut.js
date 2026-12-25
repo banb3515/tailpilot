@@ -1,7 +1,7 @@
 /*
  * TailPilot Viewer shim: 전체 화면 단축키와 안내
  *
- * 셸이 Windows 와 Linux 에서만 본체(viewer-shim.js) 바로 뒤에 붙여 넣는다. macOS 와 Android 에는 넣지 않는다.
+ * 셸이 Windows 와 Linux 에서만 본체(viewer-shim.js) 뒤에 붙여 넣는다. macOS 와 Android 에는 넣지 않는다.
  * - 계약: docs/ARCHITECTURE.md 7절(「전체 화면에서 나오기」)
  * - 설명: shim/README.md 의 「전체 화면 단축키와 안내」
  *

@@ -100,6 +100,8 @@ fn setup_status_json_matches_the_typescript_shape() {
             "lanDiscovery": "ask",
             "viewerWindow": "fullscreen",
             "pictureInPicture": true,
+            "swapCtrlCmd": true,
+            "inputSourceKey": true,
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -230,6 +232,37 @@ fn picture_in_picture_in_the_status_follows_the_setting_on_every_platform() {
             !build_setup_status(&turned_off).picture_in_picture,
             "{platform:?}"
         );
+    }
+}
+
+#[test]
+fn key_settings_in_the_status_follow_the_settings_on_every_platform() {
+    // 화면이 어느 플랫폼에서 보일지는 첫 화면이 정한다. 셸은 어디서나 값을 싣는다.
+    let running = tailscale(TailscalePhase::Running);
+    for platform in ALL_PLATFORMS {
+        let untouched = build_setup_status(&inputs(platform, LanDiscovery::Ask, &running));
+        assert!(untouched.swap_ctrl_cmd, "{platform:?}");
+        assert!(untouched.input_source_key, "{platform:?}");
+        let swap_off = SetupInputs {
+            settings: AppSettings {
+                swap_ctrl_cmd: false,
+                ..AppSettings::defaults_for(platform)
+            },
+            ..inputs(platform, LanDiscovery::Ask, &running)
+        };
+        let status = build_setup_status(&swap_off);
+        assert!(!status.swap_ctrl_cmd, "{platform:?}");
+        assert!(status.input_source_key, "{platform:?}");
+        let input_source_off = SetupInputs {
+            settings: AppSettings {
+                input_source_key: false,
+                ..AppSettings::defaults_for(platform)
+            },
+            ..inputs(platform, LanDiscovery::Ask, &running)
+        };
+        let status = build_setup_status(&input_source_off);
+        assert!(status.swap_ctrl_cmd, "{platform:?}");
+        assert!(!status.input_source_key, "{platform:?}");
     }
 }
 
