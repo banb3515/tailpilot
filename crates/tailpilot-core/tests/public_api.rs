@@ -26,7 +26,7 @@ use tailpilot_core::tailscale::{
     self, AndroidVpnFacts, PollDecision, PollGate, TailnetSnapshot, TailscaleControlError,
     TailscaleError, TailscalePhase, TailscaleStatus,
 };
-use tailpilot_core::{Platform, contract, normalize_os};
+use tailpilot_core::{Platform, contract, normalize_os, text};
 
 const USER_AGENT: &str = "TailPilot-test/0.0";
 
@@ -58,6 +58,10 @@ fn spec_signatures_are_kept() {
     let _: fn(&mut Store, &str) -> Result<bool, StoreError> = Store::remove;
     let _: fn(&mut Store, &str, Option<String>) -> Result<bool, StoreError> = Store::set_alias;
     let _: fn(&mut Store, &str, u64) -> Result<bool, StoreError> = Store::touch_connected;
+
+    // 셸도 Viewer 페이지의 제목을 같은 함수로 다듬는다.
+    let _: fn(&str, usize) -> Option<String> = text::clean_display_text;
+    let _: usize = text::MAX_HOST_TEXT_CHARS;
 }
 
 #[test]

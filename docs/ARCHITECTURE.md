@@ -190,7 +190,7 @@ pub const TRAY_CLOSED_READ_INTERVAL: Duration;   // 60초
 - 원본과 같은 방식으로 Tailscale CLI 의 `status --json` 을 실행한다. LocalAPI 는 쓰지 않는다.
 - CLI 위치: macOS 는 `/Applications/Tailscale.app/Contents/MacOS/Tailscale`, `/Applications/Tailscale.localized/Tailscale.app/Contents/MacOS/Tailscale`, `/opt/homebrew/bin/tailscale`, `/usr/local/bin/tailscale`. Windows 는 `%ProgramFiles%\Tailscale\tailscale.exe`. Linux 는 `/usr/bin/tailscale`, `/usr/local/bin/tailscale`. 목록에 없으면 `PATH` 의 `tailscale`(절대 경로인 폴더만 본다).
 - 실행 환경: `TAILSCALE_BE_CLI=1`, `TERM=dumb`, 표준 입력은 닫는다. Windows 에서는 콘솔 창이 뜨지 않게 한다. 제한 시간 8초, 출력 4 MiB 까지.
-- 해석은 너그럽게 한다. 모든 필드는 없을 수 있고, 필수 필드(`DNSName`)가 없는 노드만 버린다. `BackendState` 가 `Running` 이 아니면 `NotRunning(state)`.
+- 해석은 너그럽게 한다. 모든 필드는 없을 수 있고, 필수 필드(`DNSName`)가 없는 노드만 버린다. `BackendState` 가 `Running` 이 아니면 `NotRunning(state)`. 피어의 `HostName` 은 그 기기가 스스로 정한 이름이므로 호스트가 알려 준 이름과 같은 규칙으로 다듬는다(아래 `text`).
 - Android 와 iOS 에서는 `snapshot()` 이 바로 `Unsupported` 를, `status()`·`connect()` 는 아무 능력도 없는 `unknown` 상태를 돌려준다. Android 의 실제 상태는 셸이 Kotlin 플러그인에서 얻은 값으로 `android_status` 를 불러 만든다.
 
 ### `probe`
@@ -214,8 +214,8 @@ impl Prober {
 - 시스템 프록시를 쓰지 않는다(`no_proxy`). 리다이렉트를 따라가지 않는다. 쿠키를 보내지 않는다.
 - `probe`: 연결 1.5초, 전체 2.5초. `details`: 전체 4초. `peers`: 전체 20초(호스트가 자기 피어를 직접 프로브하므로 오래 걸린다).
 - 호스트 JSON 은 너그럽게 해석한다. `service`, `name` 말고는 전부 없을 수 있다. 빈 문자열과 `null` 을 같게 본다.
-- 호스트가 알려 준 이름(장치, 모니터, `/api/peers` 의 줄)은 100자까지만 남긴다. 같은 네트워크 검색을 켜면 사용자가 고르지 않은 장치도 프로브하게 되고, 이 이름이 탐색 이벤트와 `hosts.json` 에 그대로 들어가기 때문이다.
-- 크레이트 안에서만 쓰는 읽기가 하나 더 있다. `/api/status` 에서 준비 상태 값(`platform`, `update.current`, `screenRecording`, `accessibility`, `displays` 의 개수, `networkError`)만 꺼내며, 이 기기의 호스트를 살필 때 쓴다(11절). 응답에 없는 값으로는 아무것도 단정하지 않는다.
+- 호스트가 알려 준 표시용 글(장치와 모니터의 이름, `platform`, `update.current`, `/api/peers` 줄의 `name`·`os`·`networkPath`·`lastSeen`)은 `text::clean_display_text` 로 다듬고 100자까지만 남긴다(아래 `text`). 다듬고 나서 남는 글자가 없으면 그 값이 없는 것과 똑같이 다룬다. 같은 네트워크 검색을 켜면 사용자가 고르지 않은 장치도 프로브하게 되고, 이 글이 탐색 이벤트와 `hosts.json`, 확인 창의 문장에 그대로 들어가기 때문이다. 모니터의 `id` 는 Viewer 경로를 만드는 값이라 받은 그대로 두고, 이름이 없어 대신 보일 때만 다듬는다.
+- 크레이트 안에서만 쓰는 읽기가 하나 더 있다. `/api/status` 에서 준비 상태 값(`platform`, `update.current`, `screenRecording`, `accessibility`, `displays` 의 개수, `networkError`)만 꺼내며, 이 기기의 호스트를 살필 때 쓴다(11절). 응답에 없는 값으로는 아무것도 단정하지 않는다. 글로 된 값은 위와 같이 다듬고, `networkError` 는 300자까지 남긴다.
 
 ### `mdns`
 
@@ -224,7 +224,7 @@ pub struct MdnsHost { pub name: Option<String>, pub os: Option<String>, pub addr
 pub async fn browse(duration: Duration) -> Result<Vec<MdnsHost>, MdnsError>;
 ```
 
-`_tailremote._tcp.local.` 을 지정한 시간 동안 찾는다. TXT 의 `url` 이 있으면 그것을, 없으면 `scheme`+`host`+`port` 를 주소로 쓴다. 이 기기가 광고한 서비스는 결과에서 뺀다. Android 에서는 `browse` 가 `Unsupported` 를 돌려준다.
+`_tailremote._tcp.local.` 을 지정한 시간 동안 찾는다. TXT 의 `url` 이 있으면 그것을, 없으면 `scheme`+`host`+`port` 를 주소로 쓴다. TXT 의 `name` 은 호스트가 알려 준 이름과 같은 규칙으로 다듬는다(아래 `text`). 이 기기가 광고한 서비스는 결과에서 뺀다. Android 에서는 `browse` 가 `Unsupported` 를 돌려준다.
 
 ### `store`
 
@@ -314,6 +314,25 @@ pub const ONBOARDING_VERSION: u32;   // 안내할 내용이 달라져 다시 보
 ```
 
 규칙은 12절에 있다. OS 설정 화면을 여는 주소는 core 가 아니라 셸이 가진다.
+
+### `text`
+
+```rust
+pub const MAX_HOST_TEXT_CHARS: usize = 100;
+pub fn clean_display_text(raw: &str, max_chars: usize) -> Option<String>;
+```
+
+다른 기기가 정한 표시용 글을 받아들이는 자리마다 거치는 함수 하나다. `probe`(호스트 응답), `mdns`(TXT 의 `name`), `tailscale`(피어의 `HostName`)이 100자 한도로 쓰고, 셸이 Viewer 페이지의 제목과 shim 이 보고한 글에 쓴다(7절).
+
+- 제어 문자(C0, C1: U+0000~001F, U+007F~009F)를 뺀다. 줄바꿈과 탭처럼 공백 구실을 하는 것은 공백으로 본다.
+- 글의 방향을 바꾸는 문자(U+061C, U+200E, U+200F, U+202A~202E, U+2066~2069)와 폭 없는 공백(U+200B, U+FEFF)을 뺀다.
+- 연결자(U+200D)와 비연결자(U+200C)는 두 글자 사이에 바로 끼어 있을 때만 하나 남긴다. 가족·직업 이모지를 잇고 페르시아어 같은 글의 맞춤법에 쓰이기 때문이다. 맨 앞, 맨 끝, 공백 옆, 겹친 것은 뺀다.
+- 이어진 공백을 빈칸 하나로 줄이고 앞뒤 공백을 지운다.
+- `max_chars` 글자까지만 남기고, 잘린 끝에 빈칸이나 연결자를 남기지 않는다. 글자는 코드 포인트로 세므로 이어 붙인 이모지나 결합 문자의 가운데에서 잘릴 수 있다.
+- 보이는 글자가 남지 않으면 `None` 이다. 부르는 쪽은 그 값이 없을 때와 똑같이 다룬다. 혼자서는 보이지 않는 문자(유니코드의 Default_Ignorable_Code_Point 와 점자 빈칸 U+2800. 예: 한글 채움 문자 U+3164, 낱말 잇기 U+2060)만 남은 글도 여기에 든다.
+- 위 목록에 없는 보이지 않는 문자는 보이는 글자와 섞여 있으면 그대로 남는다(이모지의 그림 모양 선택 U+FE0F 처럼 쓸모가 있는 것이 많다).
+
+사용자가 직접 붙이는 별칭에는 쓰지 않는다. 별칭은 사용자가 이 앱에 직접 입력한 글이라 앞뒤 공백을 지우고 길이만 줄인다.
 
 ## 6. 첫 화면과 셸 사이 (`src/` ↔ `src-tauri/`)
 
@@ -473,22 +492,24 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 
 | 명령 | 인자 | 결과 | 셸이 하는 일 |
 | --- | --- | --- | --- |
-| `viewer_report` | `{ phase, title, codec, width, height, fps }` | `void` | 글자는 제어 문자를 빼고 길이를 자르고, 숫자는 범위를 확인한다. 그 창이 처음 `connected` 가 되면 장치를 저장한다(6절) |
-| `viewer_clipboard_read` | — | `string` | 창이 앞에 있을 때만 읽는다. 클립보드에 글이 없으면 빈 문자열 |
-| `viewer_clipboard_write` | `{ text }` | `void` | 1 MiB 를 넘는 글은 거절한다 |
+| `viewer_report` | `{ phase, title, codec, width, height, fps }` | `void` | 글자는 호스트가 알려 준 이름과 같은 규칙으로 다듬고(5절 `text`. 제어 문자와 방향을 바꾸는 문자를 뺀다) 길이를 자르고, 숫자는 범위를 확인한다. 그 창이 처음 `connected` 가 되면 장치를 저장한다(6절) |
+| `viewer_clipboard_read` | — | `string` | 창이 앞에 있을 때만 읽는다(아니면 `notFound`). 클립보드에 글이 없으면 빈 문자열 |
+| `viewer_clipboard_write` | `{ text }` | `void` | 창이 앞에 있을 때만 쓴다(아니면 `notFound`). 1 MiB 를 넘는 글은 거절한다 |
 | `viewer_set_fullscreen` | `{ on: boolean }` | `void` | 데스크톱: 그 창을 전체 화면으로 바꾼다. Android: 시스템 막대를 숨기거나 되돌리고, 실제로 적용되지 않았으면 거절한다 |
 | `viewer_exit` | — | `void` | 데스크톱: 그 창을 닫는다. Android: 목록으로 돌아간다 |
 
 셸이 shim 을 부르는 함수: `window.__tailpilot.onNativeFullscreen(on)`, `window.__tailpilot.key(code, down, mods)`. 새로 뜬 문서는 전체 화면이 아니라고 알고 시작하므로, 전체 화면인 채로 페이지가 다시 뜨면(새로 고침, 인증 뒤 이동) 셸이 `onNativeFullscreen(true)` 로 알려 준다. 데스크톱은 페이지 로드가 끝났을 때와 사용자가 OS 버튼으로 전체 화면을 바꿨을 때, Android 는 새 문서의 shim 이 처음 상태를 보고했을 때 부른다.
 
-권한: Viewer 창마다 실행 중에 권한을 하나 만든다. 그 창 이름과 그 호스트 출처의 조합에만 위 다섯 명령을 허용한다(Android 는 `main` 창과 지금 연 호스트 출처의 조합). 각 명령은 호출한 WebView 의 현재 주소가 등록된 출처인지 다시 확인한다. 첫 화면용 명령은 `main` 창의 앱 자체 출처에만 허용한다.
+클립보드는 읽기와 쓰기 모두 그 창이 앞에 있을 때만 허용한다. 뒤에 열어 둔 호스트의 페이지가 이 기기의 클립보드를 계속 읽어 가거나 아무 때나 바꿔 놓지 못하게 하려는 것이고, 브라우저가 앞에 있지 않은 문서에 거는 조건과 같다. 셸이 쓰기를 거절하면 shim 은 페이지의 원래 `writeText` 로 넘어가고, 그것도 없거나 거절하면 프라미스를 거절한다(원본은 그때 자체 복사 안내를 띄운다). Android 는 창이 하나뿐이라 늘 앞에 있는 것으로 본다.
+
+권한: Viewer 창마다 실행 중에 권한을 하나 만든다. 그 창 이름과 그 호스트 출처의 조합에만 위 다섯 명령을 허용한다(Android 는 `main` 창과 지금 연 호스트 출처의 조합). 실행 중에 만든 권한은 지울 방법이 없으므로 같은 조합은 한 번만 만들고, 데스크톱은 닫힌 창의 이름을 다시 쓴다. 그래서 권한은 장치마다 창 수의 상한(16개)을 넘지 않는다. 각 명령은 호출한 WebView 의 현재 주소가 등록된 출처인지 다시 확인한다. 첫 화면용 명령은 `main` 창의 앱 자체 출처에만 허용한다.
 
 창 정책(데스크톱):
 
 - 탐색은 그 호스트 출처 안에서만 허용한다(`about:` 은 둔다). 다른 `http`/`https` 주소는 기본 브라우저로 넘기고, 그 밖의 형식은 열지 않는다.
 - 새 창 요청(`target=_blank` 의 `/display/<id>`)은 같은 호스트의 Viewer 창을 하나 더 연다. 그 경로의 창이 이미 있으면 앞으로 가져온다. 이 요청이 셸에 닿도록 opener 플러그인의 링크 가로채기 스크립트는 끈다(켜 두면 모든 WebView 에서 `target=_blank` 링크의 기본 동작이 막힌다).
 - 한 장치에 열 수 있는 창은 16개까지다. 넘는 요청은 열지 않는다(`notFound`). 호스트의 페이지가 `window.open` 으로 창을 끝없이 만들지 못하게 하려는 것이다.
-- 창 제목은 `document.title` 을 따르되 200자까지만 쓴다. `viewer://state` 로 나가는 제목도 같다.
+- 창 제목은 `document.title` 을 따르되 호스트가 알려 준 이름과 같은 규칙으로 다듬어(5절 `text`) 200자까지만 쓴다. `viewer://state` 로 나가는 제목도 같다.
 - LAN 모드에서 토큰이 있으면 첫 주소를 `/t/<토큰>` 으로 열어 호스트가 쿠키를 심게 한다. 그 장치의 창이 이미 있으면 그 창을 그 주소로 보낸다.
 - 다운로드는 그 호스트 출처가 주는 파일만 받는다. 다운로드 폴더에 두고, 호스트가 준 이름에 든 폴더는 버리고, 같은 이름이 있으면 `이름 (1).확장자` 처럼 번호를 붙인다.
 - Windows 에서는 WebView2 에 WebRTC H.265 수신과 소리 자동 재생을 켜는 인자를 넘기고(모든 창이 같은 값을 쓴다), Viewer 창의 클립보드 접근을 켜 둔다.

@@ -80,9 +80,17 @@ fn open_external(app: &AppHandle, url: &Url) {
     }
 }
 
+/// 창 이름과 호스트 출처의 조합마다 하나인 권한 이름.
+fn capability_id(label: &str, origin: &str) -> String {
+    format!("viewer-cap-{label}-{:016x}", hash_origin(origin))
+}
+
 /// 이 창이 맡은 호스트 출처에 한해서만 shim 명령을 허용하는 권한을 등록한다.
+///
+/// Tauri 에는 실행 중에 더한 권한을 지우는 방법이 없다. 그래서 같은 조합은 한 번만 등록하고,
+/// 데스크톱은 닫힌 창의 이름을 다시 써서 조합의 수가 장치마다 정해진 창 수를 넘지 않게 한다.
 fn ensure_capability(app: &AppHandle, label: &str, origin: &str) -> CommandResult<()> {
-    let id = format!("viewer-cap-{label}-{:016x}", hash_origin(origin));
+    let id = capability_id(label, origin);
     let state = app.state::<AppState>();
     if !state.viewers().mark_capability(&id) {
         return Ok(());
@@ -157,6 +165,38 @@ mod tests {
                 .iter()
                 .all(|permission| permission.starts_with("allow-viewer-"))
         );
+    }
+
+    #[test]
+    fn reopened_windows_do_not_add_capabilities() {
+        use crate::viewer_registry::{MAX_WINDOWS_PER_DEVICE, ViewerRegistry};
+
+        const ORIGIN: &str = "https://desk.tail1234.ts.net:7443";
+        let mut registry = ViewerRegistry::default();
+        let first = registry.allocate_label(ORIGIN);
+        registry.insert(&first, ORIGIN, None);
+        registry.mark_capability(&capability_id(&first, ORIGIN));
+        // 호스트의 페이지가 창을 하나 더 열고 그 창이 스스로 닫히는 일을 되풀이한다.
+        let mut added = 0;
+        for _ in 0..(MAX_WINDOWS_PER_DEVICE * 10) {
+            let label = registry.allocate_label(ORIGIN);
+            registry.insert(&label, ORIGIN, None);
+            if registry.mark_capability(&capability_id(&label, ORIGIN)) {
+                added += 1;
+            }
+            registry.remove(&label);
+        }
+        assert_eq!(added, 1, "추가 창의 권한은 처음 한 번만 만든다");
+    }
+
+    #[test]
+    fn capability_is_tied_to_both_the_window_and_the_host() {
+        let id = capability_id("viewer-a", "https://desk.tail1234.ts.net:7443");
+        assert_ne!(
+            id,
+            capability_id("viewer-b", "https://desk.tail1234.ts.net:7443")
+        );
+        assert_ne!(id, capability_id("viewer-a", "http://192.168.0.10:7444"));
     }
 
     #[test]

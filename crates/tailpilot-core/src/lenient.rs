@@ -5,9 +5,19 @@
 
 use serde_json::Value;
 
+use crate::text::{MAX_HOST_TEXT_CHARS, clean_display_text};
+
 /// 문자열 필드. 앞뒤 공백을 지우고, 빈 문자열과 `null` 은 없는 것으로 본다.
 pub(crate) fn string_field(value: &Value, key: &str) -> Option<String> {
     non_empty(value.get(key)?.as_str()?)
+}
+
+/// 다른 기기가 정한, 화면에 보일 글(이름, 플랫폼, 버전) 필드.
+///
+/// [`clean_display_text`] 로 다듬고 [`MAX_HOST_TEXT_CHARS`] 글자까지만 남긴다.
+/// 다듬고 나서 남는 글자가 없으면 [`string_field`] 의 빈 문자열처럼 없는 것으로 본다.
+pub(crate) fn display_text_field(value: &Value, key: &str) -> Option<String> {
+    clean_display_text(value.get(key)?.as_str()?, MAX_HOST_TEXT_CHARS)
 }
 
 /// 문자열 또는 숫자 필드를 문자열로 돌려준다(모니터 id 처럼 형식이 섞이는 값).
@@ -74,6 +84,27 @@ mod tests {
         assert_eq!(string_field(&value, "c").as_deref(), Some("x"));
         assert_eq!(string_field(&value, "d"), None);
         assert_eq!(string_field(&value, "missing"), None);
+    }
+
+    #[test]
+    fn display_text_is_cleaned_limited_and_missing_when_nothing_is_left() {
+        let long = "가".repeat(MAX_HOST_TEXT_CHARS * 3);
+        let value = json!({
+            "a": " De\u{202E}sk\n\u{200B}Top\u{0} ",
+            "b": "\u{200B}\u{202E}",
+            "c": "",
+            "d": null,
+            "e": 3,
+            "f": long
+        });
+        assert_eq!(display_text_field(&value, "a").as_deref(), Some("Desk Top"));
+        for missing in ["b", "c", "d", "e", "missing"] {
+            assert_eq!(display_text_field(&value, missing), None, "{missing}");
+        }
+        assert_eq!(
+            display_text_field(&value, "f").map(|text| text.chars().count()),
+            Some(MAX_HOST_TEXT_CHARS)
+        );
     }
 
     #[test]

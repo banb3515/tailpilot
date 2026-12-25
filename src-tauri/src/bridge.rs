@@ -3,6 +3,7 @@
 //! 호출하는 쪽은 호스트가 내려준 페이지다. 우리가 만든 페이지가 아니므로 모든 인자를
 //! 신뢰하지 않는 입력으로 다루고, 매번 호출한 창이 등록된 Viewer 인지 확인한다.
 
+use tailpilot_core::text::clean_display_text;
 use tauri::{Manager, Webview};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -18,14 +19,9 @@ const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
 const MAX_DIMENSION: f64 = 32_768.0;
 const MAX_FPS: f64 = 1_000.0;
 
+/// shim 이 보고한 글. 호스트가 알려 준 이름과 같은 규칙으로 다듬는다(제어·방향 문자를 빼고 길이를 줄인다).
 fn clean_text(value: Option<String>, max_chars: usize) -> Option<String> {
-    let text: String = value?
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(max_chars)
-        .collect();
-    let trimmed = text.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_string())
+    clean_display_text(&value?, max_chars)
 }
 
 fn clean_number(value: Option<f64>, max: f64) -> Option<u32> {
@@ -76,17 +72,45 @@ pub fn viewer_report(
     Ok(())
 }
 
-/// 이 기기의 클립보드 글을 Viewer 에 준다.
-/// 창이 앞에 있을 때만 허용해, 뒤에 열어 둔 호스트가 클립보드를 계속 읽어 가지 못하게 한다.
+/// 클립보드에 닿는 방향. 거절할 때의 안내 글만 다르다.
+#[derive(Debug, Clone, Copy)]
+enum ClipboardAccess {
+    Read,
+    Write,
+}
+
+/// 창이 앞에 있을 때만 클립보드를 내준다. 읽기와 쓰기에 같은 규칙을 쓴다.
+///
+/// 뒤에 열어 둔 호스트의 페이지가 이 기기의 클립보드를 계속 읽어 가거나 아무 때나 바꿔 놓지 못하게 한다.
+/// 브라우저도 앞에 있지 않은 문서의 클립보드 접근을 거절한다.
+fn require_focus(focused: bool, access: ClipboardAccess) -> CommandResult<()> {
+    if focused {
+        return Ok(());
+    }
+    let message = match access {
+        ClipboardAccess::Read => "창이 앞에 있을 때만 클립보드를 읽을 수 있습니다",
+        ClipboardAccess::Write => "창이 앞에 있을 때만 클립보드에 쓸 수 있습니다",
+    };
+    Err(CommandError::new(ErrorCode::NotFound, message))
+}
+
+/// 클립보드에 써도 되는가. 창이 앞에 있어야 하고 글이 상한([`MAX_CLIPBOARD_BYTES`])을 넘지 않아야 한다.
+fn check_clipboard_write(focused: bool, text: &str) -> CommandResult<()> {
+    require_focus(focused, ClipboardAccess::Write)?;
+    if text.len() > MAX_CLIPBOARD_BYTES {
+        return Err(CommandError::new(
+            ErrorCode::Internal,
+            "클립보드에 넣기에는 글이 너무 깁니다",
+        ));
+    }
+    Ok(())
+}
+
+/// 이 기기의 클립보드 글을 Viewer 에 준다. 창이 앞에 있을 때만 허용한다([`require_focus`]).
 #[tauri::command]
 pub fn viewer_clipboard_read(webview: Webview) -> CommandResult<String> {
     viewer::caller_origin(&webview)?;
-    if !viewer::is_focused(&webview) {
-        return Err(CommandError::new(
-            ErrorCode::NotFound,
-            "창이 앞에 있을 때만 클립보드를 읽을 수 있습니다",
-        ));
-    }
+    require_focus(viewer::is_focused(&webview), ClipboardAccess::Read)?;
     // 클립보드가 비었거나 글이 아닐 때도 읽기는 실패로 온다. 흔한 일이므로 빈 글로 돌려준다.
     // 여기서 거절하면 Viewer 가 붙여넣기 안내를 띄우는데, 빈 클립보드에는 맞지 않는 안내다.
     Ok(webview.clipboard().read_text().unwrap_or_else(|err| {
@@ -95,15 +119,11 @@ pub fn viewer_clipboard_read(webview: Webview) -> CommandResult<String> {
     }))
 }
 
+/// Viewer 가 준 글을 이 기기의 클립보드에 넣는다. 읽기와 같이 창이 앞에 있을 때만 허용한다.
 #[tauri::command]
 pub fn viewer_clipboard_write(webview: Webview, text: String) -> CommandResult<()> {
     viewer::caller_origin(&webview)?;
-    if text.len() > MAX_CLIPBOARD_BYTES {
-        return Err(CommandError::new(
-            ErrorCode::Internal,
-            "클립보드에 넣기에는 글이 너무 깁니다",
-        ));
-    }
+    check_clipboard_write(viewer::is_focused(&webview), &text)?;
     webview
         .clipboard()
         .write_text(text)
@@ -144,6 +164,45 @@ mod tests {
         assert_eq!(clean_text(Some("abcdef".into()), 3).as_deref(), Some("abc"));
         assert_eq!(clean_text(Some("   ".into()), 10), None);
         assert_eq!(clean_text(None, 10), None);
+    }
+
+    #[test]
+    fn clean_text_uses_the_same_rules_as_names_reported_by_hosts() {
+        // 제목은 호스트가 내려준 페이지가 정하고, 첫 화면의 목록에 보인다.
+        assert_eq!(
+            clean_text(Some("DE\u{202E}SK\n\u{200B}· Tail\u{0}Remote".into()), 50).as_deref(),
+            Some("DESK · TailRemote")
+        );
+        assert_eq!(clean_text(Some("\u{200B}\u{202E}".into()), 50), None);
+    }
+
+    #[test]
+    fn clipboard_is_refused_in_both_directions_while_the_window_is_in_the_background() {
+        // 뒤에 열어 둔 호스트의 페이지가 이 기기의 클립보드를 읽어 가거나 바꿔 놓으면 안 된다.
+        let read = require_focus(false, ClipboardAccess::Read).expect_err("읽기 거절");
+        let write = check_clipboard_write(false, "copied").expect_err("쓰기 거절");
+        assert_eq!(read.code, ErrorCode::NotFound);
+        assert_eq!(write.code, read.code, "쓰기도 읽기와 같은 종류로 거절한다");
+        assert_ne!(write.message, read.message);
+    }
+
+    #[test]
+    fn clipboard_is_allowed_while_the_window_is_in_front() {
+        assert!(require_focus(true, ClipboardAccess::Read).is_ok());
+        assert!(check_clipboard_write(true, "copied").is_ok());
+        assert!(check_clipboard_write(true, "").is_ok());
+    }
+
+    #[test]
+    fn oversized_clipboard_text_is_refused_even_in_front() {
+        let at_limit = "x".repeat(MAX_CLIPBOARD_BYTES);
+        assert!(check_clipboard_write(true, &at_limit).is_ok());
+        let too_long = "x".repeat(MAX_CLIPBOARD_BYTES + 1);
+        let refused = check_clipboard_write(true, &too_long).expect_err("거절");
+        assert_eq!(refused.code, ErrorCode::Internal);
+        // 뒤에 있는 창이면 길이를 보기 전에 거절한다.
+        let background = check_clipboard_write(false, &too_long).expect_err("거절");
+        assert_eq!(background.code, ErrorCode::NotFound);
     }
 
     #[test]

@@ -8,7 +8,8 @@ use serde_json::Value;
 use super::ProbeError;
 use super::parse::success_json;
 use crate::contract::status_fields;
-use crate::lenient::{bool_field, string_field};
+use crate::lenient::{bool_field, display_text_field};
+use crate::text::clean_display_text;
 
 /// 설명으로 남기는 오류 글의 최대 글자 수.
 const MAX_ERROR_CHARS: usize = 300;
@@ -31,21 +32,23 @@ pub(crate) struct HostReadiness {
 pub(super) fn parse_readiness(status: u16, body: &[u8]) -> Result<HostReadiness, ProbeError> {
     let json = success_json(status, body)?;
     // `/api/status` 에는 `service` 가 없다. 이름이 없는 응답은 TailRemote 가 아니라고 본다.
-    string_field(&json, status_fields::NAME).ok_or(ProbeError::NotTailRemote)?;
+    display_text_field(&json, status_fields::NAME).ok_or(ProbeError::NotTailRemote)?;
     Ok(HostReadiness {
-        platform: string_field(&json, status_fields::PLATFORM)
+        platform: display_text_field(&json, status_fields::PLATFORM)
             .map(|platform| platform.to_ascii_lowercase()),
         version: json
             .get(status_fields::UPDATE)
-            .and_then(|update| string_field(update, status_fields::UPDATE_CURRENT)),
+            .and_then(|update| display_text_field(update, status_fields::UPDATE_CURRENT)),
         screen_recording: bool_field(&json, status_fields::SCREEN_RECORDING),
         accessibility: bool_field(&json, status_fields::ACCESSIBILITY),
         display_count: json
             .get(status_fields::DISPLAYS)
             .and_then(Value::as_array)
             .map(Vec::len),
-        network_error: string_field(&json, status_fields::NETWORK_ERROR)
-            .map(|error| error.chars().take(MAX_ERROR_CHARS).collect()),
+        network_error: json
+            .get(status_fields::NETWORK_ERROR)
+            .and_then(Value::as_str)
+            .and_then(|error| clean_display_text(error, MAX_ERROR_CHARS)),
     })
 }
 
@@ -118,6 +121,41 @@ mod tests {
             "update": { "current": "" }
         }));
         assert_eq!(parse_readiness(200, &json), Ok(HostReadiness::default()));
+    }
+
+    #[test]
+    fn text_from_the_host_is_cleaned_before_it_is_shown() {
+        // 버전과 오류 글은 이 기기의 호스트 항목에 그대로 보인다.
+        let json = body(json!({
+            "name": "Desk",
+            "platform": "mac\u{202E}OS\n",
+            "networkError": "Tailscale\nis \u{202E}reconnecting.\u{0}",
+            "update": { "current": "2.4.0\u{200B}" }
+        }));
+        let readiness = parse_readiness(200, &json).expect("해석");
+        assert_eq!(readiness.platform.as_deref(), Some("macos"));
+        assert_eq!(readiness.version.as_deref(), Some("2.4.0"));
+        assert_eq!(
+            readiness.network_error.as_deref(),
+            Some("Tailscale is reconnecting.")
+        );
+    }
+
+    #[test]
+    fn text_with_nothing_visible_stays_unknown() {
+        let invisible = " \u{200B}\u{202E}\u{0} ";
+        let json = body(json!({
+            "name": "Desk",
+            "platform": invisible,
+            "networkError": invisible,
+            "update": { "current": invisible }
+        }));
+        assert_eq!(parse_readiness(200, &json), Ok(HostReadiness::default()));
+        // 이름은 `details` 와 같은 규칙으로 본다. 보이는 글자가 없으면 이름이 없는 응답이다.
+        assert_eq!(
+            parse_readiness(200, &body(json!({ "name": invisible }))),
+            Err(ProbeError::NotTailRemote)
+        );
     }
 
     #[test]

@@ -110,8 +110,6 @@ struct ViewerEntry {
 pub struct ViewerRegistry {
     entries: HashMap<String, ViewerEntry>,
     capabilities: HashSet<String>,
-    #[cfg(any(desktop, test))]
-    next_serial: u64,
 }
 
 impl ViewerRegistry {
@@ -202,6 +200,7 @@ impl ViewerRegistry {
     }
 
     /// 실행 중 권한은 한 번만 등록한다. 처음 보는 이름이면 `true`.
+    /// 권한 이름은 창 이름에서 나오고, 데스크톱의 창 이름은 닫힌 것을 다시 쓰므로 장치마다 끝이 있다.
     pub fn mark_capability(&mut self, id: &str) -> bool {
         self.capabilities.insert(id.to_string())
     }
@@ -210,14 +209,25 @@ impl ViewerRegistry {
 /// 데스크톱에서만 쓰는 부분. 장치마다 창이 여럿일 수 있고, 창의 전체 화면은 OS 가 바꾸기도 한다.
 #[cfg(any(desktop, test))]
 impl ViewerRegistry {
-    /// 장치의 첫 창은 출처에서 정해지는 이름을, 추가 창은 일련번호를 붙인 이름을 받는다.
-    pub fn allocate_label(&mut self, origin: &str) -> String {
+    /// 장치의 첫 창은 출처에서 정해지는 이름을, 추가 창은 번호를 붙인 이름을 받는다.
+    ///
+    /// 번호는 지금 열려 있지 않은 것 가운데 가장 작은 것이다. 닫힌 창의 이름을 다시 쓰므로 한 장치의
+    /// 이름은 [`MAX_WINDOWS_PER_DEVICE`] 개를 넘지 않는다. 이름마다 실행 중 권한을 하나 만들고 그 권한은
+    /// 지울 방법이 없어서, 호스트의 페이지가 창을 열고 닫기를 되풀이해도 권한이 쌓이지 않게 하려는 것이다.
+    pub fn allocate_label(&self, origin: &str) -> String {
         let base = format!("{VIEWER_LABEL_PREFIX}{:016x}", hash_origin(origin));
         if !self.entries.contains_key(&base) {
             return base;
         }
-        self.next_serial += 1;
-        format!("{base}-{}", self.next_serial)
+        let mut serial: usize = 1;
+        loop {
+            let label = format!("{base}-{serial}");
+            // 열린 창은 유한하므로 빈 번호가 반드시 나온다.
+            if !self.entries.contains_key(&label) {
+                return label;
+            }
+            serial += 1;
+        }
     }
 
     /// 그 장치에 창을 하나 더 열어도 되는가([`MAX_WINDOWS_PER_DEVICE`]).
@@ -241,7 +251,7 @@ impl ViewerRegistry {
         labels
     }
 
-    /// 문서 제목을 창의 제목으로 적는다. 길이는 [`MAX_TITLE_CHARS`] 까지만 남긴다.
+    /// 문서 제목을 창의 제목으로 적는다. 적기 전에 [`limit_title`] 로 다듬는다.
     pub fn set_title(&mut self, label: &str, title: &str) -> Option<ViewerState> {
         let entry = self.entries.get_mut(label)?;
         entry.state.title = Some(limit_title(title));
@@ -267,10 +277,11 @@ impl ViewerRegistry {
     }
 }
 
-/// 문서 제목을 상한까지만 남긴다. 데스크톱에서 창 제목과 첫 화면으로 가는 알림에 쓰기 전에 거친다.
+/// 문서 제목을 다듬고 상한([`MAX_TITLE_CHARS`])까지만 남긴다. 호스트가 알려 준 이름과 같은 규칙이다.
+/// 데스크톱에서 창 제목과 첫 화면으로 가는 알림에 쓰기 전에 거친다. 남는 글자가 없으면 빈 제목이다.
 #[cfg(any(desktop, test))]
 pub fn limit_title(title: &str) -> String {
-    title.chars().take(MAX_TITLE_CHARS).collect()
+    tailpilot_core::text::clean_display_text(title, MAX_TITLE_CHARS).unwrap_or_default()
 }
 
 /// 프로세스 안에서만 일정하면 되는 값이다. 창 이름에 쓸 수 없는 문자를 피하려고 해시를 쓴다.
@@ -314,6 +325,98 @@ mod tests {
         );
     }
 
+    /// 장치의 창을 상한까지 열고, 연 창의 이름을 연 순서대로 돌려준다.
+    fn open_until_full(registry: &mut ViewerRegistry, origin: &str) -> Vec<String> {
+        let mut opened = Vec::new();
+        while registry.has_room(origin) {
+            let label = registry.allocate_label(origin);
+            assert!(
+                registry.origin_of(&label).is_none(),
+                "열려 있는 창의 이름을 다시 주면 안 된다: {label}"
+            );
+            registry.insert(&label, origin, None);
+            opened.push(label);
+        }
+        opened
+    }
+
+    #[test]
+    fn closed_extra_window_gives_its_label_to_the_next_one() {
+        // 호스트의 페이지는 창을 열고 스스로 닫기를 되풀이할 수 있다. 그때마다 새 이름을 주면
+        // 이름마다 만드는 실행 중 권한이 끝없이 쌓인다(권한은 지울 방법이 없다).
+        let mut registry = ViewerRegistry::default();
+        let first = registry.allocate_label(A);
+        registry.insert(&first, A, None);
+        let mut handed_out = HashSet::new();
+        for _ in 0..100 {
+            let label = registry.allocate_label(A);
+            registry.insert(&label, A, None);
+            registry.remove(&label);
+            handed_out.insert(label);
+        }
+        assert_eq!(handed_out.len(), 1, "{handed_out:?}");
+        assert!(!handed_out.contains(&first));
+    }
+
+    #[test]
+    fn labels_of_a_device_never_outnumber_its_window_limit() {
+        let mut registry = ViewerRegistry::default();
+        let mut handed_out: HashSet<String> = HashSet::new();
+        for round in 0..12 {
+            // 꽉 찰 때까지 연다. 앞선 바퀴에서 닫힌 자리만 다시 채워진다.
+            handed_out.extend(open_until_full(&mut registry, A));
+            assert_eq!(registry.labels_for(A).len(), MAX_WINDOWS_PER_DEVICE);
+            // 바퀴마다 다른 창들을 닫는다. 첫 창이 닫히는 바퀴도, 남는 바퀴도 있다.
+            let closing: Vec<String> = registry
+                .labels_for(A)
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| (index + round) % 3 != 0)
+                .map(|(_, label)| label)
+                .collect();
+            for label in &closing {
+                registry.remove(label);
+            }
+        }
+        assert_eq!(handed_out.len(), MAX_WINDOWS_PER_DEVICE, "{handed_out:?}");
+    }
+
+    #[test]
+    fn label_freed_in_the_middle_is_reused_before_a_new_one_is_made() {
+        let mut registry = ViewerRegistry::default();
+        let labels: Vec<String> = (0..4)
+            .map(|_| {
+                let label = registry.allocate_label(A);
+                registry.insert(&label, A, None);
+                label
+            })
+            .collect();
+        registry.remove(&labels[2]);
+
+        let reused = registry.allocate_label(A);
+        assert_eq!(reused, labels[2]);
+        registry.insert(&reused, A, None);
+        let fresh = registry.allocate_label(A);
+        assert!(
+            !labels.contains(&fresh),
+            "열려 있는 창의 이름과 달라야 한다"
+        );
+
+        // 첫 창이 닫히면 출처에서 정해지는 이름이 먼저 다시 쓰인다.
+        registry.remove(&labels[0]);
+        assert_eq!(registry.allocate_label(A), labels[0]);
+    }
+
+    #[test]
+    fn labels_of_different_devices_stay_apart() {
+        let mut registry = ViewerRegistry::default();
+        let of_a = open_until_full(&mut registry, A);
+        let of_b = open_until_full(&mut registry, B);
+        assert!(of_a.iter().all(|label| !of_b.contains(label)));
+        assert_eq!(registry.labels_for(A).len(), MAX_WINDOWS_PER_DEVICE);
+        assert_eq!(registry.labels_for(B).len(), MAX_WINDOWS_PER_DEVICE);
+    }
+
     #[test]
     fn title_from_the_host_page_is_limited_before_it_is_kept_or_sent_on() {
         let mut registry = ViewerRegistry::default();
@@ -326,6 +429,24 @@ mod tests {
         let kept = state.title.expect("제목");
         assert_eq!(kept.chars().count(), MAX_TITLE_CHARS);
         assert_eq!(limit_title("DESK · TailRemote"), "DESK · TailRemote");
+    }
+
+    #[test]
+    fn title_from_the_host_page_loses_control_and_direction_characters() {
+        let mut registry = ViewerRegistry::default();
+        registry.insert("viewer-a", A, None);
+
+        let state = registry
+            .set_title("viewer-a", "DE\u{202E}SK\n\u{200B}· Tail\u{0}Remote")
+            .expect("등록된 창");
+
+        assert_eq!(state.title.as_deref(), Some("DESK · TailRemote"));
+        assert_eq!(
+            limit_title("\u{202E}DESK\t· TailRemote "),
+            "DESK · TailRemote"
+        );
+        // 보이는 글자가 없는 제목은 빈 제목과 같다.
+        assert_eq!(limit_title("\u{200B}\u{202E}"), "");
     }
 
     #[test]

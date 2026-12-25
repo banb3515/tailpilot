@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use super::{TailnetPeer, TailnetSnapshot, TailscaleError};
-use crate::lenient::{bool_field, non_empty, string_array_field, string_field};
+use crate::lenient::{bool_field, display_text_field, non_empty, string_array_field, string_field};
 
 /// 정상 동작 중일 때의 `BackendState`.
 const BACKEND_RUNNING: &str = "Running";
@@ -62,7 +62,8 @@ fn parse_peer(node: &Value) -> Option<TailnetPeer> {
     let dns_name = dns_name(node, "DNSName")?;
     Some(TailnetPeer {
         id: string_field(node, "ID").unwrap_or_default(),
-        host_name: string_field(node, "HostName"),
+        // 그 기기가 스스로 정한 이름이다. 다른 이름을 모를 때 목록에 보이므로 호스트가 알려 준 이름처럼 다듬는다.
+        host_name: display_text_field(node, "HostName"),
         dns_name,
         os: string_field(node, "OS").unwrap_or_default(),
         online: bool_field(node, "Online").unwrap_or(false),
@@ -186,6 +187,21 @@ mod tests {
         assert!(odd.ips.is_empty());
         assert_eq!(odd.relay, None);
         assert_eq!(odd.last_seen, None);
+    }
+
+    #[test]
+    fn host_name_set_by_another_device_is_cleaned() {
+        // HostName 은 그 기기가 스스로 정한 이름이고, 다른 이름을 모를 때 목록에 그대로 보인다.
+        let json = br#"{"BackendState":"Running","Peer":{
+            "a":{"DNSName":"desk.tail1234.ts.net.","HostName":"De\u202Esk\n\u200BTop\u0000"},
+            "b":{"DNSName":"tux.tail1234.ts.net.","HostName":" \u200B\u202E "}
+        }}"#;
+        let snapshot = parse_status(json).expect("해석");
+        assert_eq!(
+            peer(&snapshot, "desk.tail1234.ts.net").host_name.as_deref(),
+            Some("Desk Top")
+        );
+        assert_eq!(peer(&snapshot, "tux.tail1234.ts.net").host_name, None);
     }
 
     #[test]

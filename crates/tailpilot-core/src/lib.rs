@@ -13,6 +13,7 @@
 //! - [`discovery`]: 위의 것을 모아 장치 목록 만들기
 //! - [`local_host`]: 이 기기에 설치된 TailRemote 호스트 살피고 켜기
 //! - [`setup`]: 권한과 설정 안내, 앱 설정 파일
+//! - [`text`]: 남이 정한 표시용 글 다듬기
 
 #![forbid(unsafe_code)]
 
@@ -27,6 +28,7 @@ pub mod probe;
 pub mod setup;
 pub mod store;
 pub mod tailscale;
+pub mod text;
 
 mod lenient;
 mod process;

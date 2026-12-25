@@ -12,6 +12,7 @@ use crate::address::{HostAddress, parse_host_input};
 use crate::contract;
 use crate::lenient::non_empty;
 use crate::model::normalize_os;
+use crate::text::{MAX_HOST_TEXT_CHARS, clean_display_text};
 
 /// LAN 모드 광고에 스킴이 없을 때 쓰는 값.
 const DEFAULT_SCHEME: &str = "http";
@@ -61,7 +62,9 @@ pub fn host_from_txt(
     let address =
         address_from_url(txt).or_else(|| address_from_parts(txt, fallback_host, fallback_port))?;
     Some(MdnsHost {
-        name: txt_value(txt, contract::MDNS_TXT_NAME),
+        // 같은 LAN 의 누구나 광고를 낼 수 있다. 이름은 화면에 보이므로 다듬고 길이를 줄인다.
+        name: txt_value(txt, contract::MDNS_TXT_NAME)
+            .and_then(|name| clean_display_text(&name, MAX_HOST_TEXT_CHARS)),
         os: txt_value(txt, contract::MDNS_TXT_OS).and_then(|raw| normalize_os(&raw)),
         address,
     })
@@ -107,6 +110,7 @@ fn txt_value(txt: &[(String, String)], key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::MAX_HOST_TEXT_CHARS;
 
     fn txt(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs
@@ -181,6 +185,26 @@ mod tests {
         assert_eq!(host.name, None);
         assert_eq!(host.os.as_deref(), Some("linux"));
         assert_eq!(host.address.origin(), "http://192.168.0.10:7444");
+    }
+
+    #[test]
+    fn advertised_name_is_cleaned_and_limited() {
+        // 같은 LAN 의 누구나 광고를 낼 수 있다. 이름은 「처음 보는 장치」 확인 창의 문장에 들어간다.
+        let endpoint = [("host", "192.168.0.10"), ("port", "7444")];
+        let named = |name: &str| {
+            let record = txt(&[("name", name), endpoint[0], endpoint[1]]);
+            host_from_txt(&record, None, None).expect("호스트").name
+        };
+        assert_eq!(
+            named("De\u{202E}sk\u{0}\t\u{200B}Top").as_deref(),
+            Some("Desk Top")
+        );
+        assert_eq!(
+            named(&"가".repeat(MAX_HOST_TEXT_CHARS * 3)).map(|name| name.chars().count()),
+            Some(MAX_HOST_TEXT_CHARS)
+        );
+        // 보이는 글자가 없는 이름은 이름이 없는 광고와 같다.
+        assert_eq!(named("\u{200B}\u{202E}\u{FEFF}"), None);
     }
 
     #[test]
