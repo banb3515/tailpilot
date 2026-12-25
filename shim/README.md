@@ -13,6 +13,7 @@
   - 같은 문서에서 이미 실행됐다(`window.__tailpilot` 이 있다).
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 나머지와 Viewer 는 그대로 동작한다. 페이지로 예외를 던지지 않는다.
 - Viewer 에 요소를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다(아래 「작은 창」).
+- 넣는 것도 하나뿐이고 이 파일에는 없다. Windows 와 Linux 에서 셸이 이 파일 바로 뒤에 붙여 넣는 `fullscreen-shortcut.js` 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다. 포인터 입력을 받지 않고 스스로 사라진다(아래 「전체 화면 단축키와 안내」).
 
 ## 읽는 설정
 
@@ -134,6 +135,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - `getModifierState('CapsLock')` 은 caps 비트를 따른다. 엔진이 `modifierCapsLock` 초기값을 무시하면 이벤트 객체의 메서드를 덮어써서 맞춘다.
 - 이벤트를 보냈으면 `true`, `#stage` 가 없거나 `code` 가 빈 값이면 `false` 를 돌려준다. 포커스는 옮기지 않는다.
 - 수식 키를 누른 상태를 원격에 전하려면 수식 키 자체의 `keydown`/`keyup` 도 순서대로 보내야 한다. 예: `MetaLeft` 누름 → `Tab` 누름 → `Tab` 뗌 → `MetaLeft` 뗌.
+- 이벤트를 보내는 동안에만 `window.__tailpilot.injecting` 이 참이다. 전체 화면 단축키가 이 값을 보고, 셸이 넣는 키는 단축키로 듣지 않는다. 그래서 Ctrl+Alt+Enter 도 이 입구로는 원격에 보낼 수 있다.
 
 ### 나가기
 
@@ -160,6 +162,32 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - 셸에 아무것도 보내지 않는다. 화면의 모양(가로세로 비)은 셸이 상태 보고에 실린 스트림 크기로 맞춘다.
 - `#connection` 이 `#stage` 의 형제가 아니게 되면(다른 요소 안으로 들어가면) 작은 창에서 연결 상태가 보이지 않을 수 있다.
 
+### 전체 화면 단축키와 안내
+
+본체가 아니라 `fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 바로 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_fullscreen_shortcut`). macOS 와 Android 에는 넣지 않는다. 따로 둔 까닭은 둘이다. 넣지 않는 플랫폼에는 코드가 아예 가지 않고, 본체가 800줄을 넘지 않는다.
+
+Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. 그래서 호스트의 페이지가 무엇을 보이든 듣는 단축키 하나와, 그 단축키를 알리는 글을 둔다.
+
+- 다음 중 하나라도 해당하면 아무것도 하지 않는다.
+  - 이 문서에서 본체가 돌지 않았다(`window.__tailpilot` 이 없다). 본체가 설정, 출처, 최상위 문서인지를 이미 확인했으므로 다시 보지 않는다. 오류 화면이나 다른 출처의 문서가 여기에 든다.
+  - 같은 문서에서 이미 실행됐다(`window.__tailpilotFullscreenShortcut` 이 있다).
+- **단축키.** Ctrl+Alt+Enter 다. `Enter` 와 `NumpadEnter` 둘 다 듣는다. 누르면 페이지의 전체 화면 단추와 같은 길로 바꾼다. 전체 화면이면 `document.exitFullscreen()`, 아니면 `document.documentElement.requestFullscreen()` 을 부른다. 본체가 그 호출을 네이티브 창으로 잇고 `fullscreenchange` 를 낸다.
+  - 거는 곳: 캡처 단계의 `window` 의 `keydown`·`keyup`. 문서가 시작될 때 붙으므로 원본의 처리기(`#stage` 와 `window`)보다 먼저 듣고, 단축키면 `preventDefault()` 와 `stopImmediatePropagation()` 으로 삼킨다. 원본은 그 키를 보지 못하므로 원격으로 가지 않는다.
+  - Shift 나 Meta 가 같이 눌렸으면 단축키가 아니다. AltGr 로 눌린 것(`getModifierState('AltGraph')`)도 아니다. Windows 는 AltGr 을 Ctrl+Alt 로 알리므로, 가리지 않으면 글자를 치다가 누른 Enter 가 화면을 바꾼다. AltGr 이 있는 자판(독일어, 프랑스어 등)에서는 오른쪽 Alt 가 AltGr 이라 왼쪽 Alt 로 눌러야 한다. 글자를 치는 키 조합은 어느 자판에서도 건드리지 않는다(듣는 키는 Enter 둘뿐이다).
+  - 단축키로 삼킨 Enter 는 뗄 때까지 따라간다(`code` 마다 적어 둔다). 누르고 있어 되풀이되는 `keydown` 과 그 `keyup` 은 수식 키를 먼저 뗐어도 삼키고, 화면은 다시 바꾸지 않는다. 넘기면 원격에는 아직 눌린 수식 키와 함께 Enter 가 간다.
+  - 단축키가 되기 전부터 눌려 있던 Enter(원본이 이미 받은 누름)의 되풀이와 `keyup` 은 삼키지 않는다. 삼키면 원격에 Enter 가 눌린 채로 남는다. 같은 키를 새로 누르면 앞선 기록을 지우고 다시 정한다(누른 채 다른 창으로 가서 `keyup` 을 받지 못했을 때).
+  - 먼저 누른 Ctrl 과 Alt 는 단축키가 될지 알 수 없을 때 이미 원격으로 갔다. 되돌릴 수 없다. 뗄 때도 평소대로 간다.
+  - 셸이 넣는 키(`window.__tailpilot.injecting` 이 참인 동안의 이벤트)는 듣지 않는다.
+  - 다리가 거절하면 본체가 브라우저의 원래 Fullscreen API 로 넘어간다. 그것도 없으면 아무 일도 일어나지 않는다. 페이지로 예외를 던지지 않는다.
+- **안내.** `document` 의 `fullscreenchange` 를 듣고, `document.fullscreenElement` 가 있으면 글을 보인다. 페이지의 단추, 단축키, 셸의 `onNativeFullscreen(true)` 어느 길로 들어갔든 같다.
+  - 글: 「Ctrl+Alt+Enter 를 누르면 전체 화면에서 나갑니다」 / `Press Ctrl+Alt+Enter to exit full screen`. 언어는 첫 화면과 같은 규칙이다. `navigator.language` 가 `ko` 나 `ko-…` 면 한국어, 다른 언어면 영어, 비어 있으면 한국어.
+  - 4초 뒤에 치운다. 전체 화면에서 나오면 바로 치운다. 다시 들어가면 4초를 새로 센다.
+  - `<div role="status">` 하나를 `<html>` 바로 아래(`<body>` 밖)에 붙인다. 원본은 `#stage` 의 형제 요소를 고르는 규칙을 쓰므로 원본 요소 안이나 사이에 넣지 않는다. 보이지 않을 때는 문서에서 뗀다.
+  - 모양은 요소의 `style` 에 `!important` 로 넣는다(`position: fixed`, 위쪽 가운데, `pointer-events: none`, `user-select: none`, `all: initial` 로 페이지의 규칙을 끊는다). 스타일시트를 더하지 않는다. 포인터 입력은 아래의 원격 화면으로 그대로 간다.
+  - 붙이고 뗄 때 본체의 `MutationObserver` 가 한 번 돌지만 상태가 같으므로 보고는 나가지 않는다.
+- 원본의 DOM id 는 쓰지 않는다. 원본에 기대는 것은 「키를 DOM 의 `keydown`·`keyup` 으로 받는다」 하나이고, 키 주입과 같은 계약 항목(`viewer.pageApis.stageKeyEvents`)이 지켜본다.
+- 페이지가 죽었거나 호스트의 문서가 뜨지 않았으면 이 스크립트도 돌지 않는다. 그때는 셸이 창을 전체 화면에서 꺼낸다(계약 문서 7절의 「전체 화면에서 나오기」).
+
 ## `window.__tailpilot`
 
 ```js
@@ -169,10 +197,11 @@ window.__tailpilot = Object.freeze({
   exit(),                  // Promise<boolean>
   onNativeFullscreen(on),  // void
   onPictureInPicture(on),  // void
+  injecting,               // boolean(읽기 전용). key() 가 이벤트를 보내는 동안에만 참
 });
 ```
 
-`window` 에 쓰기 금지, 재정의 금지로 둔다.
+`window` 에 쓰기 금지, 재정의 금지로 둔다. 셸도 이 값을 읽는다. 데스크톱의 셸은 5초마다 `window.__tailpilot ? 1 : 0` 을 실행해 호스트의 문서가 살아 있는지 본다(계약 문서 7절의 「페이지 감시」). 이름을 바꾸면 셸의 `viewer_registry/liveness.rs` 도 같이 고친다.
 
 ## 원본에 기대는 것
 
@@ -188,6 +217,7 @@ window.__tailpilot = Object.freeze({
 | 페이지 동작 | `[hidden]` 이 화면에서 감춰진다 | 상태 보고 |
 | 페이지 동작 | `new RTCPeerConnection()` 으로 연결을 만들고 `createOffer()` 를 프라미스 형태로 부른다 | 스트림 정보, WebKit 보정 |
 | 페이지 동작 | `#stage` 의 `keydown`/`keyup` 처리기가 `code`, 수식 키 플래그, `getModifierState('CapsLock')` 을 읽고 `isTrusted` 를 보지 않는다 | 키 주입 |
+| 페이지 동작 | 키를 DOM 의 `keydown`/`keyup` 으로 받는다(캡처 단계의 `window` 에서 먼저 삼킨 키는 원격으로 가지 않는다) | 전체 화면 단축키 |
 | 페이지 동작 | `navigator.clipboard.read`/`readText`/`writeText` 로 클립보드를 다룬다 | 클립보드 |
 | 페이지 동작 | `#viewer.requestFullscreen()`, `document.exitFullscreen()`, `document.fullscreenElement`, `document.fullscreenEnabled`, `fullscreenchange` 로 전체 화면을 다룬다 | 전체 화면 |
 | 페이지 동작 | `navigator.mediaCapabilities.decodingInfo({ type: 'webrtc', video })` 로 HEVC 를 판정한다 | HEVC 보정 |
@@ -234,11 +264,13 @@ pnpm vitest run shim
 | `patches.test.js` | SDP 줄 제거, `#softKeyboard` 보호, `decodingInfo` |
 | `key.test.js` | 키 이벤트 필드, `exit` |
 | `pip.test.js` | 작은 창인 동안 가리기와 되돌리기, 구조가 다르거나 엔진이 받지 않을 때 |
+| `shortcut.test.js` | `fullscreen-shortcut.js`: 단축키로 켜고 끄기, 원본에 닿지 않는 것, 단축키가 아닌 키, 셸이 넣은 키, 안내의 글·시간·모양, 본체가 없는 문서, 원문 제약 |
 
 ## 알려진 한계
 
 - 다리로 주고받는 클립보드는 글자뿐이다. WebKit 에서는 `read()` 로 이미지를 읽지 않는다. 로컬 이미지 붙여넣기는 원본의 붙여넣기 이벤트 경로(실제 `⌘V`)로만 된다.
 - 키 주입은 `repeat` 을 항상 `false` 로 보낸다.
+- 전체 화면 단축키와 안내는 jsdom 에서만 확인했다. WebView2 에서 눌러 본 적이 없다. 원격에서 Ctrl+Alt+Enter 를 쓰는 프로그램에는 Windows 와 Linux 의 이 창으로 그 키를 보낼 수 없다.
 - 실제 TailRemote 호스트에 붙여 본 적은 없다. 창 없는 WKWebView(macOS 27.3)와 헤드리스 Chrome 에서 가짜 페이지로 각 기능이 엔진 위에서 동작하는 것까지만 확인했다.
 
 ## 출처

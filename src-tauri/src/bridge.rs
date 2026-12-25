@@ -69,6 +69,11 @@ pub fn viewer_report(
         outcome.state.fps.unwrap_or(0)
     );
     viewer::emit_state(webview.app_handle(), &outcome.state);
+    // 전체 화면인 창의 페이지가 방금 실패를 보고했으면 평소 창으로 되돌린다(7절의 「전체 화면에서 나오기」).
+    #[cfg(desktop)]
+    if outcome.leave_fullscreen {
+        viewer::leave_fullscreen(&webview);
+    }
     // 모바일은 새로 뜬 문서의 첫 보고를 보고, 시스템 막대가 숨겨진 채면 그 문서에 알려 준다.
     #[cfg(mobile)]
     viewer::announce_fullscreen(&webview);

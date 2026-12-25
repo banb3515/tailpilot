@@ -11,6 +11,8 @@ use crate::quick_connect::QuickEntry;
 pub const OPEN_ID: &str = "tailpilot-open";
 /// 「종료」 항목의 id.
 pub const QUIT_ID: &str = "tailpilot-quit";
+/// 「전체 화면 끝내기」 항목의 id.
+pub const LEAVE_FULLSCREEN_ID: &str = "tailpilot-leave-fullscreen";
 /// 장치 항목의 id 앞에 붙는 글. 뒤는 장치 id 다.
 const CONNECT_PREFIX: &str = "tailpilot-connect:";
 /// 누를 수 없는 「연결할 수 있는 장치가 없습니다」 줄의 id.
@@ -32,6 +34,8 @@ pub enum TrayLine {
 pub enum TrayAction {
     OpenLauncher,
     Quit,
+    /// 전체 화면인 Viewer 창을 모두 평소 창으로 되돌린다(`docs/ARCHITECTURE.md` 7절의 「전체 화면에서 나오기」).
+    LeaveFullscreen,
     /// 그 id 의 장치를 연다. id 는 `quick_connect::open_from_outside` 가 다시 확인한다.
     Connect(String),
 }
@@ -58,10 +62,14 @@ fn item(id: impl Into<String>, text: impl Into<String>, enabled: bool) -> TrayLi
     }
 }
 
-/// 트레이 메뉴의 줄: 「TailPilot 열기」, 바로 연결할 장치들, 「종료」.
+/// 트레이 메뉴의 줄: 「TailPilot 열기」, 「전체 화면 끝내기」, 바로 연결할 장치들, 「종료」.
+///
+/// 「전체 화면 끝내기」는 늘 둔다. 메뉴는 바로 연결 목록이 바뀔 때만 다시 만들어서 창의 상태를 따라가지 못하고,
+/// 전체 화면인 창이 없을 때 누르면 아무 일도 일어나지 않는다.
 pub fn tray_lines(entries: &[QuickEntry], texts: &MenuTexts) -> Vec<TrayLine> {
     let mut lines = vec![
         item(OPEN_ID, texts.open_launcher, true),
+        item(LEAVE_FULLSCREEN_ID, texts.leave_fullscreen, true),
         TrayLine::Separator,
     ];
     if entries.is_empty() {
@@ -84,6 +92,7 @@ pub fn tray_action(menu_id: &str) -> Option<TrayAction> {
     match menu_id {
         OPEN_ID => Some(TrayAction::OpenLauncher),
         QUIT_ID => Some(TrayAction::Quit),
+        LEAVE_FULLSCREEN_ID => Some(TrayAction::LeaveFullscreen),
         other => other
             .strip_prefix(CONNECT_PREFIX)
             .filter(|id| !id.is_empty())
@@ -138,6 +147,7 @@ mod tests {
             lines,
             vec![
                 item(OPEN_ID, "TailPilot 열기", true),
+                item(LEAVE_FULLSCREEN_ID, "전체 화면 끝내기", true),
                 TrayLine::Separator,
                 item(&format!("{CONNECT_PREFIX}{DESK}"), "Desk", true),
                 item(&format!("{CONNECT_PREFIX}{LAN}"), "Den", true),
@@ -155,6 +165,7 @@ mod tests {
             lines,
             vec![
                 item(OPEN_ID, "Open TailPilot", true),
+                item(LEAVE_FULLSCREEN_ID, "Exit full screen", true),
                 TrayLine::Separator,
                 item(EMPTY_ID, "No devices to connect to", false),
                 TrayLine::Separator,
@@ -168,7 +179,7 @@ mod tests {
         let lines = tray_lines(&[entry(DESK, "R&D && Lab")], MenuLocale::En.texts());
 
         assert_eq!(
-            lines[2],
+            lines[3],
             item(&format!("{CONNECT_PREFIX}{DESK}"), "R&&D &&&& Lab", true)
         );
     }
@@ -178,10 +189,23 @@ mod tests {
         assert_eq!(tray_action(OPEN_ID), Some(TrayAction::OpenLauncher));
         assert_eq!(tray_action(QUIT_ID), Some(TrayAction::Quit));
         let lines = tray_lines(&[entry(DESK, "Desk")], MenuLocale::Ko.texts());
-        let TrayLine::Item { id, .. } = &lines[2] else {
-            panic!("장치 줄이 아님: {:?}", lines[2]);
+        let TrayLine::Item { id, .. } = &lines[3] else {
+            panic!("장치 줄이 아님: {:?}", lines[3]);
         };
         assert_eq!(tray_action(id), Some(TrayAction::Connect(DESK.to_string())));
+    }
+
+    #[test]
+    fn leaving_fullscreen_is_offered_whether_or_not_there_are_devices() {
+        // 전체 화면인 창의 페이지가 죽으면 화면에 누를 것이 없다. Windows 키로 닿는 이 메뉴가 나오는 길이다.
+        for entries in [vec![], vec![entry(DESK, "Desk")]] {
+            let lines = tray_lines(&entries, MenuLocale::En.texts());
+            let TrayLine::Item { id, enabled, .. } = &lines[1] else {
+                panic!("항목이 아님: {:?}", lines[1]);
+            };
+            assert!(enabled);
+            assert_eq!(tray_action(id), Some(TrayAction::LeaveFullscreen));
+        }
     }
 
     #[test]

@@ -17,6 +17,8 @@ pub struct MenuTexts {
     pub open_launcher: &'static str,
     /// 앱을 끝내는 항목.
     pub quit: &'static str,
+    /// 전체 화면인 원격 화면 창을 평소 창으로 되돌리는 항목(Windows 의 트레이 메뉴).
+    pub leave_fullscreen: &'static str,
     /// 바로 연결할 장치가 없을 때 그 자리에 두는, 누를 수 없는 줄.
     pub no_devices: &'static str,
     /// 점프 목록 항목의 설명. `{name}` 자리에 장치 이름이 들어간다.
@@ -33,6 +35,7 @@ const KOREAN_WITH_REGION: &str = "ko-";
 const KO: MenuTexts = MenuTexts {
     open_launcher: "TailPilot 열기",
     quit: "종료",
+    leave_fullscreen: "전체 화면 끝내기",
     no_devices: "연결할 수 있는 장치가 없습니다",
     connect_to: "{name}에 연결",
 };
@@ -40,6 +43,7 @@ const KO: MenuTexts = MenuTexts {
 const EN: MenuTexts = MenuTexts {
     open_launcher: "Open TailPilot",
     quit: "Quit",
+    leave_fullscreen: "Exit full screen",
     no_devices: "No devices to connect to",
     connect_to: "Connect to {name}",
 };

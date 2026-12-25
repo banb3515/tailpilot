@@ -8,7 +8,9 @@ use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use super::*;
 use crate::shim;
-use crate::viewer_registry::limit_title;
+use crate::viewer_registry::{
+    PROBE_INTERVAL, PROBE_SCRIPT, ProbeVerdict, is_alive_answer, limit_title,
+};
 
 const DEFAULT_WIDTH: f64 = 1280.0;
 const DEFAULT_HEIGHT: f64 = 800.0;
@@ -60,8 +62,43 @@ pub fn set_fullscreen(webview: &Webview, on: bool) -> CommandResult<()> {
         .map_err(CommandError::internal)
 }
 
+/// 페이지가 실패한 창을 전체 화면에서 꺼낸다(7절의 「전체 화면에서 나오기」).
+///
+/// 페이지가 실패를 보고했을 때와 페이지가 답하지 않게 됐을 때 셸이 부른다. Windows 의 전체 화면 창에는 제목
+/// 막대도 닫기 단추도 없어서, 페이지가 죽으면 화면에 누를 것이 남지 않는다. 언제 부르는지는
+/// `viewer_registry/liveness.rs` 가 정한다.
+pub fn leave_fullscreen(webview: &Webview) {
+    if let Err(err) = set_fullscreen(webview, false) {
+        log::warn!("실패한 Viewer 창을 전체 화면에서 꺼내지 못함: {err}");
+        return;
+    }
+    // 페이지가 살아 있으면 전체 화면 단추가 맞게 보이도록 알린다. 죽은 페이지에는 닿지 않는다.
+    tell_page_fullscreen(webview, false);
+}
+
+/// 전체 화면인 Viewer 창을 모두 평소 창으로 되돌린다. Windows 의 트레이 메뉴가 부른다(15절).
+///
+/// 기록이 아니라 창이 알려 주는 상태를 본다. 다른 길이 모두 듣지 않을 때 쓰는 마지막 수단이기 때문이다.
+#[cfg(windows)]
+pub fn leave_fullscreen_everywhere(app: &AppHandle) {
+    for (label, window) in app.webview_windows() {
+        let is_viewer = label.starts_with(crate::viewer_registry::VIEWER_LABEL_PREFIX);
+        if is_viewer && window.is_fullscreen().unwrap_or(false) {
+            leave_fullscreen(window.as_ref());
+        }
+    }
+}
+
 pub fn is_focused(webview: &Webview) -> bool {
     webview.window().is_focused().unwrap_or(false)
+}
+
+/// 네이티브 창의 전체 화면이 바뀌었다고 그 창의 shim 에 알린다. shim 은 이미 아는 상태면 아무것도 하지 않는다.
+fn tell_page_fullscreen(webview: &Webview, on: bool) {
+    let script = format!("window.__tailpilot && window.__tailpilot.onNativeFullscreen({on});");
+    if let Err(err) = webview.eval(script) {
+        log::debug!("전체 화면 상태 전달 실패: {err}");
+    }
 }
 
 fn existing_window(
@@ -124,6 +161,7 @@ fn create_window(app: &AppHandle, origin: &str, url: Url, title: &str) -> Comman
     if starts_fullscreen {
         enter_fullscreen_on_open(app, &window);
     }
+    watch_page(app, &label);
     if let Some(current) = state.viewers().aggregate(origin) {
         emit_state(app, &current);
     }
@@ -337,12 +375,74 @@ fn schedule_fullscreen_check(app: &AppHandle, label: &str) {
         if !state.viewers().set_fullscreen(&label, actual) {
             return;
         }
-        let script =
-            format!("window.__tailpilot && window.__tailpilot.onNativeFullscreen({actual});");
-        if let Err(err) = window.eval(script) {
-            log::debug!("전체 화면 상태 전달 실패: {err}");
+        tell_page_fullscreen(window.as_ref(), actual);
+    });
+}
+
+/// 방금 만든 창의 페이지가 살아 있는지 지켜본다(7절의 「페이지 감시」). 창이 닫히면 스스로 끝난다.
+///
+/// shim 은 상태가 바뀔 때만 보고하므로, 페이지를 그리던 프로세스가 죽거나 호스트의 문서가 끝내 뜨지 않으면
+/// 셸이 알 길이 없다. 그래서 [`PROBE_INTERVAL`] 마다 창에 묻는다. 무엇을 죽은 것으로 보는지는
+/// `viewer_registry/liveness.rs` 가 정한다.
+fn watch_page(app: &AppHandle, label: &str) {
+    let Some(watch) = app.state::<AppState>().viewers().begin_watch(label) else {
+        return;
+    };
+    let app = app.clone();
+    let label = label.to_string();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(PROBE_INTERVAL).await;
+            if !probe_page(&app, &label, watch) {
+                return;
+            }
         }
     });
+}
+
+/// 감시의 한 차례: 지난 물음들에 답이 없었으면 실패로 알리고, 창에 다시 묻는다. 감시를 이어 가면 `true`.
+fn probe_page(app: &AppHandle, label: &str, watch: u64) -> bool {
+    let verdict = app.state::<AppState>().viewers().probe_tick(label, watch);
+    let Some(window) = app.get_webview_window(label) else {
+        return false;
+    };
+    match verdict {
+        ProbeVerdict::Stop => return false,
+        ProbeVerdict::Probe => {}
+        ProbeVerdict::Unresponsive {
+            state,
+            leave_fullscreen: leaves,
+        } => {
+            // 장치의 이름과 주소는 기록에 남기지 않는다.
+            log::warn!("Viewer 의 페이지가 답하지 않아 연결 실패로 표시함");
+            emit_state(app, &state);
+            if leaves {
+                leave_fullscreen(window.as_ref());
+            }
+        }
+    }
+    let answer_app = app.clone();
+    let answer_label = label.to_string();
+    let asked = window.eval_with_callback(PROBE_SCRIPT, move |answer| {
+        if is_alive_answer(&answer) {
+            note_page_alive(&answer_app, &answer_label, watch);
+        }
+    });
+    if let Err(err) = asked {
+        log::debug!("Viewer 의 페이지에 묻지 못함: {err}");
+    }
+    true
+}
+
+/// 창이 물음에 답했다. 답이 없는 창으로 보이던 중이었으면 첫 화면에 되돌아온 상태를 알린다.
+fn note_page_alive(app: &AppHandle, label: &str, watch: u64) {
+    let recovered = app
+        .state::<AppState>()
+        .viewers()
+        .probe_answered(label, watch);
+    if let Some(state) = recovered {
+        emit_state(app, &state);
+    }
 }
 
 #[cfg(test)]

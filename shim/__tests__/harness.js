@@ -10,6 +10,9 @@ import { vi } from 'vitest';
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const SHIM_PATH = path.join(TESTS_DIR, '..', 'viewer-shim.js');
 export const SHIM_SOURCE = readFileSync(SHIM_PATH, 'utf8');
+// 셸이 Windows 와 Linux 에서만 본체 뒤에 붙여 넣는 스크립트(전체 화면 단축키와 안내).
+export const SHORTCUT_PATH = path.join(TESTS_DIR, '..', 'fullscreen-shortcut.js');
+export const SHORTCUT_SOURCE = readFileSync(SHORTCUT_PATH, 'utf8');
 
 // 실제 장치 주소가 아닌 자리 표시용 값이다.
 export const HOST_ORIGIN = 'https://desk.tail1234.ts.net:7443';
@@ -101,6 +104,7 @@ export function createViewer(options = {}) {
     calls,
     handlers,
     load: () => window.eval(SHIM_SOURCE),
+    loadShortcut: () => window.eval(SHORTCUT_SOURCE),
     argsFor: (command) => calls.filter((call) => call.command === command).map((call) => call.args),
     reports: () => calls.filter((call) => call.command === 'viewer_report').map((call) => call.args),
     lastReport: () => calls.filter((call) => call.command === 'viewer_report').at(-1)?.args,

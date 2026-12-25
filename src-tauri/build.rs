@@ -51,6 +51,7 @@ const ANDROID_PAGE_ALIGNMENT_ARG: &str = "-Wl,-z,max-page-size=16384";
 fn main() {
     // shim 은 `include_str!` 로 들어가므로 바뀌면 다시 빌드해야 한다.
     println!("cargo:rerun-if-changed=../shim/viewer-shim.js");
+    println!("cargo:rerun-if-changed=../shim/fullscreen-shortcut.js");
     // 링커 인자는 Android 로 빌드할 때만 낸다. 다른 OS 의 링커는 이 인자를 모른다.
     if std::env::var(TARGET_OS_VAR).as_deref() == Ok("android") {
         println!("cargo:rustc-link-arg={ANDROID_PAGE_ALIGNMENT_ARG}");

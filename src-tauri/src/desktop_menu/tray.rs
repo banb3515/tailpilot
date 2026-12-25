@@ -96,6 +96,8 @@ fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
         Some(TrayAction::OpenLauncher) => super::open_launcher(app),
         // `ExitRequested` 가 코드와 함께 오므로 막히지 않고 끝난다(`background::keeps_running`).
         Some(TrayAction::Quit) => app.exit(EXIT_OK),
+        // 전체 화면인 창의 페이지가 죽어 화면에 누를 것이 없을 때 Windows 키로 닿는 길이다.
+        Some(TrayAction::LeaveFullscreen) => crate::viewer::leave_fullscreen_everywhere(app),
         Some(TrayAction::Connect(id)) => super::connect(app, id),
         None => {}
     }
