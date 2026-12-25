@@ -47,7 +47,10 @@ All screenshots were taken with the development mock data. The remote-control sc
 - **Tailscale status line.** Shows whether Tailscale on this device is connected and offers the one thing you can do next, such as Connect when it is off or Open Tailscale when Tailscale is not running. On desktop you can also switch Tailscale accounts here. On Android the state is a guess based on whether a VPN is on, and connecting is a request to the Tailscale app.
 - **Start TailRemote on this computer.** If the TailRemote host installed on this computer is not running, you can start it from the launcher, and TailPilot shows the problems the host reports, such as a missing Screen Recording permission on macOS (macOS, Windows). TailPilot can confirm that TailRemote is ready only while Tailscale is connected; otherwise it just says Running.
 - **First-run guide.** Before the system asks for a permission, TailPilot explains what it is for and where to change it, per OS. You can reopen it from "Permissions & setup".
-- **Viewer windows.** On desktop each device (or each display you pick) gets its own window. Clipboard, fullscreen and file downloads are connected to the OS, and the list shows the connection state with codec, resolution and fps.
+- **Viewer windows.** On desktop each device (or each display you pick) gets its own window. Clipboard, fullscreen and file downloads are connected to the OS, and the list shows the connection state with codec, resolution and fps. New windows open in fullscreen on macOS and in a normal window on Windows; you can change this under "Permissions & setup".
+- **Stays running in the background.** Closing the last window does not quit TailPilot. On macOS it stays in the Dock; on Windows it stays as an icon in the notification area (tray). Quit with ⌘Q or the Dock menu on macOS, and with Quit in the tray menu on Windows.
+- **Quick connect without the launcher.** The devices you can connect to right now are listed in the Dock menu on macOS (right-click the Dock icon), in the tray menu and the taskbar Jump List on Windows, and in the app icon's long-press menu on Android. Choosing one opens its remote screen directly.
+- **Picture-in-picture on Android.** When you leave the app during a remote session, the remote screen stays in a small window. You can turn this off under "Permissions & setup".
 - **Light and dark theme.** Follows the system setting.
 - **Korean and English.** Korean when the system language is Korean, English otherwise.
 - **Upstream compatibility tracking.** A daily GitHub Actions workflow checks whether a new TailRemote release changed anything TailPilot relies on.
@@ -64,8 +67,11 @@ All screenshots were taken with the development mock data. The remote-control sc
 | Switch Tailscale account | Yes | Yes | No (use the Tailscale app) |
 | Start TailRemote on this device | Yes | Yes | No (there is no Android host) |
 | Viewer | One window per device | One window per device | One screen, shared with the list |
-| Fullscreen | Window fullscreen | Window fullscreen | Hides the system bars |
+| Fullscreen | Window fullscreen (the default for new windows) | Window fullscreen (off by default) | Hides the system bars |
 | File downloads | Downloads folder | Downloads folder | System download manager |
+| After the last window closes | Stays in the Dock | Stays in the tray | Not applicable |
+| Quick connect menu | Dock menu | Tray menu, taskbar Jump List | App icon long-press (up to 4 devices) |
+| Picture-in-picture | No | No | Yes (Android 8.0 or later) |
 
 There is no Linux or iOS app. The controlled side (the TailRemote host) can be macOS, Windows or Linux.
 
@@ -73,10 +79,10 @@ There is no Linux or iOS app. The controlled side (the TailRemote host) can be m
 
 This is an early version (0.1.0). The code is covered by automated tests (Rust, TypeScript, Kotlin), but only part of it has been checked on real devices so far.
 
-- **macOS**: the app shell was run to check device discovery and reading the Tailscale and TailRemote state. The full flow of an app installed from the `.dmg` has not been checked yet.
-- **Android**: checked on an emulator (Android 16) against a fake host: list, switching to the viewer, Back, file downloads and fullscreen. Not yet checked on a real device or against a real TailRemote host.
-- **Windows**: not yet run on a real PC.
-- **Buttons that change the system** (Tailscale Connect and account switch, TailRemote Start) and **a remote session with a real TailRemote host** have only been exercised against fakes in the automated tests.
+- **macOS**: an app built from this repository and installed starts and finds devices. In test builds, a viewer window opened in fullscreen, left it for a normal window and entered it again, the app stayed in the Dock after its last window closed, and a device picked from the Dock menu opened its viewer on its own. A remote session with a picture on a Mac and the `.dmg` have not been checked.
+- **Android**: checked on a Galaxy phone (Android 17) against a real TailRemote host over Tailscale: finding devices through one saved device, the remote screen with a live picture, Back, picture-in-picture on Home and Recents, and connecting through an app shortcut. The 20-second give-up was checked on that phone against a fake host. File downloads and fullscreen were checked on an emulator (Android 16) only. Closing the picture-in-picture window by hand and Android 7 to 11 have not been checked.
+- **Windows**: the app compiles and passes its unit tests on GitHub Actions. The app, the tray icon and the taskbar Jump List have never been run on a real PC.
+- **Buttons that change the system** (Tailscale Connect and account switch, TailRemote Start) have only been exercised against fakes in the automated tests.
 
 If you run into a problem, please open an [issue](https://github.com/banb3515/tailpilot/issues).
 
@@ -146,7 +152,11 @@ Good to know:
 - **A new device found only by same-network search** asks for a confirmation with its name and address before the first connection.
 - Desktop shortcuts: Refresh `⌘R` / `Ctrl+R`, Add device `⌘N` / `Ctrl+N`.
 - On Android, Back returns from the remote screen to the list, and on the list it closes an open dialog or menu first.
-- On Android, if the remote screen does not appear within 20 seconds of tapping **Connect** (the computer you want to control is not answering), the app returns to the list and marks the device as Connection failed.
+- On Android, tapping **Connect** shows Connecting on that row. If the remote screen does not appear within 20 seconds (the computer you want to control is not answering), the app returns to the list and marks the device as Connection failed. Tap **Connect** again to retry, or choose Clear connection failure in the `⋯` menu to remove the mark.
+- **Fullscreen windows.** On macOS a remote screen opens in fullscreen. To leave it, use the remote screen's own fullscreen control, or move the pointer to the top edge and click the green button. To open remote screens in a normal window instead, choose "Open in a window" under "Permissions & setup".
+- **Connecting without the launcher.** Right-click the TailPilot icon in the Dock (macOS), or the tray icon or the taskbar button (Windows), and pick a device. Up to 10 available devices are listed. Devices that ask for a code, and devices found only by same-network search that you have not connected to yet, are not listed there; connect to them once from the launcher. On Android, long-press the app icon; up to four devices are listed (Android 7.1 or later).
+- **Closing the window does not quit the app.** Quit with ⌘Q or the Dock menu on macOS, and with Quit in the tray menu on Windows. On Windows the taskbar button only exists while a window is open; with every window closed, use the tray icon, or pin TailPilot to the taskbar to keep its Jump List.
+- **Picture-in-picture on Android.** Leaving the app during a remote session (Home, Recents) keeps the remote screen in a small window, and opening the app again brings it back to full size. Closing the small window is meant to end the connection. Turn it on or off with "Keep watching in a small window (PiP)" under "Permissions & setup" (on by default, Android 8.0 or later).
 
 ## Permissions
 
@@ -205,9 +215,9 @@ The formats between modules and the per-platform behaviour are specified in [doc
 
 ## Security and privacy
 
-- **What is stored.** Two files in the app data folder. `hosts.json` holds the devices you saved (address, display name, the name reported by the host, OS and device type, time of the last connection). `settings.json` holds whether you have seen the guide and whether same-network search is on. Cookies and storage left by the remote-screen page are kept by the app's WebView. The app also writes a small diagnostic log (warnings and errors, about 40 KB at most) to the system's log folder: `~/Library/Logs/app.tailpilot` on macOS, `%LOCALAPPDATA%\app.tailpilot\logs` on Windows. It is never sent anywhere.
+- **What is stored.** Two files in the app data folder. `hosts.json` holds the devices you saved (address, display name, the name reported by the host, OS and device type, time of the last connection). `settings.json` holds whether you have seen the guide, whether same-network search is on, how remote screen windows open and whether picture-in-picture is on. The quick-connect menus keep device names and addresses outside the app as well: in the Jump List storage of your Windows profile, and in the launcher's shortcut storage on Android. Cookies and storage left by the remote-screen page are kept by the app's WebView. The app also writes a small diagnostic log (warnings and errors, about 40 KB at most) to the system's log folder: `~/Library/Logs/app.tailpilot` on macOS, `%LOCALAPPDATA%\app.tailpilot\logs` on Windows. It is never sent anywhere.
 - **Pairing codes are not stored.** A code in a share URL is kept in memory, used for the next connection only and then dropped. After that the cookie the host sets in the WebView remembers the pairing.
-- **Reading versus changing.** To show the state, TailPilot periodically reads the status and the account list through the Tailscale CLI on this device. Commands that connect Tailscale or switch the account, and starting TailRemote or opening its window, run only when you click a button. TailPilot never logs in, logs out or turns Tailscale off.
+- **Reading versus changing.** To show the state, TailPilot periodically reads the status and the account list through the Tailscale CLI on this device. Commands that connect Tailscale or switch the account, and starting TailRemote or opening its window, run only when you click a button. TailPilot never logs in, logs out or turns Tailscale off. While TailPilot runs without a window it repeats the same device check about once a minute to keep the quick-connect menu current. On Windows, if the Tailscale tray app is not running, that check runs the Tailscale CLI about once a minute for as long as TailPilot stays in the tray.
 - **TailRemote on this device.** Whether it is running is checked by a request to a port inside this device. TailPilot does not read TailRemote's secret file, its share address or its pairing code.
 - **Outgoing traffic.** There is no TailPilot server and no usage data is collected. The only requests the app makes on its own are checks sent to TailRemote hosts (is this a host, its displays, its list of other devices), same-network search when you turned it on, and the check of the port inside this device. Help links open in your default browser when you click them.
 - **What the remote-screen page may do.** The page served by a host can ask the app for five things only: report its state, read and write the clipboard, toggle fullscreen and exit. It cannot call the commands for the device list or Tailscale. On desktop, reading and writing the clipboard are allowed only while that window is in front. Connect only to hosts you trust.
@@ -231,6 +241,12 @@ Not in TailPilot. On Android another app cannot read Tailscale's state or accoun
 
 **Can I start TailRemote on another computer remotely?**
 No. Start only starts TailRemote on the computer TailPilot is running on.
+
+**I closed the window but TailPilot is still running. How do I quit?**
+That is intended, so the quick-connect menu keeps working. On macOS press ⌘Q or choose Quit from the Dock menu; on Windows right-click the tray icon and choose Quit.
+
+**A device is missing from the Dock, tray or Jump List menu.**
+The menu lists devices that are available right now and is refreshed about once a minute while the launcher is closed. On macOS, opening the Dock menu also starts a refresh, so open it again a few seconds later.
 
 **Is there an auto-update?**
 No. Get new versions from the [releases page](https://github.com/banb3515/tailpilot/releases).
