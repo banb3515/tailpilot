@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS, EVENTS } from '../lib/backend';
 import { makeDevice, makeHostDetails, makeLanDevice, makeReport, makeViewer } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac', saved: true, sources: ['tailscale', 'saved'] });
@@ -144,7 +145,7 @@ describe('connecting', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Desk iMac 연결' }));
 
-    expect(await screen.findByText('장치를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.')).toBeInTheDocument();
+    expect(await screen.findByText(prose('장치를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.'))).toBeInTheDocument();
   });
 });
 

@@ -4,6 +4,7 @@ import { COMMANDS } from '../lib/backend';
 import { TAILSCALE_DNS_ADMIN_URL } from '../lib/notices';
 import type { Device, TailnetInfo, TailscaleStatus } from '../lib/types';
 import { TAILNET_OK, makeDevice, makeLanDevice, makeReport, makeTailscaleStatus } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -19,7 +20,7 @@ describe('errors from the shell', () => {
     await user.click(await screen.findByRole('button', { name: 'Desk iMac 연결' }));
 
     expect(
-      await screen.findByText('문제가 생겼습니다. 잠시 뒤 다시 시도하세요. 자세히: open_viewer not allowed by ACL'),
+      await screen.findByText(prose('문제가 생겼습니다. 잠시 뒤 다시 시도하세요. 자세히: open_viewer not allowed by ACL')),
     ).toBeInTheDocument();
   });
 

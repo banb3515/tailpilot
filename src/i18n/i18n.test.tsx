@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { en } from './en';
 import { ko } from './ko';
 import { I18nProvider, createTranslator, detectLocale, pickLocale, useI18n } from './index';
+import type { MessageKey } from './index';
 import { translatorFor } from './translate';
+
+/** 문장의 끝: 마침표·물음표·느낌표·말줄임표 뒤에 빈칸이 오거나 글이 끝난다. 닫는 따옴표와 괄호는 그 사이에 올 수 있다. */
+const SENTENCE_END_PATTERN = /[.?!…][”」)]*(?=\s|$)/g;
+const MAX_SENTENCES_PER_PARAGRAPH = 2;
 
 function Sample() {
   const { t, locale } = useI18n();
@@ -44,6 +49,45 @@ describe('dictionaries', () => {
 
     for (const key of Object.keys(en) as Array<keyof typeof en>) {
       expect(placeholders(ko[key]), key).toEqual(placeholders(en[key]));
+    }
+  });
+
+  // 문구 안의 줄바꿈은 문단을 가른다(src/lib/prose.ts). 두 언어가 같은 자리에서 같은 수의 문단으로 보여야 한다.
+  it('break every message into the same number of paragraphs in both languages', () => {
+    for (const key of Object.keys(en) as MessageKey[]) {
+      expect(ko[key].split('\n'), key).toHaveLength(en[key].split('\n').length);
+    }
+  });
+
+  it('have no empty paragraph and no space at either end of one', () => {
+    for (const [locale, dictionary] of Object.entries({ ko, en })) {
+      for (const key of Object.keys(en) as MessageKey[]) {
+        for (const paragraph of dictionary[key].split('\n')) {
+          expect(paragraph, `${locale} ${key}`).not.toBe('');
+          expect(paragraph, `${locale} ${key}`).toBe(paragraph.trim());
+        }
+      }
+    }
+  });
+
+  it('keep every paragraph to two sentences at most', () => {
+    const sentences = (paragraph: string) => paragraph.match(SENTENCE_END_PATTERN)?.length ?? 0;
+
+    for (const [locale, dictionary] of Object.entries({ ko, en })) {
+      for (const key of Object.keys(en) as MessageKey[]) {
+        for (const paragraph of dictionary[key].split('\n')) {
+          expect(sentences(paragraph), `${locale} ${key}: ${paragraph}`).toBeLessThanOrEqual(MAX_SENTENCES_PER_PARAGRAPH);
+        }
+      }
+    }
+  });
+
+  // 화면에 보이는 이름은 한국어는 낫표, 영어는 굽은 따옴표로 감싼다. 그래야 화면이 그 이름을 한 줄에 묶을 수 있다.
+  it('quote the same UI names in both languages', () => {
+    const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+
+    for (const key of Object.keys(en) as MessageKey[]) {
+      expect(count(ko[key], /「[^「」]*」/g), key).toBe(count(en[key], /“[^“”]*”/g));
     }
   });
 

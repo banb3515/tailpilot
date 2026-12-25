@@ -60,6 +60,25 @@ function trapTab(event: KeyboardEvent, container: HTMLElement): void {
   }
 }
 
+/** 입력란과 거기에 붙은 설명·오류를 묶은 덩어리. */
+const FIELD_SELECTOR = '.field';
+/** 글자를 넣는 칸. 화면 키보드가 올라와 가리는 것은 이것들이다. */
+const TEXT_ENTRY_SELECTOR = 'input[type="text"], input:not([type]), textarea';
+
+/**
+ * 대화상자 안에서 포커스를 가진 입력란이 가려져 있으면 보이는 자리로 스크롤한다. 이미 보이면 움직이지 않는다.
+ * 입력란에 붙은 설명까지 보이게 묶음을 먼저 보이고, 묶음이 본문보다 커도 입력란은 반드시 보이게 한다.
+ * 단추나 스위치는 데려오지 않는다. 누르는 순간에 본문이 움직이면 손가락 아래의 것이 바뀌어 누른 것이 듣지 않는다.
+ */
+function revealFocusedIn(panel: HTMLElement): void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !panel.contains(active) || !active.matches(TEXT_ENTRY_SELECTOR)) return;
+  for (const target of [active.closest(FIELD_SELECTOR), active]) {
+    // 스크롤할 줄 모르는 환경(jsdom)에서는 건너뛴다.
+    if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' });
+  }
+}
+
 function currentlyFocused(): HTMLElement | null {
   const active = document.activeElement;
   return active instanceof HTMLElement && active !== document.body ? active : null;
@@ -117,6 +136,19 @@ export function Dialog({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // 화면 키보드가 올라오면 창이 낮아져 본문이 스크롤된다. 포커스가 옮겨 가거나 창 높이가 바뀔 때 입력 중인 칸을 보이는 자리로 데려온다.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const reveal = () => revealFocusedIn(panel);
+    panel.addEventListener('focusin', reveal);
+    window.addEventListener('resize', reveal);
+    return () => {
+      panel.removeEventListener('focusin', reveal);
+      window.removeEventListener('resize', reveal);
+    };
   }, []);
 
   // Android 의 뒤로 가기는 Escape 처럼 대화상자를 닫는다. 명령이 진행 중이면 닫지 않지만,

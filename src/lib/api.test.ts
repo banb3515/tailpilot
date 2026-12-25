@@ -68,6 +68,7 @@ describe('commands', () => {
     await api.getSetupStatus();
     await api.setLanDiscovery('on');
     await api.setViewerWindow('window');
+    await api.setPictureInPicture(false);
     await api.markOnboardingSeen();
     await api.openSettingsTarget('localNetwork');
 
@@ -82,14 +83,15 @@ describe('commands', () => {
       { command: 'get_setup_status', args: undefined },
       { command: 'set_lan_discovery', args: { mode: 'on' } },
       { command: 'set_viewer_window', args: { mode: 'window' } },
+      { command: 'set_picture_in_picture', args: { enabled: false } },
       { command: 'mark_onboarding_seen', args: undefined },
       { command: 'open_settings_target', args: { target: 'localNetwork' } },
     ]);
   });
 
   it('has a wrapper for every command name', () => {
-    expect(Object.values(COMMANDS)).toHaveLength(23);
-    expect(new Set(Object.values(COMMANDS)).size).toBe(23);
+    expect(Object.values(COMMANDS)).toHaveLength(24);
+    expect(new Set(Object.values(COMMANDS)).size).toBe(24);
   });
 
   it('returns what the command resolved with', async () => {

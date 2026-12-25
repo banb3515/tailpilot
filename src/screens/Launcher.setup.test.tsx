@@ -7,6 +7,7 @@ import type { DiscoveryReport, LanDiscovery, SetupItem, SetupState, SetupStatus 
 import { createDeferred } from '../test/fakeBackend';
 import type { Deferred, FakeBackend } from '../test/fakeBackend';
 import { TEST_APP_INFO, makeDevice, makeReport, makeSetupStatus, makeTailscaleStatus } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -75,7 +76,15 @@ function renderSetup(initial: Partial<SetupStatus>, { lanStateWhenOn = 'ok', con
   });
 }
 
-const firstRunDialog = () => screen.findByRole('dialog', { name: '시작하기 전에' });
+/**
+ * 처음 실행 안내. 저절로 뜨는 창이라 화면에 그려진 것과, 열릴 때 하는 일(포커스 옮기기, 뒤로 가기 받기)이 끝난 것 사이에
+ * 틈이 있다. 기기가 바쁠 때 그 틈에 걸리면 포커스나 뒤로 가기를 보는 테스트가 실패하므로, 포커스가 들어올 때까지 기다린다.
+ */
+async function firstRunDialog(): Promise<HTMLElement> {
+  const dialog = await screen.findByRole('dialog', { name: '시작하기 전에' });
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  return dialog;
+}
 
 function item(dialog: HTMLElement, title: string | RegExp) {
   return within(within(dialog).getByRole('group', { name: title }));
@@ -228,8 +237,8 @@ describe('macOS', () => {
     const { backend, user } = renderSetup(MAC_FIRST_RUN);
     const dialog = await firstRunDialog();
     const lan = item(dialog, /같은 네트워크/);
-    expect(lan.getByText(/같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다/)).toBeInTheDocument();
-    expect(lan.getByText('「허용 요청」을 누르면 macOS 가 묻습니다. 「허용」을 선택하세요.')).toBeInTheDocument();
+    expect(lan.getByText(prose(/^같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다\./))).toBeInTheDocument();
+    expect(lan.getByText(prose('「허용 요청」을 누르면 macOS 가 묻습니다. 「허용」을 선택하세요.'))).toBeInTheDocument();
     await waitFor(() => expect(backend.callsTo(COMMANDS.refreshDevices).length).toBeGreaterThan(0));
     const refreshesBefore = backend.callsTo(COMMANDS.refreshDevices).length;
 
@@ -314,7 +323,7 @@ describe('macOS', () => {
 
     const downloads = item(dialog, '파일 받기');
     expect(downloads.getByText('호스트에서 받은 파일을 다운로드 폴더에 저장합니다.')).toBeInTheDocument();
-    expect(downloads.getByText('처음 받을 때 macOS 가 물으면 「허용」을 선택하세요.')).toBeInTheDocument();
+    expect(downloads.getByText(prose('처음 받을 때 macOS 가 물으면 「허용」을 선택하세요.'))).toBeInTheDocument();
     expect(
       downloads.getByText('시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더 > TailPilot > 다운로드'),
     ).toBeInTheDocument();
@@ -341,7 +350,7 @@ describe('macOS', () => {
     await user.click(lan.getByRole('button', { name: '설정 열기' }));
 
     // 설정 화면 링크는 OS 판마다 듣지 않을 수 있다. 「잠시 뒤 다시 시도」가 아니라 손으로 찾아가라고 한다.
-    expect(await screen.findByText(/설정 화면을 열지 못했습니다\. 시스템 설정에서 직접 찾아가 주세요\./)).toBeInTheDocument();
+    expect(await screen.findByText(prose(/^설정 화면을 열지 못했습니다\. 시스템 설정에서 직접 찾아가 주세요\./))).toBeInTheDocument();
     expect(screen.queryByText(/잠시 뒤 다시 시도하세요/)).not.toBeInTheDocument();
     expect(lan.getByText('시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크')).toBeInTheDocument();
   });
@@ -390,7 +399,7 @@ describe('macOS', () => {
     await user.click(lan.getByRole('button', { name: '허용 요청' }));
 
     expect(await screen.findByText(/같은 네트워크 검색 설정을 바꾸지 못했습니다\./)).toBeInTheDocument();
-    expect(screen.getByText(/자세히: settings\.json is read-only/)).toBeInTheDocument();
+    expect(screen.getByText(prose(/ 자세히: settings\.json is read-only$/))).toBeInTheDocument();
     expect(lan.getByRole('button', { name: '허용 요청' })).toBeInTheDocument();
   });
 });
@@ -406,7 +415,7 @@ describe('Windows', () => {
     const lan = item(dialog, /같은 네트워크/);
     expect(lan.getByText(/Windows 방화벽이 TailPilot 을 허용해야 합니다/)).toBeInTheDocument();
     expect(
-      lan.getByText('「찾기 시작」을 누른 뒤 Windows 보안 창이 뜨면 「허용」(또는 「액세스 허용」)을 누르세요.'),
+      lan.getByText(prose('「찾기 시작」을 누른 뒤 Windows 보안 창이 뜨면 「허용」(또는 「액세스 허용」)을 누르세요.')),
     ).toBeInTheDocument();
 
     await user.click(lan.getByRole('button', { name: '찾기 시작' }));
@@ -459,7 +468,7 @@ describe('Android', () => {
     const tailscale = item(dialog, 'Tailscale 연결');
     expect(tailscale.getByText('필요')).toBeInTheDocument();
     expect(await tailscale.findByText('Tailscale VPN 이 꺼져 있습니다')).toBeInTheDocument();
-    expect(tailscale.getByText(/상태 표시줄에 열쇠\(VPN\) 아이콘이 보이면 됩니다/)).toBeInTheDocument();
+    expect(tailscale.getByText(prose(/상태 표시줄에 열쇠\(VPN\) 아이콘이 보이면 됩니다\.$/))).toBeInTheDocument();
     expect(tailscale.getByRole('button', { name: 'Tailscale 열기' })).toBeInTheDocument();
 
     await user.click(tailscale.getByRole('button', { name: '연결 요청' }));
@@ -489,7 +498,8 @@ describe('Android', () => {
     const tailscale = item(await firstRunDialog(), 'Tailscale 연결');
 
     expect(await tailscale.findByText('Tailscale 이 설치되어 있지 않습니다')).toBeInTheDocument();
-    expect(tailscale.queryByText(/Tailscale 앱을 열어 같은 계정으로 로그인하고/)).not.toBeInTheDocument();
+    expect(tailscale.queryByText(/같은 계정으로 로그인합니다/)).not.toBeInTheDocument();
+    expect(tailscale.queryByRole('list')).not.toBeInTheDocument();
     expect(tailscale.queryByRole('button', { name: '연결 요청' })).not.toBeInTheDocument();
     expect(tailscale.queryByRole('button', { name: 'Tailscale 열기' })).not.toBeInTheDocument();
 
@@ -503,7 +513,7 @@ describe('Android', () => {
 
     const dialog = await firstRunDialog();
 
-    expect(within(dialog).getByText(/LAN \/ VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다/)).toBeInTheDocument();
+    expect(within(dialog).getByText(prose(/^LAN \/ VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다\. 권한은 필요 없습니다\./))).toBeInTheDocument();
     expect(within(dialog).queryByRole('group', { name: /같은 네트워크/ })).not.toBeInTheDocument();
   });
 });

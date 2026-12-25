@@ -7,6 +7,7 @@ import { canShowAccountMenu, summarizeTailscale, tailscaleActions } from '../lib
 import type { TailscaleSummary } from '../lib/tailscaleView';
 import type { AppInfo, TailscaleAccount } from '../lib/types';
 import { AccountMenu } from './AccountMenu';
+import { Prose, Steps } from './Prose';
 import { TailscaleActions } from './TailscaleActions';
 import { TailscaleGlyphIcon } from './TailscaleGlyphIcon';
 
@@ -69,16 +70,17 @@ export function TailscaleBar({ tailscale, platform, fallbackTailnet, onSwitchAcc
             </span>
           )}
         </p>
-        {summary.bodyKey && <p className="ts-bar__body">{t(summary.bodyKey)}</p>}
+        {summary.bodyKey && <Prose className="ts-bar__body" text={t(summary.bodyKey)} />}
         {isDetailOpen && detail && (
           <p id={detailId} className="ts-bar__detail">
             {detail}
           </p>
         )}
         {isGuideOpen && hasAccountGuide && (
-          <p id={guideId} className="ts-bar__body">
-            {t('tailscale.account.guide')}
-          </p>
+          <div id={guideId} className="ts-bar__guide">
+            <Prose className="ts-bar__body" text={t('tailscale.account.guide')} />
+            <Steps className="ts-bar__body" text={t('tailscale.account.guide.steps')} />
+          </div>
         )}
       </div>
       <div className="ts-bar__actions">

@@ -1,7 +1,7 @@
 import { StrictMode, useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
 import { Dialog } from './Dialog';
 
@@ -137,5 +137,124 @@ describe('Dialog', () => {
     await user.keyboard('{Escape}');
 
     expect(opener).toHaveFocus();
+  });
+});
+
+/** 입력란이 둘 있는 대화상자. 화면 키보드가 올라오면 본문이 낮아져 아래쪽 입력란이 가려진다. */
+function FormHarness() {
+  const [isOpen, setIsOpen] = useState(true);
+
+  return (
+    <I18nProvider locale="ko">
+      <input aria-label="바깥 입력란" />
+      {isOpen && (
+        <Dialog title="제목" onClose={() => setIsOpen(false)}>
+          <div className="dialog__body">
+            <div className="field" data-testid="first-field">
+              <input aria-label="첫째" />
+            </div>
+            <div className="field" data-testid="second-field">
+              <input aria-label="둘째" />
+              <p>설명</p>
+            </div>
+            <label>
+              <input type="checkbox" role="switch" /> 스위치
+            </label>
+            <button type="button">본문 단추</button>
+          </div>
+        </Dialog>
+      )}
+    </I18nProvider>
+  );
+}
+
+describe('Dialog with fields', () => {
+  const scrollIntoView = vi.fn();
+  const original = Element.prototype.scrollIntoView;
+  /** 스크롤해 보인 요소들. */
+  const revealed = () => scrollIntoView.mock.contexts as Element[];
+
+  beforeEach(() => {
+    // jsdom 에는 scrollIntoView 가 없다.
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = original;
+    scrollIntoView.mockReset();
+  });
+
+  it('brings a field into view when focus moves to it', async () => {
+    const user = userEvent.setup();
+    render(<FormHarness />);
+    scrollIntoView.mockClear();
+
+    await user.click(screen.getByRole('textbox', { name: '둘째' }));
+
+    // 입력란에 붙은 설명까지 보이게 묶음을 먼저 보이고, 그래도 입력란은 반드시 보이게 한다.
+    expect(revealed()).toEqual([screen.getByTestId('second-field'), screen.getByRole('textbox', { name: '둘째' })]);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('brings the focused field back into view when the window gets shorter', async () => {
+    const user = userEvent.setup();
+    render(<FormHarness />);
+    await user.click(screen.getByRole('textbox', { name: '둘째' }));
+    scrollIntoView.mockClear();
+
+    // 화면 키보드가 올라오면 WebView 의 높이가 줄어든다.
+    fireEvent(window, new Event('resize'));
+
+    expect(revealed()).toEqual([screen.getByTestId('second-field'), screen.getByRole('textbox', { name: '둘째' })]);
+  });
+
+  it('does not move the content under a button or a switch that is being pressed', async () => {
+    // 누르는 순간에 본문이 움직이면 손가락 아래의 것이 바뀌어 누른 것이 듣지 않는다. 글자를 넣는 칸만 데려온다.
+    const user = userEvent.setup();
+    render(<FormHarness />);
+    scrollIntoView.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '본문 단추' }));
+    await user.click(screen.getByRole('switch'));
+    fireEvent(window, new Event('resize'));
+
+    expect(screen.getByRole('switch')).toHaveFocus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('leaves the page alone when the focused field is not in the dialog', () => {
+    render(<FormHarness />);
+    screen.getByRole('textbox', { name: '바깥 입력란' }).focus();
+    scrollIntoView.mockClear();
+
+    fireEvent(window, new Event('resize'));
+
+    expect(screen.getByRole('textbox', { name: '바깥 입력란' })).toHaveFocus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('stops listening to the window once it is closed', async () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const resizeListeners = (calls: unknown[][]) => calls.filter(([type]) => type === 'resize').map(([, listener]) => listener);
+    const user = userEvent.setup();
+    render(<FormHarness />);
+    const listening = resizeListeners(added.mock.calls);
+    expect(listening).toHaveLength(1);
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(resizeListeners(removed.mock.calls)).toEqual(listening);
+  });
+
+  it('works where the browser cannot scroll an element into view', async () => {
+    Element.prototype.scrollIntoView = original;
+    const user = userEvent.setup();
+    render(<FormHarness />);
+
+    await user.click(screen.getByRole('textbox', { name: '둘째' }));
+
+    expect(screen.getByRole('textbox', { name: '둘째' })).toHaveFocus();
   });
 });

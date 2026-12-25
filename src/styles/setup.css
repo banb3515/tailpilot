@@ -31,18 +31,21 @@
 .setup-item__title {
   font-size: var(--text-base);
   font-weight: 600;
-  text-wrap: balance;
 }
 
-.setup-item__why {
-  line-height: 1.5;
-  text-wrap: pretty;
+/* 한 상자 안의 글은 서로 가까이 둔다. 문단 사이가 항목 사이(6px)보다 넓으면 한 문구가 둘로 보인다. */
+.setup-item .prose {
+  --prose-gap: 0.25em;
 }
 
+/* 덧붙이는 설명(언제 묻는지, 지금 어떤 상태인지). 무엇을 위한 것인지와 할 일보다 한 단계 흐리다. */
 .setup-item__line {
   color: var(--text-muted);
-  line-height: 1.5;
-  text-wrap: pretty;
+}
+
+/* 차례로 하는 일은 설명이 아니라 따라 할 내용이라 본문 색으로 둔다. */
+.setup-item__steps {
+  margin-top: 2px;
 }
 
 .setup-item__status {
@@ -130,6 +133,86 @@
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
+}
+
+/* 켜고 끄는 설정 한 줄: 제목이 왼쪽, 스위치가 오른쪽. 제목을 눌러도 바뀐다. */
+.setup-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-height);
+}
+
+.setup-switch label {
+  display: block;
+}
+
+/*
+ * 스위치. 브라우저의 체크박스에 모양만 입힌다. 꺼짐과 켜짐은 색이 아니라 손잡이의 자리로 구분된다.
+ * 바탕과 3:1 이 넘는 색만 쓴다(꺼짐은 흐린 글자색, 켜짐은 강조색).
+ */
+.setup-switch__input {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--text-faint);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: default;
+}
+
+/* 손가락으로도 맞힐 수 있게 누르는 자리를 스위치 밖으로 넓힌다. */
+.setup-switch__input::before {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.setup-switch__input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.setup-switch__input:checked {
+  background: var(--accent);
+}
+
+.setup-switch__input:checked::after {
+  transform: translateX(16px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-switch__input,
+  .setup-switch__input::after {
+    transition:
+      background-color 0.15s ease,
+      transform 0.15s ease;
+  }
+}
+
+/* 고대비(강제 색) 모드에서는 바탕색이 사라져 모양이 보이지 않는다. 브라우저의 체크박스로 돌아간다. */
+@media (forced-colors: active) {
+  .setup-switch__input {
+    width: 18px;
+    height: 18px;
+    border-radius: 0;
+    appearance: auto;
+    -webkit-appearance: auto;
+  }
+
+  .setup-switch__input::after {
+    content: none;
+  }
 }
 
 /* 항목의 상태. 색은 덤이고, 뜻은 아이콘 모양과 글자가 전한다. */

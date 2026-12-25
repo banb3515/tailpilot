@@ -11,6 +11,15 @@
   --text-sm: 12px;
   --text-xs: 11.5px;
 
+  /*
+   * 읽는 글(안내, 설명, 알림)의 줄 간격, 문단 사이, 한 줄의 최대 길이.
+   * 단추나 목록 줄 같은 UI 글자는 base.css 의 줄 간격을 그대로 쓴다.
+   * 줄 길이 38em 은 한글로 서른여덟 자, 영어로 일흔 자쯤이다. 넓은 창에서도 눈이 다음 줄 첫머리를 놓치지 않는다.
+   */
+  --leading-prose: 1.5;
+  --prose-gap: 0.45em;
+  --measure: 38em;
+
   --bg: #f3f3f5;
   --surface: #ffffff;
   --surface-hover: #f6f6f8;
@@ -72,6 +81,11 @@
   );
 }
 
+/* 한글은 글자가 네모 칸을 꽉 채워서 줄 사이가 좁으면 답답하다. 로마자보다 줄 간격을 넓게 준다. */
+:root:lang(ko) {
+  --leading-prose: 1.65;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1b1b1d;
@@ -83,7 +97,8 @@
     --border-strong: #4b4b52;
 
     --text: #ececef;
-    --text-muted: #a8a8b3;
+    /* 떠 있는 상자(대화상자) 위에서도 7:1 이 넘는다. 어두운 화면에서 작은 설명 글이 흐려 보이지 않게 한다. */
+    --text-muted: #babac4;
     --text-faint: #9797a3;
 
     --accent: #6ea4ff;

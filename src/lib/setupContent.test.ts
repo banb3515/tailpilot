@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import { ko } from '../i18n/ko';
 import {
+  hasPictureInPicture,
   hasViewerWindows,
   lanNoteKey,
   lanRequestLabel,
@@ -27,6 +28,17 @@ describe('setupFlavor', () => {
     expect(setupFlavor('android')).toBe('android');
     expect(setupFlavor('linux')).toBe('other');
     expect(setupFlavor('ios')).toBe('other');
+  });
+});
+
+describe('hasPictureInPicture', () => {
+  it('is true only on Android, where the remote screen can stay in a small window', () => {
+    expect(hasPictureInPicture('android')).toBe(true);
+
+    expect(hasPictureInPicture('macos')).toBe(false);
+    expect(hasPictureInPicture('windows')).toBe(false);
+    expect(hasPictureInPicture('linux')).toBe(false);
+    expect(hasPictureInPicture('ios')).toBe(false);
   });
 });
 

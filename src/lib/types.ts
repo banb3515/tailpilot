@@ -148,6 +148,7 @@ export interface SetupStatus {
   platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
   onboardingSeen: boolean;
   lanDiscovery: LanDiscovery;
-  viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 모바일에서는 쓰이지 않는다
+  viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 고른 값이 없으면 이 플랫폼의 기본값이 실린다. 모바일에서는 쓰이지 않는다
+  pictureInPicture: boolean;        // Android 에서 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 다른 플랫폼에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }

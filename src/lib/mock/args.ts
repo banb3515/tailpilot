@@ -9,6 +9,12 @@ export function stringArg(args: CommandArgs, key: string): string {
   return value;
 }
 
+export function booleanArg(args: CommandArgs, key: string): boolean {
+  const value = args[key];
+  if (typeof value !== 'boolean') throw commandError('internal', `bad argument: ${key}`);
+  return value;
+}
+
 export function optionalStringArg(args: CommandArgs, key: string): string | null {
   const value = args[key];
   if (value === undefined || value === null) return null;

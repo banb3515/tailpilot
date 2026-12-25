@@ -5,6 +5,7 @@ import type { CommandError, Device } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
 import { makeDevice, makeLanDevice, makeReport } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -39,7 +40,11 @@ describe('AddDeviceDialog', () => {
 
     expect(input).toHaveFocus();
     expect(input).toHaveAttribute('placeholder', 'desk.tail1234.ts.net');
-    expect(within(dialog).getByText(/192\.168\.0\.10 · http:\/\/192\.168\.0\.10:7444\/t\/ABC123/)).toBeInTheDocument();
+    expect(
+      within(within(dialog).getByRole('list', { name: '예' }))
+        .getAllByRole('listitem')
+        .map((example) => example.textContent),
+    ).toEqual(['desk.tail1234.ts.net', '192.168.0.10', 'http://192.168.0.10:7444/t/ABC123']);
     expect(within(dialog).getByRole('textbox', { name: '표시 이름 (선택)' })).toBeInTheDocument();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
   });
@@ -60,7 +65,7 @@ describe('AddDeviceDialog', () => {
     await user.type(input, 'somewhere{Enter}');
 
     const alert = await within(dialog).findByRole('alert');
-    expect(alert).toHaveTextContent(message);
+    expect(within(alert).getByText(prose(message))).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
     expect(input).toHaveFocus();

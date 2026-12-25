@@ -732,9 +732,15 @@ describe('setup commands', () => {
     ]);
   });
 
-  it.each(MOCK_SCENARIOS)('opens remote screen windows in fullscreen until told otherwise in %s', async (scenario) => {
-    expect((await setup(instant(scenario))).viewerWindow).toBe('fullscreen');
-  });
+  it.each(MOCK_SCENARIOS)(
+    'opens remote screen windows in fullscreen on macOS and in a window elsewhere until told otherwise in %s',
+    async (scenario) => {
+      const backend = instant(scenario);
+      const { platform } = await backend.invoke<AppInfo>(COMMANDS.appInfo);
+
+      expect((await setup(backend)).viewerWindow).toBe(platform === 'macos' ? 'fullscreen' : 'window');
+    },
+  );
 
   it('remembers how remote screen windows should open and changes nothing else', async () => {
     const backend = instant();

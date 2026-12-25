@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { Prose } from './Prose';
 import { AlertIcon } from './icons';
 
 type BoundaryProps = {
@@ -48,7 +49,7 @@ export function CrashScreen({ error }: CrashScreenProps) {
           <AlertIcon size={CRASH_ICON_SIZE} />
         </span>
         <h1 className="empty__title">{t('crash.title')}</h1>
-        <p className="empty__body">{t('crash.body')}</p>
+        <Prose className="empty__body" text={t('crash.body')} />
         {error.message && <p className="empty__detail">{error.message}</p>}
         <div className="notice__actions">
           <button type="button" className="button button--primary" onClick={() => window.location.reload()}>

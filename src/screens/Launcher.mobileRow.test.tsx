@@ -14,6 +14,7 @@ import type { AppInfo, ViewerState } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
 import { TEST_APP_INFO, makeDevice, makeReport, makeViewer } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -170,7 +171,7 @@ describe('waiting for the host page on mobile', () => {
 
     await act(async () => reply.reject(NOT_FOUND));
 
-    expect(await screen.findByText(KO.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(prose(KO.notFound))).toBeInTheDocument();
     const row = rowOf('Desk iMac');
     expect(within(row).queryByText(KO.connecting)).not.toBeInTheDocument();
     const button = within(row).getByRole('button', { name: KO.connectDesk });
@@ -191,7 +192,7 @@ describe('waiting for the host page on mobile', () => {
 
     await user.click(screen.getByRole('button', { name: text.connectDesk }));
 
-    expect(await screen.findByText(text.withheld)).toBeInTheDocument();
+    expect(await screen.findByText(prose(text.withheld))).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(shellText);
     const row = rowOf('Desk iMac');
     expect(within(row).queryByText(text.connecting)).not.toBeInTheDocument();
@@ -216,7 +217,7 @@ describe('waiting for the host page on mobile', () => {
 
     await act(async () => first.reject(NOT_FOUND));
 
-    expect(await screen.findByText(KO.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(prose(KO.notFound))).toBeInTheDocument();
     expect(within(rowOf('Studio Mac')).getByText(KO.connecting)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: KO.connectStudio })).toHaveAttribute('aria-disabled', 'true');
   });

@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { shortName } from '../lib/format';
 import type { Device } from '../lib/types';
 import { Dialog } from './Dialog';
+import { Prose } from './Prose';
 
 type Props = {
   device: Device;
@@ -24,14 +25,14 @@ export function LanConfirmDialog({ device, onClose, onConfirm }: Props) {
   return (
     <Dialog title={t('lanConfirm.title')} onClose={onClose} initialFocusRef={cancelRef}>
       <div className="dialog__body">
-        <p className="dialog__text">{t('lanConfirm.body', { name })}</p>
+        <Prose className="dialog__text" text={t('lanConfirm.body', { name })} />
         <dl className="fact-list">
           <dt>{t('lanConfirm.name')}</dt>
           <dd>{name}</dd>
           <dt>{t('lanConfirm.address')}</dt>
           <dd className="fact-list__mono">{device.origin}</dd>
         </dl>
-        <p className="dialog__footnote">{t('lanConfirm.note')}</p>
+        <Prose className="dialog__footnote" text={t('lanConfirm.note')} />
       </div>
       <div className="dialog__footer">
         <button ref={cancelRef} type="button" className="button" onClick={onClose}>

@@ -181,6 +181,11 @@ export function setViewerWindow(mode: ViewerWindowMode): Promise<SetupStatus> {
   return call<SetupStatus>(COMMANDS.setViewerWindow, { mode });
 }
 
+/** Android 에서 원격 화면을 보다가 앱을 벗어났을 때 작은 창(PIP)으로 이어 보여 줄지 정한다. */
+export function setPictureInPicture(enabled: boolean): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.setPictureInPicture, { enabled });
+}
+
 export function markOnboardingSeen(): Promise<void> {
   return call<void>(COMMANDS.markOnboardingSeen);
 }

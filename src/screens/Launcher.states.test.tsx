@@ -6,6 +6,7 @@ import type { DiscoveryReport, ProviderState, TailnetInfo } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import { TAILNET_OK, makeDevice, makeLanDevice, makeReport, makeTailscaleStatus } from '../test/factories';
 import type { FakeBackend } from '../test/fakeBackend';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 function tailnet(provider: ProviderState, httpsEnabled: boolean | null = null): TailnetInfo {
@@ -97,7 +98,9 @@ describe('empty and degraded states', () => {
     expect(
       await main.findByRole('heading', { name: '이 기기에서는 Tailscale 장치 목록을 직접 읽을 수 없습니다' }),
     ).toBeInTheDocument();
-    expect(main.getByText(/Tailscale 장치 하나를 전체 이름\(예: desk\.tail1234\.ts\.net\)으로 추가하세요/)).toBeInTheDocument();
+    expect(
+      main.getByText(prose(/^Tailscale 장치 하나를 전체 이름으로 추가하세요\. 예: desk\.tail1234\.ts\.net 나머지 장치는/)),
+    ).toBeInTheDocument();
     expect(main.getByText(/나머지 장치는 그 장치를 통해 찾습니다/)).toBeInTheDocument();
     expect(main.getByRole('button', { name: '장치 추가' })).toBeInTheDocument();
   });
@@ -137,7 +140,7 @@ describe('empty and degraded states', () => {
     });
 
     expect(await screen.findByRole('heading', { name: '장치를 찾지 못했습니다' })).toBeInTheDocument();
-    expect(screen.getByText('문제가 생겼습니다. 잠시 뒤 다시 시도하세요.')).toBeInTheDocument();
+    expect(screen.getByText(prose('문제가 생겼습니다. 잠시 뒤 다시 시도하세요.'))).toBeInTheDocument();
     expect(screen.getByText('자세히: discovery crashed')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '다시 시도' }));

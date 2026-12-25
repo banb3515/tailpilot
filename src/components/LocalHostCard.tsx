@@ -14,6 +14,7 @@ import {
 import type { LocalHostCardPhase } from '../lib/localHostView';
 import type { AppInfo, LocalHostStatus, TailscalePhase } from '../lib/types';
 import { ExternalLink } from './ExternalLink';
+import { ProseText } from './Prose';
 import { AlertIcon, CheckCircleIcon, InfoIcon, PauseCircleIcon, Spinner } from './icons';
 
 type Props = {
@@ -122,7 +123,9 @@ export function LocalHostCard(props: Props) {
           <ul className="local-host__issues">
             {issues.map((issue, index) => (
               // 같은 종류의 문제가 둘 올 수 있어 순서를 키에 섞는다. 목록은 통째로 바뀌므로 순서가 곧 정체다.
-              <li key={`${issue.kind}-${index}`}>{localHostIssueText(i18n, issue)}</li>
+              <li key={`${issue.kind}-${index}`}>
+                <ProseText text={localHostIssueText(i18n, issue)} />
+              </li>
             ))}
           </ul>
         )}

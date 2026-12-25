@@ -26,6 +26,7 @@ export const COMMANDS = {
   getSetupStatus: 'get_setup_status',
   setLanDiscovery: 'set_lan_discovery',
   setViewerWindow: 'set_viewer_window',
+  setPictureInPicture: 'set_picture_in_picture',
   markOnboardingSeen: 'mark_onboarding_seen',
   openSettingsTarget: 'open_settings_target',
 } as const;

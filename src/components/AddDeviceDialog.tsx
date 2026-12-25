@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { addHost } from '../lib/api';
 import { toCommandError } from '../lib/errors';
 import { errorDetail, errorMessage } from '../lib/errorText';
+import { proseLines } from '../lib/prose';
 import type { CommandError, Device } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
@@ -31,6 +32,7 @@ export function AddDeviceDialog({ onClose, onAdded }: Props) {
   const inputId = useId();
   const aliasId = useId();
   const hintId = useId();
+  const examplesLabelId = useId();
   const errorId = useId();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -88,9 +90,17 @@ export function AddDeviceDialog({ onClose, onAdded }: Props) {
               aria-describedby={errorText ? `${hintId} ${errorId}` : hintId}
               onChange={(event) => setInput(event.target.value)}
             />
-            <p id={hintId} className="field__hint">
-              {t('add.examples')}
-            </p>
+            {/* 예는 한 줄에 하나씩 둔다. 한 줄로 이으면 좁은 화면에서 주소 한가운데서 줄이 바뀐다. */}
+            <div id={hintId} className="field__hint examples">
+              <span id={examplesLabelId} className="examples__label">
+                {t('add.examplesLabel')}
+              </span>
+              <ul className="examples__list" aria-labelledby={examplesLabelId}>
+                {proseLines(t('add.examples')).map((example) => (
+                  <li key={example}>{example}</li>
+                ))}
+              </ul>
+            </div>
             {errorText && <FieldError id={errorId} message={errorText} detail={detailText} />}
           </div>
           <div className="field">

@@ -2,11 +2,13 @@ import { useRef } from 'react';
 import type { SetupControls } from '../hooks/useSetup';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
-import { hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
+import { hasPictureInPicture, hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
 import type { SetupFlavor } from '../lib/setupContent';
 import type { SetupItem, SetupStatus } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
+import { PictureInPictureSetting } from './PictureInPictureSetting';
+import { Prose } from './Prose';
 import { LanSetupItem, PermissionSetupItem, TailscaleSetupItem } from './SetupItems';
 import { ViewerWindowSetting } from './ViewerWindowSetting';
 import { Spinner } from './icons';
@@ -53,8 +55,8 @@ function SetupItemView({ item, status, flavor, setup, tailscale, onOpenExternal 
 /**
  * 「시작하기 전에」 / 「권한 및 설정」. OS 권한 창이 설명 없이 뜨지 않도록, 무엇을 위해 언제 묻는지를 먼저 보여 준다.
  * (docs/ARCHITECTURE.md 12절) 언제든 닫을 수 있고, 닫아도 앱은 그대로 쓸 수 있다.
- * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정(원격 화면 창을 여는 방식)도 둔다. 처음 실행 안내에는 넣지 않는다.
- * 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
+ * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식, Android 는 작은 창으로 계속 보기.
+ * 처음 실행 안내에는 넣지 않는다. 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
  */
 export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExternal, onClose }: Props) {
   const { t } = useI18n();
@@ -62,6 +64,9 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
   const { status } = setup;
   const flavor = status ? setupFlavor(status.platform) : null;
   const showsViewerWindow = status !== null && !isFirstRun && hasViewerWindows(status.platform);
+  const showsPictureInPicture = status !== null && !isFirstRun && hasPictureInPicture(status.platform);
+  // 처음 실행 안내는 저절로 떴으므로, 어디서 다시 볼 수 있는지를 맨 위에서 알려 준다. 닫아도 된다는 문단에 이어 붙인다.
+  const intro = isFirstRun ? `${t('setup.intro')} ${t('setup.reopenHint')}` : t('setup.intro');
 
   return (
     <Dialog
@@ -71,11 +76,7 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
       size="wide"
     >
       <div className="dialog__body">
-        <p className="dialog__text">
-          {t('setup.intro')}
-          {/* 처음 실행 안내는 저절로 떴으므로, 어디서 다시 볼 수 있는지를 맨 위에서 알려 준다. */}
-          {isFirstRun && ` ${t('setup.reopenHint')}`}
-        </p>
+        <Prose className="dialog__text" text={intro} />
         {!status && setup.isLoading && (
           <p className="dialog__status" role="status">
             <Spinner />
@@ -89,6 +90,13 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
             mode={status.viewerWindow}
             pending={setup.viewerWindowPending}
             onChange={setup.changeViewerWindow}
+          />
+        )}
+        {status && showsPictureInPicture && (
+          <PictureInPictureSetting
+            isEnabled={status.pictureInPicture}
+            pending={setup.pictureInPicturePending}
+            onChange={setup.changePictureInPicture}
           />
         )}
         {status && flavor && (
@@ -106,7 +114,7 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
             ))}
           </ol>
         )}
-        {flavor === 'android' && <p className="dialog__footnote">{t('setup.android.lanNote')}</p>}
+        {flavor === 'android' && <Prose className="dialog__footnote" text={t('setup.android.lanNote')} />}
       </div>
       <div className="dialog__footer">
         <button type="button" className="button" onClick={onRecheck}>

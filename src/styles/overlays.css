@@ -19,6 +19,8 @@
 }
 
 .dialog {
+  /* 본문이 스크롤될 때 아래 끝에서 흐려지는 높이. 본문의 아래 여백과 같아야 한다. */
+  --dialog-fade: 20px;
   display: flex;
   flex-direction: column;
   width: min(440px, 100%);
@@ -68,13 +70,22 @@
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  padding: 10px 18px 4px;
+  /* 내용이 넘쳐 스크롤되면 아래 끝자락을 흐리게 해서, 반쯤 잘린 줄로 끝난 것처럼 보이지 않게 한다.
+     끝까지 내리면 흐려지는 자리에는 아래 여백만 남으므로 마지막 줄은 온전히 보인다. */
+  padding: 10px 18px var(--dialog-fade);
   overflow-y: auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dialog-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dialog-fade)), transparent);
 }
 
 .dialog__text {
   color: var(--text);
-  line-height: 1.55;
+  line-height: var(--leading-prose);
+}
+
+/* 대화상자는 폭이 이미 읽기 좋은 줄 길이다. 그 안에서 한 번 더 줄 길이를 막으면 오른쪽이 남은 채로 줄이 바뀐다. */
+.dialog .prose {
+  max-width: none;
 }
 
 /* 읽을 것이 많은 대화상자(설정 안내): 폭을 넓히고 위쪽 여백을 줄여 높이를 더 쓴다. */
@@ -125,6 +136,7 @@
 .dialog__footnote {
   color: var(--text-muted);
   font-size: var(--text-sm);
+  line-height: var(--leading-prose);
 }
 
 .dialog__footer {
@@ -183,6 +195,21 @@
   overflow-wrap: anywhere;
 }
 
+/* 입력할 수 있는 값의 예: 이름표 옆에 한 줄에 하나씩. 입력란과 같은 글꼴로 적어, 적힌 그대로 넣는 값임을 알린다. */
+.examples {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  line-height: var(--leading-prose);
+}
+
+.examples__list {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  list-style: none;
+}
+
 .field__error {
   display: flex;
   align-items: flex-start;
@@ -192,12 +219,17 @@
   font-weight: 500;
 }
 
+/* 아이콘(14px)을 글자 첫 줄의 가운데에 맞춘다. */
 .field__error > .icon {
-  margin-top: 2px;
+  margin-top: calc((var(--leading-prose) * 1em - 14px) / 2);
+}
+
+.field__error-text {
+  min-width: 0;
+  --prose-gap: 0.1em;
 }
 
 .field__error-detail {
-  display: block;
   margin-top: 2px;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -386,7 +418,8 @@
 /* 셸이 준 오류 문구가 길어도 알림이 화면을 덮지 않게, 여덟 줄(낮은 창에서는 창 높이의 40%)을 넘으면 그 안에서 스크롤한다. 닫는 버튼은 항상 보인다. */
 .toast__text {
   min-width: 0;
-  max-height: min(40vh, calc(1.45em * 8));
+  max-height: min(40vh, calc(var(--leading-prose) * 1em * 8));
+  --prose-gap: 0.1em;
   overflow-y: auto;
   overflow-wrap: anywhere;
   user-select: text;
@@ -418,6 +451,32 @@
 @media (max-width: 520px) {
   .dialog-backdrop {
     padding: max(20px, 8vh) 12px 12px;
+  }
+
+  /* 읽을 것이 많은 대화상자는 좁은 화면에서 높이를 거의 다 쓴다. 위를 비워 두면 그만큼 본문이 잘려 스크롤해야 한다. */
+  .dialog-backdrop--wide {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+}
+
+/*
+ * 낮은 화면(화면 키보드가 올라온 휴대폰): 대화상자의 바깥 여백과 머리·버튼 줄의 여백을 줄여 본문이 설 자리를 넓힌다.
+ * 그래도 다 들어가지 않으면 본문이 스크롤되고, 입력 중인 칸은 Dialog 가 보이는 자리로 데려온다.
+ */
+@media (max-height: 480px) {
+  .dialog-backdrop,
+  .dialog-backdrop--wide {
+    padding: 8px 12px;
+  }
+
+  .dialog__header {
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+
+  .dialog__footer {
+    padding-top: 8px;
+    padding-bottom: 10px;
   }
 }
 

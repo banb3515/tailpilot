@@ -4,6 +4,7 @@ import type { I18n } from '../i18n';
 import type { EmptyContent, Notice } from '../lib/notices';
 import { ExternalLink } from './ExternalLink';
 import { noticeText } from './noticeContent';
+import { Prose } from './Prose';
 import type { NoticeAction, NoticeText, NoticeTone } from './noticeContent';
 import { AlertIcon, DisplayIcon, InfoIcon, Spinner } from './icons';
 
@@ -84,7 +85,7 @@ export function NoticeBanner({ notice, handlers, isRefreshing }: BannerProps) {
       <span className="notice__icon">{TONE_ICONS[text.tone](BANNER_ICON_SIZE)}</span>
       <div className="notice__text">
         <h2 className="notice__title">{text.title}</h2>
-        {text.body && <p className="notice__body">{text.body}</p>}
+        {text.body && <Prose className="notice__body" text={text.body} />}
         {text.detail && <p className="notice__detail">{text.detail}</p>}
       </div>
       <NoticeActions actions={text.actions} handlers={handlers} isRefreshing={isRefreshing} isProminent={false} />
@@ -136,7 +137,7 @@ export function EmptyState({ content, handlers, isRefreshing }: EmptyProps) {
     <section className={`empty empty--${text.tone}`} data-empty={content.kind}>
       <span className="empty__icon">{emptyIcon(content, text.tone)}</span>
       <h2 className="empty__title">{text.title}</h2>
-      {text.body && <p className="empty__body">{text.body}</p>}
+      {text.body && <Prose className="empty__body" text={text.body} />}
       {text.detail && <p className="empty__detail">{text.detail}</p>}
       <NoticeActions actions={text.actions} handlers={handlers} isRefreshing={isRefreshing} isProminent />
     </section>

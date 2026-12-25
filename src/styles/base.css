@@ -38,6 +38,61 @@ p {
   margin: 0;
 }
 
+/* 짧은 제목은 마지막 낱말만 다음 줄로 떨어지지 않게 줄 길이를 고르게 한다. 모르는 브라우저는 평소대로 줄을 바꾼다. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/*
+ * 읽는 글(components/Prose.tsx). 문구의 줄바꿈마다 문단 하나이고, 문단 사이를 조금 띄운다.
+ * 글자 색과 크기는 쓰는 자리의 클래스가 정한다.
+ */
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--prose-gap);
+  max-width: var(--measure);
+  line-height: var(--leading-prose);
+}
+
+/*
+ * 문단은 길어야 두 문장이라 줄 길이를 고르게 나눈다. 한 줄이 꽉 차고 다음 줄에 한두 낱말만 남는 일이 없다.
+ * (`pretty` 는 마지막 줄의 낱말 하나만 막는다. 좁은 화면에서 재 보니 두 낱말짜리 마지막 줄이 절반 가까이 남았다.)
+ * 이 값을 모르는 브라우저는 평소대로 줄을 바꾼다.
+ */
+.prose > p,
+.steps > li {
+  text-wrap: balance;
+}
+
+/* 화면에 보이는 이름과 거기에 붙은 조사. 줄 끝에서 둘로 갈리지 않는다. 길이는 lib/prose.ts 가 한 줄에 들어갈 만큼으로 막는다. */
+.keep-together {
+  white-space: nowrap;
+}
+
+/* 차례로 하는 일. 번호는 글자보다 흐리게 두어 문장이 먼저 읽히게 한다. */
+.steps {
+  display: block;
+  margin: 0;
+  padding: 0 0 0 1.5em;
+  list-style: decimal;
+}
+
+.steps > li {
+  padding-left: 0.2em;
+}
+
+.steps > li + li {
+  margin-top: var(--prose-gap);
+}
+
+.steps > li::marker {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 button,
 input {
   font: inherit;

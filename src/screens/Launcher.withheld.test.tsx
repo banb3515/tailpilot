@@ -10,6 +10,7 @@ import type { DiscoveryReport } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
 import { makeDevice, makeReport } from '../test/factories';
+import { paragraphsText, prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -210,9 +211,9 @@ describe('a withheld reply to something the user asked for', () => {
     await user.type(within(dialog).getByRole('textbox', { name: text.addressField }), 'desk{Enter}');
 
     const alert = await within(dialog).findByRole('alert');
-    expect(alert).toHaveTextContent(text.sentence);
+    expect(within(alert).getByText(prose(text.sentence))).toBeInTheDocument();
     expect(alert).not.toHaveTextContent(SHELL_TEXT);
-    expect(alert.textContent).toBe(text.sentence);
+    expect(paragraphsText(alert)).toBe(text.sentence);
     expect(screen.getByRole('dialog', { name: text.addDevice })).toBeInTheDocument();
   });
 
@@ -228,7 +229,7 @@ describe('a withheld reply to something the user asked for', () => {
     const dialog = await screen.findByRole('dialog', { name: text.displays });
 
     const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toBe(text.sentence);
+    expect(paragraphsText(alert)).toBe(text.sentence);
 
     await user.click(within(dialog).getByRole('button', { name: text.retry }));
     await waitFor(() => expect(backend.callsTo(COMMANDS.hostDetails)).toHaveLength(2));

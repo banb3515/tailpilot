@@ -12,7 +12,7 @@ const WITHHELD: CommandError = { code: 'withheld', message: '화면이 바뀌어
 describe('describeFailure', () => {
   it('uses the wording of the error code for commands about devices', () => {
     expect(describeFailure(ko, { code: 'notFound', message: 'unknown device' })).toBe(
-      '장치를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.',
+      '장치를 찾을 수 없습니다.\n목록을 새로 고친 뒤 다시 시도하세요.',
     );
   });
 
@@ -23,15 +23,15 @@ describe('describeFailure', () => {
     expect(text).toBe('Tailscale 앱을 열지 못했습니다.');
   });
 
-  it('adds what the shell said only for an error of unknown cause', () => {
+  it('adds what the shell said, as a paragraph of its own, only for an error of unknown cause', () => {
     expect(describeFailure(ko, { code: 'internal', message: 'open failed' }, 'localHost.openFailed')).toBe(
-      'TailRemote 를 열지 못했습니다. 자세히: open failed',
+      'TailRemote 를 열지 못했습니다.\n자세히: open failed',
     );
     expect(describeFailure(ko, { code: 'internal', message: '' }, 'localHost.openFailed')).toBe(
       'TailRemote 를 열지 못했습니다.',
     );
     expect(describeFailure(ko, { code: 'internal', message: 'boom' })).toBe(
-      '문제가 생겼습니다. 잠시 뒤 다시 시도하세요. 자세히: boom',
+      '문제가 생겼습니다.\n잠시 뒤 다시 시도하세요.\n자세히: boom',
     );
   });
 
@@ -39,13 +39,13 @@ describe('describeFailure', () => {
     const failure: CommandError = { code: 'internal', message: '설정 화면을 열지 못했습니다: not permitted' };
 
     expect(describeFailure(en, failure, 'setup.openSettingsFailed')).toBe(
-      'Could not open the settings page. Find it in the system settings yourself.',
+      'Could not open the settings page.\nFind it in the system settings yourself.',
     );
     expect(describeFailure(ko, failure, 'setup.openSettingsFailed')).toBe(
-      '설정 화면을 열지 못했습니다. 시스템 설정에서 직접 찾아가 주세요. 자세히: 설정 화면을 열지 못했습니다: not permitted',
+      '설정 화면을 열지 못했습니다.\n시스템 설정에서 직접 찾아가 주세요.\n자세히: 설정 화면을 열지 못했습니다: not permitted',
     );
     expect(describeFailure(en, { code: 'internal', message: 'tailscale up: killed' })).toBe(
-      'Something went wrong. Try again in a moment. Details: tailscale up: killed',
+      'Something went wrong.\nTry again in a moment.\nDetails: tailscale up: killed',
     );
   });
 });
@@ -53,19 +53,19 @@ describe('describeFailure', () => {
 describe('a reply the shell withheld', () => {
   it('is explained with a sentence in the language of the screen', () => {
     expect(errorMessage(ko.t, WITHHELD)).toBe(
-      '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다. 잠시 뒤 다시 시도하세요.',
+      '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다.\n잠시 뒤 다시 시도하세요.',
     );
     expect(errorMessage(en.t, WITHHELD)).toBe(
-      'The app was switching screens, so the result did not arrive. Try again in a moment.',
+      'The app was switching screens, so the result did not arrive.\nTry again in a moment.',
     );
   });
 
   it('is not reported as "could not do X": the command may well have worked, only its reply did not arrive', () => {
     expect(describeFailure(ko, WITHHELD, 'tailscale.failed.connect')).toBe(
-      '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다. 잠시 뒤 다시 시도하세요.',
+      '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다.\n잠시 뒤 다시 시도하세요.',
     );
     expect(describeFailure(en, WITHHELD, 'localHost.openFailed')).toBe(
-      'The app was switching screens, so the result did not arrive. Try again in a moment.',
+      'The app was switching screens, so the result did not arrive.\nTry again in a moment.',
     );
   });
 

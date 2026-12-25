@@ -2,8 +2,9 @@ import { useId } from 'react';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
 import type { ViewerWindowMode } from '../lib/types';
+import { Prose } from './Prose';
 
-/** 보여 줄 순서. 기본값인 전체 화면이 먼저다. */
+/** 보여 줄 순서. 어느 쪽이 골라져 있는지는 셸이 알려 준 값이 정한다(고른 적이 없으면 macOS 는 전체 화면, 그 밖은 창). */
 const CHOICES: ReadonlyArray<{ mode: ViewerWindowMode; labelKey: MessageKey }> = [
   { mode: 'fullscreen', labelKey: 'setup.viewerWindow.fullscreen' },
   { mode: 'window', labelKey: 'setup.viewerWindow.window' },
@@ -48,9 +49,7 @@ export function ViewerWindowSetting({ mode, pending, onChange }: Props) {
           </label>
         ))}
       </div>
-      <p id={hintId} className="setup-item__line">
-        {t('setup.viewerWindow.hint')}
-      </p>
+      <Prose id={hintId} className="setup-item__line" text={t('setup.viewerWindow.hint')} />
     </div>
   );
 }

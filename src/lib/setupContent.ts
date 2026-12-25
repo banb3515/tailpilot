@@ -20,6 +20,14 @@ export function hasViewerWindows(platform: SetupStatus['platform']): boolean {
   return platform === 'macos' || platform === 'windows' || platform === 'linux';
 }
 
+/**
+ * 원격 화면을 작은 창(PIP)으로 이어 볼 수 있는 플랫폼인가. Android 뿐이다.
+ * 데스크톱은 원격 화면이 제 창을 갖고 있어서 앱을 벗어나도 그대로 보인다.
+ */
+export function hasPictureInPicture(platform: SetupStatus['platform']): boolean {
+  return platform === 'android';
+}
+
 export interface SettingsLink {
   target: SettingsTarget;
   labelKey: MessageKey;
@@ -31,7 +39,7 @@ export interface SetupItemCopy {
   whyKey: MessageKey;
   /** OS 가 언제 묻고 그때 무엇을 고르는가. 묻지 않는 항목은 `null`. */
   whenKey: MessageKey | null;
-  /** 거부했거나 동작하지 않을 때 할 일. 아래의 경로와 같이 보인다. */
+  /** 거부했거나 동작하지 않을 때 할 일. 아래의 경로와 같이 보인다. 문구가 여러 줄이면 한 줄이 한 단계다. */
   fixKey: MessageKey | null;
   /** 거부된 것을 앱이 알았을 때의 설명. */
   deniedKey: MessageKey | null;

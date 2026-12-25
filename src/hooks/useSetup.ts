@@ -4,12 +4,14 @@ import {
   markOnboardingSeen,
   openSettingsTarget,
   setLanDiscovery,
+  setPictureInPicture,
   setViewerWindow,
 } from '../lib/api';
 import { toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
 import type { LanDiscovery, SettingsTarget, SetupStatus, ViewerWindowMode } from '../lib/types';
 import { usePolledStatus } from './usePolledStatus';
+import { useSavedChoice } from './useSavedChoice';
 
 export interface SetupControls {
   /** 마지막으로 받은 상태. 아직 받지 못했거나 읽지 못했으면 `null`. */
@@ -24,6 +26,10 @@ export interface SetupControls {
   viewerWindowPending: ViewerWindowMode | null;
   /** 원격 화면 창을 여는 방식을 바로 저장한다. 다음에 여는 창부터 쓰인다. */
   changeViewerWindow: (mode: ViewerWindowMode) => void;
+  /** 작은 창으로 이어 보기를 저장하는 중이면 마지막으로 고른 값. */
+  pictureInPicturePending: boolean | null;
+  /** 작은 창으로 이어 보기를 바로 저장한다(Android). */
+  changePictureInPicture: (enabled: boolean) => void;
   openSettings: (target: SettingsTarget) => void;
   /** 처음 실행 안내를 봤다고 기록한다. */
   markSeen: () => void;
@@ -55,11 +61,6 @@ export function useSetup(dependencies: Dependencies): SetupControls {
   const { value: status, error, reload, apply } = usePolledStatus(getSetupStatus, firstReadKey);
   const [lanBusy, setLanBusy] = useState<LanDiscovery | null>(null);
   const isLanChanging = useRef(false);
-  const [viewerWindowPending, setViewerWindowPending] = useState<ViewerWindowMode | null>(null);
-  const viewerWindowSaves = useRef<{ isSending: boolean; next: ViewerWindowMode | null }>({
-    isSending: false,
-    next: null,
-  });
   const wasOpen = useRef(false);
   const wasRefreshing = useRef(false);
   const latest = useRef({ ...dependencies, status });
@@ -98,32 +99,20 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     [apply, reload],
   );
 
-  const changeViewerWindow = useCallback(
-    async (mode: ViewerWindowMode) => {
-      const saves = viewerWindowSaves.current;
-      // 라디오는 저장하는 중에도 다시 고를 수 있다(막으면 키보드 포커스를 잃는다). 그때는 마지막으로 고른 값만
-      // 기억해 두고 앞선 저장이 끝난 뒤에 보낸다. 두 저장의 답이 뒤바뀌어 도착하는 일이 없다.
-      saves.next = mode;
-      setViewerWindowPending(mode);
-      if (saves.isSending) return;
-      saves.isSending = true;
-      try {
-        while (saves.next !== null) {
-          const wanted = saves.next;
-          saves.next = null;
-          apply(await setViewerWindow(wanted));
-        }
-      } catch (caught: unknown) {
-        saves.next = null;
-        latest.current.reportError(toCommandError(caught), 'setup.viewerWindow.changeFailed');
-        reload();
-      } finally {
-        saves.isSending = false;
-        // 실패했으면 화면은 저장돼 있는 값으로 돌아간다.
-        setViewerWindowPending(null);
-      }
+  // 두 설정 모두 고르면 바로 저장한다. 저장하지 못하면 알리고, 셸에 저장돼 있는 값을 다시 읽어 그 값으로 돌아간다.
+  const viewerWindow = useSavedChoice<ViewerWindowMode>(
+    async (mode) => apply(await setViewerWindow(mode)),
+    (caught) => {
+      latest.current.reportError(toCommandError(caught), 'setup.viewerWindow.changeFailed');
+      reload();
     },
-    [apply, reload],
+  );
+  const pictureInPicture = useSavedChoice<boolean>(
+    async (enabled) => apply(await setPictureInPicture(enabled)),
+    (caught) => {
+      latest.current.reportError(toCommandError(caught), 'setup.pictureInPicture.changeFailed');
+      reload();
+    },
   );
 
   const openSettings = useCallback((target: SettingsTarget) => {
@@ -145,8 +134,10 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     isLoading: status === null && error === null,
     lanBusy,
     changeLanDiscovery: (mode) => void changeLanDiscovery(mode),
-    viewerWindowPending,
-    changeViewerWindow: (mode) => void changeViewerWindow(mode),
+    viewerWindowPending: viewerWindow.pending,
+    changeViewerWindow: viewerWindow.change,
+    pictureInPicturePending: pictureInPicture.pending,
+    changePictureInPicture: pictureInPicture.change,
     openSettings,
     markSeen,
     reload,

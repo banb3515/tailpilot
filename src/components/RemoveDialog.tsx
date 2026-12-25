@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/errorText';
 import type { CommandError, Device } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
+import { Prose } from './Prose';
 import { Spinner } from './icons';
 
 type Props = {
@@ -44,7 +45,7 @@ export function RemoveDialog({ device, onClose, onRemoved }: Props) {
       initialFocusRef={cancelRef}
     >
       <div className="dialog__body">
-        <p className="dialog__text">{t('remove.body', { name: device.name })}</p>
+        <Prose className="dialog__text" text={t('remove.body', { name: device.name })} />
         {error && <FieldError message={errorMessage(t, error)} />}
       </div>
       <div className="dialog__footer">

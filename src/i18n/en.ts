@@ -1,4 +1,6 @@
 // 영어 문구. 키 목록의 기준이며, 다른 언어에 없는 키는 여기 값으로 대신한다.
+// 문구 안의 줄바꿈(\n)은 문단을 가른다. 한 문단에는 한 가지만, 길어야 두 문장을 쓴다. 화면에 보이는 이름은 굽은 따옴표(“”)로 감싼다.
+// 화면은 그 이름을 한 줄에 묶어 보여 준다(src/lib/prose.ts). 한국어 사전과 문단 수·이름 수가 같아야 한다.
 
 export const en = {
   'app.name': 'TailPilot',
@@ -23,13 +25,13 @@ export const en = {
   'tailscale.notInstalled.body': 'Install it and log in to find the devices on your tailnet.',
   'tailscale.accessDenied': 'This user can only read the Tailscale state',
   'tailscale.accessDenied.body':
-    'Connecting and switching accounts are not allowed for this user. Use the Tailscale app, or ask an administrator.',
+    'Connecting and switching accounts are not allowed for this user.\nUse the Tailscale app, or ask an administrator.',
   'tailscale.inUseOtherUser': 'Tailscale is in use by another Windows user',
   'tailscale.inUseOtherUser.body': 'It becomes available here after that user signs out of Tailscale.',
   'tailscale.error': 'The Tailscale state could not be read',
   'tailscale.vpn.on': 'Tailscale VPN appears to be on',
   'tailscale.vpn.on.body':
-    'This is a guess from the VPN address. This device cannot read the state of the Tailscale app.',
+    'This is a guess from the VPN address.\nThis device cannot read the state of the Tailscale app.',
   'tailscale.vpn.other': 'A VPN is on, but it does not look like Tailscale',
   'tailscale.vpn.other.body': 'Tailscale-mode devices need the Tailscale VPN to be on.',
   'tailscale.vpn.off': 'Tailscale VPN is off',
@@ -46,7 +48,7 @@ export const en = {
   'tailscale.action.download': 'Get Tailscale',
   'tailscale.action.recheck': 'Check again',
   'tailscale.failed.connect': 'Could not connect Tailscale.',
-  'tailscale.failed.connectVpn': 'Tailscale VPN did not turn on. Open the Tailscale app to check.',
+  'tailscale.failed.connectVpn': 'Tailscale VPN did not turn on.\nOpen the Tailscale app to check.',
   'tailscale.failed.openApp': 'Could not open the Tailscale app.',
   'tailscale.failed.switch': 'Could not switch the Tailscale account.',
   'tailscale.detail.toggle': 'Details',
@@ -54,8 +56,10 @@ export const en = {
   'tailscale.account.choose': 'Choose account',
   'tailscale.account.switching': 'Switching accounts…',
   'tailscale.account.guide.toggle': 'How to switch accounts',
-  'tailscale.account.guide':
-    'Accounts are switched in the Tailscale app: upper-right icon → current account → the account you want, or “Add another account”.',
+  'tailscale.account.guide': 'Accounts are switched in the Tailscale app.',
+  // 한 줄이 한 단계다. 번호 목록으로 보인다.
+  'tailscale.account.guide.steps':
+    'Tap the icon in the upper right.\nTap the current account.\nTap the account you want, or “Add another account”.',
 
   'switchAccount.title': 'Switch account',
   'switchAccount.body': 'Switching accounts disconnects open viewers.',
@@ -81,8 +85,8 @@ export const en = {
   'localHost.needsAttention': 'Setup needed',
   'localHost.open': 'Open TailRemote',
   'localHost.openFailed': 'Could not open TailRemote.',
-  'localHost.issue.screenRecording': 'Screen Recording is off. Open TailRemote and click Grant.',
-  'localHost.issue.accessibility': 'Accessibility is off. Open TailRemote and click Grant.',
+  'localHost.issue.screenRecording': 'Screen Recording is off. Open TailRemote and click “Grant”.',
+  'localHost.issue.accessibility': 'Accessibility is off. Open TailRemote and click “Grant”.',
   'localHost.issue.tailscale': 'Tailscale isn’t connected, or HTTPS certificates are off.',
   'localHost.issue.noDisplay': 'No display detected.',
   'localHost.issue.other': 'TailRemote reported a problem. Open TailRemote to see it.',
@@ -145,45 +149,48 @@ export const en = {
   'rename.save': 'Save',
 
   'remove.title': 'Remove from list',
-  'remove.body': '“{name}” will be removed from your saved devices. It shows up again if discovery finds it.',
+  'remove.body': '“{name}” will be removed from your saved devices.\nIt shows up again if discovery finds it.',
   'remove.confirm': 'Remove',
 
   'add.title': 'Add device',
   'add.inputLabel': 'Device name, address or share URL',
   'add.inputPlaceholder': 'desk.tail1234.ts.net',
-  'add.examples': 'Examples: desk.tail1234.ts.net · 192.168.0.10 · http://192.168.0.10:7444/t/ABC123',
+  'add.examplesLabel': 'Examples',
+  // 한 줄이 예 하나다.
+  'add.examples': 'desk.tail1234.ts.net\n192.168.0.10\nhttp://192.168.0.10:7444/t/ABC123',
   'add.aliasLabel': 'Display name (optional)',
   'add.aliasPlaceholder': 'e.g. Studio Mac',
   'add.submit': 'Add',
   'add.submitting': 'Checking…',
   'add.emptyInput': 'Enter a device name or address.',
 
-  'error.invalidAddress': 'That address could not be read. Enter a device name, an IP address or a share URL.',
-  'error.invalidToken': 'The code is not valid. Check the 6-character code in the share URL.',
-  'error.unreachable': 'The device did not answer. Check that it is on and on the same network or tailnet.',
-  'error.notTailRemote': 'Something answered, but it is not a TailRemote host. Check that TailRemote is running there.',
-  'error.notFound': 'The device was not found. Refresh the list and try again.',
-  'error.internal': 'Something went wrong. Try again in a moment.',
-  'error.withheld': 'The app was switching screens, so the result did not arrive. Try again in a moment.',
+  // 첫 문단은 무슨 일이 있었는지, 둘째 문단은 할 일이다.
+  'error.invalidAddress': 'That address could not be read.\nEnter a device name, an IP address or a share URL.',
+  'error.invalidToken': 'The code is not valid.\nCheck the 6-character code in the share URL.',
+  'error.unreachable': 'The device did not answer.\nCheck that it is on and on the same network or tailnet.',
+  'error.notTailRemote': 'Something answered, but it is not a TailRemote host.\nCheck that TailRemote is running there.',
+  'error.notFound': 'The device was not found.\nRefresh the list and try again.',
+  'error.internal': 'Something went wrong.\nTry again in a moment.',
+  'error.withheld': 'The app was switching screens, so the result did not arrive.\nTry again in a moment.',
   'error.detail': 'Details: {message}',
 
   'empty.searching.title': 'Looking for devices',
   'empty.searching.body': 'Searching your tailnet and local network for TailRemote hosts.',
   'empty.none.title': 'No devices to connect to',
   'empty.none.body':
-    'Check that a computer running TailRemote is on the same tailnet or network. If you know its address you can add it yourself.',
+    'Check that a computer running TailRemote is on the same tailnet or network.\nIf you know its address you can add it yourself.',
   'empty.none.retry': 'Search again',
 
   'notice.notRunning.title': 'Tailscale is not running',
   'notice.notRunning.body':
-    'Turn Tailscale on to find the devices on your tailnet. Devices on the same network can be added by address.',
+    'Turn Tailscale on to find the devices on your tailnet.\nDevices on the same network can be added by address.',
   'notice.notInstalled.title': 'Tailscale was not found',
   'notice.notInstalled.body':
-    'Install Tailscale and sign in to find the devices on your tailnet. Devices on the same network can be added by address.',
+    'Install Tailscale and sign in to find the devices on your tailnet.\nDevices on the same network can be added by address.',
   'notice.notInstalled.action': 'Get Tailscale',
   'notice.unsupported.title': 'This device cannot read the Tailscale device list',
   'notice.unsupported.body':
-    'Add one Tailscale device by its full name (for example desk.tail1234.ts.net). The rest are found through it.',
+    'Add one Tailscale device by its full name.\nExample: desk.tail1234.ts.net\nThe rest are found through it.',
   'notice.providerError.title': 'The Tailscale device list could not be read',
   'notice.providerError.body': 'Only saved devices and devices on the same network are shown.',
   'notice.refreshFailed.title': 'Device discovery failed',
@@ -197,13 +204,14 @@ export const en = {
   'setup.title.firstRun': 'Before you start',
   'setup.title': 'Permissions & setup',
   'setup.intro':
-    'What TailPilot needs, and what each system permission is for. You can close this and keep using the app.',
+    'What TailPilot needs, and what each system permission is for.\nYou can close this and keep using the app.',
+  // 처음 실행 안내에서만, 위 문구의 마지막 문단 뒤에 붙는다.
   'setup.reopenHint': 'You can open this again from “Permissions & setup” at the bottom of the window.',
   'setup.later': 'Later',
   'setup.done': 'Done',
   'setup.recheck': 'Check again',
   'setup.loading': 'Checking…',
-  'setup.loadFailed': 'The setup state could not be read. Try “Check again”.',
+  'setup.loadFailed': 'The setup state could not be read.\nTry “Check again”.',
   'setup.state.ok': 'Ready',
   'setup.state.needed': 'Needed',
   'setup.state.optional': 'Optional',
@@ -212,30 +220,31 @@ export const en = {
   'setup.unknownNote': 'TailPilot cannot tell whether this is allowed.',
   'setup.path': 'Where to find it',
   'setup.openSettings': 'Open Settings',
-  'setup.openSettingsFailed': 'Could not open the settings page. Find it in the system settings yourself.',
+  'setup.openSettingsFailed': 'Could not open the settings page.\nFind it in the system settings yourself.',
 
   'setup.tailscale.title': 'Connect Tailscale',
   'setup.tailscale.why': 'Tailscale-mode hosts are visible only while this device is connected to your tailnet.',
   'setup.tailscale.how.desktop': 'Turn the connection on in the Tailscale app.',
+  // 한 줄이 한 단계다. 번호 목록으로 보인다.
   'setup.tailscale.how.android':
-    'Open the Tailscale app, sign in with the same account and turn the connection on. A key (VPN) icon appears in the status bar.',
+    'Open the Tailscale app.\nSign in with the same account.\nTurn the connection on. A key (VPN) icon appears in the status bar.',
   'setup.tailscale.openVpn': 'Open VPN settings',
 
   'setup.lan.title': 'Find devices on this network (optional)',
   'setup.lan.why.macos':
-    'Finds TailRemote hosts on the same Wi-Fi or Ethernet automatically. Not needed for Tailscale connections.',
+    'Finds TailRemote hosts on the same Wi-Fi or Ethernet automatically.\nNot needed for Tailscale connections.',
   'setup.lan.why.windows':
-    'To find TailRemote hosts on the same network automatically, Windows Firewall must allow TailPilot. Not needed for Tailscale connections.',
-  'setup.lan.why.other': 'Finds TailRemote hosts on the same network automatically. Not needed for Tailscale connections.',
-  'setup.lan.when.macos': 'Click Ask to allow, then choose Allow in the macOS prompt.',
+    'To find TailRemote hosts on the same network automatically, Windows Firewall must allow TailPilot.\nNot needed for Tailscale connections.',
+  'setup.lan.why.other': 'Finds TailRemote hosts on the same network automatically.\nNot needed for Tailscale connections.',
+  'setup.lan.when.macos': 'Click “Ask to allow”, then choose “Allow” in the macOS prompt.',
   'setup.lan.when.windows':
-    'Click Start searching. When the Windows Security prompt appears, choose Allow (or Allow access).',
+    'Click “Start searching”. When the Windows Security prompt appears, choose “Allow” (or “Allow access”).',
   'setup.lan.denied.macos': 'Off. Turn on TailPilot at the path below.',
   'setup.lan.denied.windows': 'Blocked. Tick TailPilot at the path below.',
   'setup.lan.denied.other': 'Not allowed. Check the network permission or firewall settings of this system.',
   'setup.lan.on': 'Searching the same network is on.',
   'setup.lan.onUnknown':
-    'Searching is on, but TailPilot cannot tell whether the system allowed it. If nearby devices do not show up, check the system settings.',
+    'Searching is on, but TailPilot cannot tell whether the system allowed it.\nIf nearby devices do not show up, check the system settings.',
   'setup.lan.off': 'Turned off. Devices on the same network are not searched for.',
   'setup.lan.request.macos': 'Ask to allow',
   'setup.lan.request.other': 'Start searching',
@@ -248,14 +257,14 @@ export const en = {
 
   'setup.downloads.title': 'File downloads',
   'setup.downloads.why': 'Files you receive from a host are saved to your Downloads folder.',
-  'setup.downloads.when': 'If macOS asks the first time, choose Allow.',
+  'setup.downloads.when': 'If macOS asks the first time, choose “Allow”.',
   'setup.downloads.fix': 'If you declined, turn on Downloads at the path below.',
   'setup.downloads.path': 'System Settings > Privacy & Security > Files & Folders > TailPilot > Downloads',
 
   'setup.paste.title': 'Paste',
   'setup.paste.why': 'TailPilot reads the clipboard when you paste text copied on this Mac into the remote screen.',
   'setup.paste.when': 'macOS may ask when TailPilot reads the clipboard.',
-  'setup.paste.fix': 'If paste does nothing, set TailPilot to Allow at the path below.',
+  'setup.paste.fix': 'If paste does nothing, set TailPilot to “Allow” at the path below.',
   'setup.paste.path': 'System Settings > Privacy & Security > Paste from Other Apps',
 
   // 원격 화면 창을 여는 방식 (12절, 데스크톱)
@@ -265,13 +274,19 @@ export const en = {
   'setup.viewerWindow.hint': 'Applies to windows you open from now on.',
   'setup.viewerWindow.changeFailed': 'Could not change the remote screen window setting.',
 
+  // 원격 화면을 보다가 앱을 벗어났을 때 작은 창으로 이어 보기 (12절, Android)
+  'setup.pictureInPicture.title': 'Keep watching in a small window (PiP)',
+  'setup.pictureInPicture.hint':
+    'When you leave the app during a remote session, the remote screen stays in a small window.',
+  'setup.pictureInPicture.changeFailed': 'Could not change the picture-in-picture setting.',
+
   'setup.android.lanNote':
-    'Add LAN / VPN-mode hosts by address or share URL while on the same Wi-Fi. No permission is needed. They do not load over mobile data.',
+    'Add LAN / VPN-mode hosts by address or share URL while on the same Wi-Fi.\nNo permission is needed. They do not load over mobile data.',
 
   // 처음 보는 LAN 장치 확인 (13절)
   'lanConfirm.title': 'Connect to a new device?',
   'lanConfirm.body':
-    '“{name}” is in the list only because it announced itself on this network. Check that the address belongs to a device you know.',
+    '“{name}” is in the list only because it announced itself on this network.\nCheck that the address belongs to a device you know.',
   'lanConfirm.name': 'Name',
   'lanConfirm.address': 'Address',
   'lanConfirm.note': 'After a successful connection it is saved and you are not asked again.',
@@ -299,7 +314,7 @@ export const en = {
   'common.retry': 'Try again',
 
   'crash.title': 'The screen could not be shown',
-  'crash.body': 'Reloading usually fixes this. If it keeps happening, report the details below.',
+  'crash.body': 'Reloading usually fixes this.\nIf it keeps happening, report the details below.',
   'crash.reload': 'Reload',
 } as const;
 

@@ -28,8 +28,14 @@ export function isLanMode(value: string | null): value is LanDiscovery {
 }
 
 const VIEWER_WINDOW_MODES: readonly ViewerWindowMode[] = ['fullscreen', 'window'];
+
+/** 고른 적이 없을 때의 값. 셸과 같이 macOS 만 전체 화면이고 나머지는 창이다. */
+function defaultViewerWindow(platform: AppInfo['platform']): ViewerWindowMode {
+  return platform === 'macos' ? 'fullscreen' : 'window';
+}
+
 /** 고른 적이 없을 때의 값. 셸의 기본값과 같다. */
-const DEFAULT_VIEWER_WINDOW: ViewerWindowMode = 'fullscreen';
+const DEFAULT_PICTURE_IN_PICTURE = true;
 
 function isViewerWindowMode(value: string): value is ViewerWindowMode {
   return (VIEWER_WINDOW_MODES as readonly string[]).includes(value);
@@ -70,7 +76,8 @@ function tailscaleState(tailscale: TailscaleStatus): SetupState {
 export class MockSetup {
   private onboardingSeen: boolean;
   private lanDiscovery: LanDiscovery;
-  private viewerWindow: ViewerWindowMode = DEFAULT_VIEWER_WINDOW;
+  private viewerWindow: ViewerWindowMode;
+  private pictureInPicture = DEFAULT_PICTURE_IN_PICTURE;
 
   constructor(
     private readonly platform: AppInfo['platform'],
@@ -78,6 +85,7 @@ export class MockSetup {
   ) {
     this.onboardingSeen = options.onboardingSeen;
     this.lanDiscovery = options.lanDiscovery;
+    this.viewerWindow = defaultViewerWindow(platform);
   }
 
   status(tailscale: TailscaleStatus): SetupStatus {
@@ -86,6 +94,7 @@ export class MockSetup {
       onboardingSeen: this.onboardingSeen,
       lanDiscovery: this.lanDiscovery,
       viewerWindow: this.viewerWindow,
+      pictureInPicture: this.pictureInPicture,
       items: ITEMS_BY_PLATFORM[this.platform].map((id) => this.item(id, tailscale)),
     };
   }
@@ -100,6 +109,11 @@ export class MockSetup {
   setViewerWindow(mode: string): void {
     if (!isViewerWindowMode(mode)) throw commandError('internal', `bad argument: mode=${mode}`);
     this.viewerWindow = mode;
+  }
+
+  /** 값만 적어 둔다. 브라우저에는 작은 창으로 넘어갈 원격 화면이 없다. */
+  setPictureInPicture(enabled: boolean): void {
+    this.pictureInPicture = enabled;
   }
 
   markSeen(): void {

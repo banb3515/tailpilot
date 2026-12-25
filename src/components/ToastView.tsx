@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n';
 import type { Toast } from '../hooks/useToast';
+import { Prose } from './Prose';
 import { AlertIcon, CheckCircleIcon, CloseIcon } from './icons';
 
 type Props = {
@@ -16,7 +17,7 @@ export function ToastView({ toast, onDismiss }: Props) {
       {toast && (
         <div key={toast.id} className={`toast toast--${toast.tone}`}>
           {toast.tone === 'danger' ? <AlertIcon /> : <CheckCircleIcon />}
-          <span className="toast__text">{toast.text}</span>
+          <Prose className="toast__text" text={toast.text} />
           <button type="button" className="icon-button icon-button--small" aria-label={t('toast.dismiss')} onClick={onDismiss}>
             <CloseIcon size={14} />
           </button>

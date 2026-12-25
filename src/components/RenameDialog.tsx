@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/errorText';
 import type { CommandError, Device } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
+import { Prose } from './Prose';
 import { Spinner } from './icons';
 
 type Props = {
@@ -80,9 +81,7 @@ export function RenameDialog({ device, onClose, onRenamed }: Props) {
               aria-describedby={error ? `${hintId} ${errorId}` : hintId}
               onChange={(event) => setValue(event.target.value)}
             />
-            <p id={hintId} className="field__hint">
-              {t('rename.hint')}
-            </p>
+            <Prose id={hintId} className="field__hint" text={t('rename.hint')} />
             {error && <FieldError id={errorId} message={errorMessage(t, error)} />}
           </div>
         </div>

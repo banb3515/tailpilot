@@ -18,7 +18,7 @@
 import { COMMANDS, EVENTS } from './backend';
 import type { Backend, CommandArgs, CommandName, EventName, Unlisten } from './backend';
 import { commandError } from './errors';
-import { optionalStringArg, stringArg } from './mock/args';
+import { booleanArg, optionalStringArg, stringArg } from './mock/args';
 import { finalReport, partialReport } from './mock/discovery';
 import type { ReportContext } from './mock/discovery';
 import { MOCK_SECOND_TAILNET_SUFFIX, secondAccountHosts } from './mock/fixtures';
@@ -158,6 +158,9 @@ class MockBackend implements Backend {
         return this.setup.status(this.tailscale.read());
       case COMMANDS.setViewerWindow:
         this.setup.setViewerWindow(stringArg(args, 'mode'));
+        return this.setup.status(this.tailscale.read());
+      case COMMANDS.setPictureInPicture:
+        this.setup.setPictureInPicture(booleanArg(args, 'enabled'));
         return this.setup.status(this.tailscale.read());
       case COMMANDS.markOnboardingSeen:
         return this.setup.markSeen();

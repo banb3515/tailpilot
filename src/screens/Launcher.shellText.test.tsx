@@ -7,6 +7,7 @@ import { COMMANDS } from '../lib/backend';
 import type { ProviderState, TailnetInfo } from '../lib/types';
 import type { FakeBackend } from '../test/fakeBackend';
 import { makeDevice, makeLocalHostStatus, makeReport, makeTailscaleStatus } from '../test/factories';
+import { paragraphsText, prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -29,7 +30,7 @@ describe('details the shell wrote in Korean', () => {
     renderApp({ locale: 'en', configure: failDiscovery('탐색 결과가 없습니다') });
 
     expect(await screen.findByRole('heading', { name: 'Device discovery failed' })).toBeInTheDocument();
-    expect(screen.getByText('Something went wrong. Try again in a moment.')).toBeInTheDocument();
+    expect(screen.getByText(prose('Something went wrong. Try again in a moment.'))).toBeInTheDocument();
     expect(screen.queryByText(/Details:/)).not.toBeInTheDocument();
     expect(screen.getByRole('main').textContent).not.toMatch(HANGUL);
   });
@@ -86,7 +87,7 @@ describe('details the shell wrote in Korean', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Device name, address or share URL' }), 'desk{Enter}');
 
     const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toBe('Something went wrong. Try again in a moment.');
+    expect(paragraphsText(alert)).toBe('Something went wrong. Try again in a moment.');
   });
 
   it('are replaced by the general wording in the list of this device on the English screen', async () => {
@@ -133,7 +134,7 @@ describe('details that came in English', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText('Something went wrong. Try again in a moment. Details: open_viewer not allowed by ACL'),
+        screen.getByText(prose('Something went wrong. Try again in a moment. Details: open_viewer not allowed by ACL')),
       ).toBeInTheDocument(),
     );
   });

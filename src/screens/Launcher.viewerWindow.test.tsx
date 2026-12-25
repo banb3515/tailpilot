@@ -7,6 +7,7 @@ import type { SetupStatus, ViewerWindowMode } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
 import { TEST_APP_INFO, makeDevice, makeReport, makeSetupStatus } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -141,8 +142,9 @@ describe('remote screen window setting', () => {
 
     await user.click(window);
 
-    expect(await screen.findByText(/원격 화면 창 설정을 바꾸지 못했습니다\./)).toBeInTheDocument();
-    expect(screen.getByText(/자세히: settings\.json is read-only/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(prose('원격 화면 창 설정을 바꾸지 못했습니다. 자세히: settings.json is read-only')),
+    ).toBeInTheDocument();
     await waitFor(() => expect(fullscreen).toBeChecked());
     expect(window).not.toBeChecked();
   });

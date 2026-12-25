@@ -1,4 +1,6 @@
 // 한국어 문구. 기본 언어다.
+// 문구 안의 줄바꿈(\n)은 문단을 가른다. 한 문단에는 한 가지만, 길어야 두 문장을 쓴다. 화면에 보이는 이름은 낫표(「」)로 감싼다.
+// 화면은 그 이름을 한 줄에 묶어 보여 준다(src/lib/prose.ts). 영어 사전과 문단 수·이름 수가 같아야 한다.
 
 import type { Messages } from './en';
 
@@ -25,12 +27,12 @@ export const ko: Messages = {
   'tailscale.notInstalled.body': '설치하고 로그인하면 tailnet 의 장치를 자동으로 찾습니다.',
   'tailscale.accessDenied': '이 사용자는 Tailscale 상태만 읽을 수 있습니다',
   'tailscale.accessDenied.body':
-    '이 사용자 계정으로는 연결과 계정 전환을 할 수 없습니다. Tailscale 앱에서 하거나 관리자에게 요청하세요.',
+    '이 사용자 계정으로는 연결과 계정 전환을 할 수 없습니다.\nTailscale 앱에서 하거나 관리자에게 요청하세요.',
   'tailscale.inUseOtherUser': '다른 Windows 사용자가 Tailscale 을 사용 중입니다',
   'tailscale.inUseOtherUser.body': '그 사용자가 Tailscale 에서 로그아웃하면 여기서 쓸 수 있습니다.',
   'tailscale.error': 'Tailscale 상태를 읽지 못했습니다',
   'tailscale.vpn.on': 'Tailscale VPN 이 켜진 것으로 보입니다',
-  'tailscale.vpn.on.body': 'VPN 주소로 짐작한 결과입니다. 이 기기에서는 Tailscale 앱의 상태를 직접 읽을 수 없습니다.',
+  'tailscale.vpn.on.body': 'VPN 주소로 짐작한 결과입니다.\n이 기기에서는 Tailscale 앱의 상태를 직접 읽을 수 없습니다.',
   'tailscale.vpn.other': 'VPN 이 켜져 있지만 Tailscale 로 보이지 않습니다',
   'tailscale.vpn.other.body': 'Tailscale 모드 장치에 연결하려면 Tailscale VPN 이 켜져 있어야 합니다.',
   'tailscale.vpn.off': 'Tailscale VPN 이 꺼져 있습니다',
@@ -47,7 +49,7 @@ export const ko: Messages = {
   'tailscale.action.download': 'Tailscale 내려받기',
   'tailscale.action.recheck': '다시 확인',
   'tailscale.failed.connect': 'Tailscale 에 연결하지 못했습니다.',
-  'tailscale.failed.connectVpn': 'Tailscale VPN 이 켜지지 않았습니다. Tailscale 앱을 열어 확인하세요.',
+  'tailscale.failed.connectVpn': 'Tailscale VPN 이 켜지지 않았습니다.\nTailscale 앱을 열어 확인하세요.',
   'tailscale.failed.openApp': 'Tailscale 앱을 열지 못했습니다.',
   'tailscale.failed.switch': 'Tailscale 계정을 바꾸지 못했습니다.',
   'tailscale.detail.toggle': '자세히',
@@ -55,8 +57,10 @@ export const ko: Messages = {
   'tailscale.account.choose': '계정 선택',
   'tailscale.account.switching': '계정을 바꾸는 중…',
   'tailscale.account.guide.toggle': '계정 전환 방법',
-  'tailscale.account.guide':
-    '계정은 Tailscale 앱에서 바꿉니다: 오른쪽 위 아이콘 → 현재 계정 → 바꿀 계정, 또는 「Add another account」.',
+  'tailscale.account.guide': '계정은 Tailscale 앱에서 바꿉니다.',
+  // 한 줄이 한 단계다. 번호 목록으로 보인다.
+  'tailscale.account.guide.steps':
+    '오른쪽 위의 아이콘을 누릅니다.\n현재 계정을 누릅니다.\n바꿀 계정이나 「Add another account」를 누릅니다.',
 
   'switchAccount.title': '계정 전환',
   'switchAccount.body': '계정을 바꾸면 열려 있는 원격 화면 연결이 끊깁니다.',
@@ -146,45 +150,48 @@ export const ko: Messages = {
   'rename.save': '저장',
 
   'remove.title': '목록에서 삭제',
-  'remove.body': '「{name}」 장치를 저장된 목록에서 지웁니다. 탐색에서 다시 발견되면 목록에 다시 나타납니다.',
+  'remove.body': '「{name}」 장치를 저장된 목록에서 지웁니다.\n탐색에서 다시 발견되면 목록에 다시 나타납니다.',
   'remove.confirm': '삭제',
 
   'add.title': '장치 추가',
   'add.inputLabel': '장치 이름, 주소 또는 공유 URL',
   'add.inputPlaceholder': 'desk.tail1234.ts.net',
-  'add.examples': '예: desk.tail1234.ts.net · 192.168.0.10 · http://192.168.0.10:7444/t/ABC123',
+  'add.examplesLabel': '예',
+  // 한 줄이 예 하나다.
+  'add.examples': 'desk.tail1234.ts.net\n192.168.0.10\nhttp://192.168.0.10:7444/t/ABC123',
   'add.aliasLabel': '표시 이름 (선택)',
   'add.aliasPlaceholder': '예: 작업실 Mac',
   'add.submit': '추가',
   'add.submitting': '확인 중…',
   'add.emptyInput': '장치 이름이나 주소를 입력하세요.',
 
-  'error.invalidAddress': '주소를 알아볼 수 없습니다. 장치 이름, IP 주소 또는 공유 URL 을 입력하세요.',
-  'error.invalidToken': '코드 형식이 올바르지 않습니다. 공유 URL 의 코드 6자를 다시 확인하세요.',
-  'error.unreachable': '장치가 응답하지 않습니다. 장치가 켜져 있고 같은 네트워크나 tailnet 에 있는지 확인하세요.',
-  'error.notTailRemote': '응답은 왔지만 TailRemote 호스트가 아닙니다. 그 장치에서 TailRemote 가 실행 중인지 확인하세요.',
-  'error.notFound': '장치를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.',
-  'error.internal': '문제가 생겼습니다. 잠시 뒤 다시 시도하세요.',
-  'error.withheld': '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다. 잠시 뒤 다시 시도하세요.',
+  // 첫 문단은 무슨 일이 있었는지, 둘째 문단은 할 일이다.
+  'error.invalidAddress': '주소를 알아볼 수 없습니다.\n장치 이름, IP 주소 또는 공유 URL 을 입력하세요.',
+  'error.invalidToken': '코드 형식이 올바르지 않습니다.\n공유 URL 의 코드 6자를 다시 확인하세요.',
+  'error.unreachable': '장치가 응답하지 않습니다.\n장치가 켜져 있고 같은 네트워크나 tailnet 에 있는지 확인하세요.',
+  'error.notTailRemote': '응답은 왔지만 TailRemote 호스트가 아닙니다.\n그 장치에서 TailRemote 가 실행 중인지 확인하세요.',
+  'error.notFound': '장치를 찾을 수 없습니다.\n목록을 새로 고친 뒤 다시 시도하세요.',
+  'error.internal': '문제가 생겼습니다.\n잠시 뒤 다시 시도하세요.',
+  'error.withheld': '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다.\n잠시 뒤 다시 시도하세요.',
   'error.detail': '자세히: {message}',
 
   'empty.searching.title': '장치를 찾는 중입니다',
   'empty.searching.body': 'tailnet 과 같은 네트워크에서 TailRemote 호스트를 찾고 있습니다.',
   'empty.none.title': '연결할 수 있는 장치가 없습니다',
   'empty.none.body':
-    'TailRemote 가 실행 중인 컴퓨터가 같은 tailnet 이나 같은 네트워크에 있는지 확인하세요. 주소를 알면 직접 추가할 수 있습니다.',
+    'TailRemote 가 실행 중인 컴퓨터가 같은 tailnet 이나 같은 네트워크에 있는지 확인하세요.\n주소를 알면 직접 추가할 수 있습니다.',
   'empty.none.retry': '다시 찾기',
 
   'notice.notRunning.title': 'Tailscale 이 실행 중이 아닙니다',
   'notice.notRunning.body':
-    'Tailscale 을 켜면 tailnet 의 장치를 자동으로 찾습니다. 같은 네트워크의 장치는 주소로 직접 추가할 수 있습니다.',
+    'Tailscale 을 켜면 tailnet 의 장치를 자동으로 찾습니다.\n같은 네트워크의 장치는 주소로 직접 추가할 수 있습니다.',
   'notice.notInstalled.title': 'Tailscale 을 찾지 못했습니다',
   'notice.notInstalled.body':
-    'Tailscale 을 설치하고 로그인하면 tailnet 의 장치를 자동으로 찾습니다. 같은 네트워크의 장치는 주소로 직접 추가할 수 있습니다.',
+    'Tailscale 을 설치하고 로그인하면 tailnet 의 장치를 자동으로 찾습니다.\n같은 네트워크의 장치는 주소로 직접 추가할 수 있습니다.',
   'notice.notInstalled.action': 'Tailscale 내려받기',
   'notice.unsupported.title': '이 기기에서는 Tailscale 장치 목록을 직접 읽을 수 없습니다',
   'notice.unsupported.body':
-    'Tailscale 장치 하나를 전체 이름(예: desk.tail1234.ts.net)으로 추가하세요. 나머지 장치는 그 장치를 통해 찾습니다.',
+    'Tailscale 장치 하나를 전체 이름으로 추가하세요.\n예: desk.tail1234.ts.net\n나머지 장치는 그 장치를 통해 찾습니다.',
   'notice.providerError.title': 'Tailscale 장치 목록을 읽지 못했습니다',
   'notice.providerError.body': '저장된 장치와 같은 네트워크의 장치만 표시합니다.',
   'notice.refreshFailed.title': '장치를 찾지 못했습니다',
@@ -197,13 +204,14 @@ export const ko: Messages = {
   // 권한과 설정 안내 (12절). OS 메뉴 이름은 조사로 확인한 것만 쓴다.
   'setup.title.firstRun': '시작하기 전에',
   'setup.title': '권한 및 설정',
-  'setup.intro': 'TailPilot 에 필요한 준비와, 시스템 권한이 무엇을 위한 것인지 모았습니다. 닫아도 앱은 그대로 쓸 수 있습니다.',
+  'setup.intro': 'TailPilot 에 필요한 준비와, 시스템 권한이 무엇을 위한 것인지 모았습니다.\n닫아도 앱은 그대로 쓸 수 있습니다.',
+  // 처음 실행 안내에서만, 위 문구의 마지막 문단 뒤에 붙는다.
   'setup.reopenHint': '창 아래의 「권한 및 설정」에서 언제든 다시 볼 수 있습니다.',
   'setup.later': '나중에',
   'setup.done': '완료',
   'setup.recheck': '다시 확인',
   'setup.loading': '확인하는 중…',
-  'setup.loadFailed': '설정 상태를 읽지 못했습니다. 「다시 확인」을 눌러 보세요.',
+  'setup.loadFailed': '설정 상태를 읽지 못했습니다.\n「다시 확인」을 눌러 보세요.',
   'setup.state.ok': '준비됨',
   'setup.state.needed': '필요',
   'setup.state.optional': '선택',
@@ -212,21 +220,22 @@ export const ko: Messages = {
   'setup.unknownNote': '허용됐는지 앱에서는 알 수 없습니다.',
   'setup.path': '직접 찾아가기',
   'setup.openSettings': '설정 열기',
-  'setup.openSettingsFailed': '설정 화면을 열지 못했습니다. 시스템 설정에서 직접 찾아가 주세요.',
+  'setup.openSettingsFailed': '설정 화면을 열지 못했습니다.\n시스템 설정에서 직접 찾아가 주세요.',
 
   'setup.tailscale.title': 'Tailscale 연결',
   'setup.tailscale.why': 'Tailscale 모드 호스트는 이 기기가 tailnet 에 연결돼 있어야 보입니다.',
   'setup.tailscale.how.desktop': 'Tailscale 앱에서 연결을 켜 주세요.',
+  // 한 줄이 한 단계다. 번호 목록으로 보인다.
   'setup.tailscale.how.android':
-    'Tailscale 앱을 열어 같은 계정으로 로그인하고 연결을 켭니다. 상태 표시줄에 열쇠(VPN) 아이콘이 보이면 됩니다.',
+    'Tailscale 앱을 엽니다.\n같은 계정으로 로그인합니다.\n연결을 켭니다. 상태 표시줄에 열쇠(VPN) 아이콘이 보이면 됩니다.',
   'setup.tailscale.openVpn': 'VPN 설정 열기',
 
   'setup.lan.title': '같은 네트워크에서 장치 찾기 (선택)',
   'setup.lan.why.macos':
-    '같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다. Tailscale 로 연결할 때는 필요 없습니다.',
+    '같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다.\nTailscale 로 연결할 때는 필요 없습니다.',
   'setup.lan.why.windows':
-    '같은 네트워크의 TailRemote 호스트를 자동으로 찾으려면 Windows 방화벽이 TailPilot 을 허용해야 합니다. Tailscale 로 연결할 때는 필요 없습니다.',
-  'setup.lan.why.other': '같은 네트워크의 TailRemote 호스트를 자동으로 찾습니다. Tailscale 로 연결할 때는 필요 없습니다.',
+    '같은 네트워크의 TailRemote 호스트를 자동으로 찾으려면 Windows 방화벽이 TailPilot 을 허용해야 합니다.\nTailscale 로 연결할 때는 필요 없습니다.',
+  'setup.lan.why.other': '같은 네트워크의 TailRemote 호스트를 자동으로 찾습니다.\nTailscale 로 연결할 때는 필요 없습니다.',
   'setup.lan.when.macos': '「허용 요청」을 누르면 macOS 가 묻습니다. 「허용」을 선택하세요.',
   'setup.lan.when.windows': '「찾기 시작」을 누른 뒤 Windows 보안 창이 뜨면 「허용」(또는 「액세스 허용」)을 누르세요.',
   'setup.lan.denied.macos': '꺼져 있습니다. 아래 경로에서 TailPilot 을 켜 주세요.',
@@ -234,7 +243,7 @@ export const ko: Messages = {
   'setup.lan.denied.other': '허용되지 않았습니다. 이 시스템의 네트워크 권한이나 방화벽 설정을 확인해 주세요.',
   'setup.lan.on': '같은 네트워크 검색이 켜져 있습니다.',
   'setup.lan.onUnknown':
-    '검색을 켰지만 시스템이 허용했는지는 앱에서 알 수 없습니다. 주변 장치가 보이지 않으면 시스템 설정을 확인해 주세요.',
+    '검색을 켰지만 시스템이 허용했는지는 앱에서 알 수 없습니다.\n주변 장치가 보이지 않으면 시스템 설정을 확인해 주세요.',
   'setup.lan.off': '꺼 두었습니다. 같은 네트워크의 장치를 찾지 않습니다.',
   'setup.lan.request.macos': '허용 요청',
   'setup.lan.request.other': '찾기 시작',
@@ -263,13 +272,18 @@ export const ko: Messages = {
   'setup.viewerWindow.hint': '다음에 여는 창부터 적용됩니다.',
   'setup.viewerWindow.changeFailed': '원격 화면 창 설정을 바꾸지 못했습니다.',
 
+  // 원격 화면을 보다가 앱을 벗어났을 때 작은 창으로 이어 보기 (12절, Android)
+  'setup.pictureInPicture.title': '작은 창으로 계속 보기(PIP)',
+  'setup.pictureInPicture.hint': '원격 화면을 보다가 홈으로 나가거나 다른 앱으로 넘어가면 작은 창으로 계속 보여 줍니다.',
+  'setup.pictureInPicture.changeFailed': '작은 창 설정을 바꾸지 못했습니다.',
+
   'setup.android.lanNote':
-    'LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다. 권한은 필요 없습니다. 모바일 데이터에서는 열리지 않습니다.',
+    'LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다.\n권한은 필요 없습니다. 모바일 데이터에서는 열리지 않습니다.',
 
   // 처음 보는 LAN 장치 확인 (13절)
   'lanConfirm.title': '처음 보는 장치에 연결',
   'lanConfirm.body':
-    '「{name}」 장치는 같은 네트워크에서 스스로 알린 것만으로 목록에 나타났습니다. 주소가 아는 장치의 것인지 확인하세요.',
+    '「{name}」 장치는 같은 네트워크에서 스스로 알린 것만으로 목록에 나타났습니다.\n주소가 아는 장치의 것인지 확인하세요.',
   'lanConfirm.name': '이름',
   'lanConfirm.address': '주소',
   'lanConfirm.note': '연결에 성공하면 저장되고 다음부터는 묻지 않습니다.',
@@ -297,6 +311,6 @@ export const ko: Messages = {
   'common.retry': '다시 시도',
 
   'crash.title': '화면을 표시하지 못했습니다',
-  'crash.body': '다시 불러오면 대부분 해결됩니다. 계속되면 아래 내용을 알려 주세요.',
+  'crash.body': '다시 불러오면 대부분 해결됩니다.\n계속되면 아래 내용을 알려 주세요.',
   'crash.reload': '다시 불러오기',
 };

@@ -8,6 +8,7 @@ import { lanNoteKey, lanRequestLabel, permissionNoteKey } from '../lib/setupCont
 import type { SettingsLink, SetupFlavor, SetupItemCopy } from '../lib/setupContent';
 import { isTailscaleAppMissing, summarizeTailscale, tailscaleActions } from '../lib/tailscaleView';
 import type { LanDiscovery, SettingsTarget, SetupItem } from '../lib/types';
+import { Prose, Steps } from './Prose';
 import { StateBadge } from './StateBadge';
 import { TailscaleActions } from './TailscaleActions';
 import { TailscaleGlyphIcon } from './TailscaleGlyphIcon';
@@ -33,19 +34,19 @@ function SetupItemFrame({ item, copy, children }: FrameProps) {
           </h3>
           <StateBadge state={item.state} />
         </div>
-        <p className="setup-item__why">{t(copy.whyKey)}</p>
+        <Prose className="setup-item__why" text={t(copy.whyKey)} />
         {children}
       </div>
     </li>
   );
 }
 
-/** 설명 한 문단. 키를 여럿 주면 한 문단으로 잇고, 없는 것(`null`)은 건너뛴다. */
+/** 설명 한 덩어리. 키를 여럿 주면 한 문단으로 잇고, 없는 것(`null`)은 건너뛴다. 문구 안의 줄바꿈은 문단을 가른다. */
 function Line({ textKey }: { textKey: MessageKey | null | Array<MessageKey | null> }) {
   const { t } = useI18n();
   const keys = (Array.isArray(textKey) ? textKey : [textKey]).filter((key): key is MessageKey => key !== null);
   if (keys.length === 0) return null;
-  return <p className="setup-item__line">{keys.map((key) => t(key)).join(' ')}</p>;
+  return <Prose className="setup-item__line" text={keys.map((key) => t(key)).join(' ')} />;
 }
 
 /** OS 설정에서 손으로 찾아가는 경로. 설정 화면을 여는 버튼이 듣지 않을 때를 위해 항상 같이 적는다. */
@@ -100,7 +101,8 @@ export function TailscaleSetupItem({ item, copy, tailscale, onOpenSettings, onOp
         <span>{t(summary.titleKey)}</span>
       </p>
       <Line textKey={summary.bodyKey} />
-      {showsHowTo && <Line textKey={copy.fixKey} />}
+      {/* 연결하는 방법은 차례로 하는 일이다. 여러 줄이면 번호 목록으로 보인다. */}
+      {showsHowTo && copy.fixKey && <Steps className="setup-item__steps" text={t(copy.fixKey)} />}
       <div className="setup-item__actions">
         <TailscaleActions
           actions={tailscaleActions(status, context)}

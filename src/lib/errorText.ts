@@ -40,11 +40,11 @@ export function errorDetail({ locale, t }: I18n, error: CommandError): string | 
  * 알림 한 줄로 보여 줄 문장.
  * 오류 코드의 일반 문구는 장치를 다루는 명령에 맞춰져 있다(`notFound` 는 「장치를 찾을 수 없습니다」).
  * Tailscale 앱·이 기기의 호스트·OS 설정을 다루는 명령은 같은 코드가 다른 뜻이므로 `summaryKey` 로 무엇을 못 했는지를 말한다.
- * 원인을 모르는 오류는 셸이 준 문구를 같이 보여 준다. 그래야 무엇이 막혔는지 알 수 있다.
+ * 원인을 모르는 오류는 셸이 준 문구를 같이 보여 준다. 그래야 무엇이 막혔는지 알 수 있다. 그 문구는 문단을 따로 둔다.
  * 셸이 답을 싣지 않은 거절(`withheld`)은 「무엇을 하지 못했다」고 하지 않는다. 명령은 됐을 수도 있고, 답만 오지 않았다.
  */
 export function describeFailure(i18n: I18n, error: CommandError, summaryKey?: MessageKey): string {
   const summary = summaryKey && !isWithheld(error) ? i18n.t(summaryKey) : errorMessage(i18n.t, error);
   const detail = errorDetail(i18n, error);
-  return detail ? `${summary} ${detail}` : summary;
+  return detail ? `${summary}\n${detail}` : summary;
 }

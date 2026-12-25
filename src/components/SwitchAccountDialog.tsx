@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useI18n } from '../i18n';
 import type { TailscaleAccount } from '../lib/types';
 import { Dialog } from './Dialog';
+import { Prose } from './Prose';
 
 type Props = {
   account: TailscaleAccount;
@@ -26,8 +27,8 @@ export function SwitchAccountDialog({ account, onClose, onConfirm }: Props) {
       initialFocusRef={cancelRef}
     >
       <div className="dialog__body">
-        <p className="dialog__text">{t('switchAccount.body')}</p>
-        <p className="dialog__footnote">{t('switchAccount.target', { label: account.label })}</p>
+        <Prose className="dialog__text" text={t('switchAccount.body')} />
+        <Prose className="dialog__footnote" text={t('switchAccount.target', { label: account.label })} />
       </div>
       <div className="dialog__footer">
         <button ref={cancelRef} type="button" className="button" onClick={onClose}>

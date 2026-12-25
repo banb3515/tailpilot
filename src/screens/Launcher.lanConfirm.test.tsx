@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../lib/backend';
 import { makeDevice, makeHostDetails, makeLanDevice, makeReport, makeViewer } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 /** 같은 네트워크 검색으로만 발견됐고 저장된 적 없는 장치. */
@@ -25,7 +26,7 @@ describe('first connection to a device found only on the local network', () => {
     await user.click(await screen.findByRole('button', { name: 'Mac mini 연결' }));
 
     const dialog = await confirmDialog();
-    expect(within(dialog).getByText(/「Mac mini」 장치는 같은 네트워크에서 스스로 알린 것만으로/)).toBeInTheDocument();
+    expect(within(dialog).getByText(prose(/^「Mac mini」 장치는 같은 네트워크에서 스스로 알린 것만으로/))).toBeInTheDocument();
     expect(within(dialog).getByText('http://192.168.0.24:7444')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: '취소' })).toHaveFocus();
     expect(backend.callsTo(COMMANDS.openViewer)).toEqual([]);
@@ -51,7 +52,7 @@ describe('first connection to a device found only on the local network', () => {
 
     const dialog = await confirmDialog();
     const shown = `${'W'.repeat(64)}…`;
-    expect(within(dialog).getByText(`「${shown}」 장치는`, { exact: false })).toBeInTheDocument();
+    expect(within(dialog).getByText(prose(new RegExp(`^「${shown}」 장치는`)))).toBeInTheDocument();
     expect(within(dialog).getByText(shown)).toBeInTheDocument();
     expect(within(dialog).queryByText(/W{65}/)).not.toBeInTheDocument();
     expect(dialog.textContent).not.toContain('\u202E');

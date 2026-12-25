@@ -15,6 +15,7 @@ import {
   makeTailscaleStatus,
   makeViewer,
 } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -199,7 +200,7 @@ describe('stopped', () => {
     await user.click(await line().findByRole('button', { name: '연결' }));
 
     expect(
-      await screen.findByText('Tailscale 에 연결하지 못했습니다. 자세히: backend error: boom'),
+      await screen.findByText(prose('Tailscale 에 연결하지 못했습니다. 자세히: backend error: boom')),
     ).toBeInTheDocument();
     expect(line().getByRole('button', { name: '연결' })).toBeInTheDocument();
     const live = screen.getAllByRole('status').find((region) => region.classList.contains('visually-hidden'));
@@ -417,7 +418,7 @@ describe('unknown (Android)', () => {
     await user.click(await line().findByRole('button', { name: '연결 요청' }));
 
     expect(
-      await screen.findByText('Tailscale VPN 이 켜지지 않았습니다. Tailscale 앱을 열어 확인하세요.'),
+      await screen.findByText(prose('Tailscale VPN 이 켜지지 않았습니다. Tailscale 앱을 열어 확인하세요.')),
     ).toBeInTheDocument();
     expect(line().getByRole('button', { name: '연결 요청' })).toBeInTheDocument();
   });
@@ -455,8 +456,12 @@ describe('unknown (Android)', () => {
 
     await user.click(toggle);
 
-    expect(line().getByText(/오른쪽 위 아이콘 → 현재 계정 → 바꿀 계정/)).toBeInTheDocument();
-    expect(line().getByText(/Add another account/)).toBeInTheDocument();
+    expect(line().getByText('계정은 Tailscale 앱에서 바꿉니다.')).toBeInTheDocument();
+    expect(line().getAllByRole('listitem').map((step) => step.textContent)).toEqual([
+      '오른쪽 위의 아이콘을 누릅니다.',
+      '현재 계정을 누릅니다.',
+      '바꿀 계정이나 「Add another account」를 누릅니다.',
+    ]);
   });
 
   it('sends the user to the install page when the Tailscale app is missing, with nothing else to press', async () => {
@@ -599,7 +604,7 @@ describe('account switching', () => {
     await user.click((await openAccountMenu(user)).getByRole('menuitemradio', { name: /user1234@github/ }));
 
     expect(
-      await screen.findByText('Tailscale 계정을 바꾸지 못했습니다. 자세히: profile not found'),
+      await screen.findByText(prose('Tailscale 계정을 바꾸지 못했습니다. 자세히: profile not found')),
     ).toBeInTheDocument();
     expect(line().getByRole('button', { name: '계정 전환 (지금: user@example.com)' })).toBeInTheDocument();
   });
