@@ -384,7 +384,7 @@ describe('macOS', () => {
 
     await user.click(lan.getByRole('button', { name: '허용 요청' }));
 
-    expect(await lan.findByText('꺼져 있습니다. 아래 경로에서 TailPilot 을 켜 주세요.')).toBeInTheDocument();
+    expect(await lan.findByText(prose('꺼져 있습니다. 아래 경로에서 TailPilot 을 켜 주세요.'))).toBeInTheDocument();
     expect(lan.getByText('허용 안 됨')).toBeInTheDocument();
     expect(lan.getByRole('button', { name: '설정 열기' })).toBeInTheDocument();
   });
@@ -413,7 +413,7 @@ describe('Windows', () => {
       '같은 네트워크에서 장치 찾기 (선택)',
     ]);
     const lan = item(dialog, /같은 네트워크/);
-    expect(lan.getByText(/Windows 방화벽이 TailPilot 을 허용해야 합니다/)).toBeInTheDocument();
+    expect(lan.getByText(prose(/Windows 방화벽이 TailPilot 을 허용해야 합니다/))).toBeInTheDocument();
     expect(
       lan.getByText(prose('「찾기 시작」을 누른 뒤 Windows 보안 창이 뜨면 「허용」(또는 「액세스 허용」)을 누르세요.')),
     ).toBeInTheDocument();
@@ -449,7 +449,7 @@ describe('Windows', () => {
 
     await user.click(lan.getByRole('button', { name: '찾기 시작' }));
 
-    expect(await lan.findByText('차단돼 있습니다. 아래 경로에서 TailPilot 을 체크해 주세요.')).toBeInTheDocument();
+    expect(await lan.findByText(prose('차단돼 있습니다. 아래 경로에서 TailPilot 을 체크해 주세요.'))).toBeInTheDocument();
   });
 });
 
@@ -526,7 +526,7 @@ describe('Tailscale item', () => {
       { configure: (fake) => fake.on(COMMANDS.tailscaleStatus, () => stopped).on(COMMANDS.tailscaleConnect, () => stopped) },
     );
     const tailscale = item(await firstRunDialog(), 'Tailscale 연결');
-    expect(tailscale.getByText('Tailscale 모드 호스트는 이 기기가 tailnet 에 연결돼 있어야 보입니다.')).toBeInTheDocument();
+    expect(tailscale.getByText(prose('Tailscale 모드 호스트는 이 기기가 tailnet 에 연결돼 있어야 보입니다.'))).toBeInTheDocument();
     expect(await tailscale.findByText('Tailscale 연결이 꺼져 있습니다')).toBeInTheDocument();
     expect(tailscale.getByText('Tailscale 앱에서 연결을 켜 주세요.')).toBeInTheDocument();
 

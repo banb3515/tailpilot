@@ -81,8 +81,8 @@ describe('setup guide', () => {
       'TailPilot 에 필요한 준비와, 시스템 권한이 무엇을 위한 것인지 모았습니다.',
       '닫아도 앱은 그대로 쓸 수 있습니다. 창 아래의 「권한 및 설정」에서 언제든 다시 볼 수 있습니다.',
     ]);
-    // 이름이 두 줄로 갈리거나, 조사만 다음 줄로 떨어지지 않는다.
-    expect(keptTogether(intro)).toEqual(['「권한 및 설정」에서']);
+    // 이름이 두 줄로 갈리거나, 조사만 다음 줄로 떨어지지 않는다. 로마자 낱말 뒤에 띄어 쓴 조사도 그렇다.
+    expect(keptTogether(intro)).toEqual(['TailPilot 에', '「권한 및 설정」에서']);
   });
 
   it('leaves out where to find the guide when the user opened it from there', async () => {
@@ -147,7 +147,7 @@ describe('setup guide', () => {
       '같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다.',
       'Tailscale 로 연결할 때는 필요 없습니다.',
     ]);
-    expect(keptTogether(lan.getByText(prose(/누르면 macOS 가 묻습니다/)))).toEqual(['「허용 요청」을', '「허용」을']);
+    expect(keptTogether(lan.getByText(prose(/누르면 macOS 가 묻습니다/)))).toEqual(['「허용 요청」을', 'macOS 가', '「허용」을']);
   });
 
   it('does the same in English', async () => {

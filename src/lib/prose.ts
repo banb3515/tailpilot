@@ -2,7 +2,8 @@
 // 규칙은 둘이다.
 //   1. 문구 안의 줄바꿈은 문단을 가른다. 목록으로 그리는 자리에서는 한 줄이 한 항목이다.
 //   2. 화면에 보이는 이름(한국어 「…」, 영어 “…”)과 닫는 괄호는 바로 뒤에 붙은 조사·문장부호와 함께 한 줄에 둔다.
-//      낱말에 바로 붙은 짧은 괄호(「열쇠(VPN)」)도 그 낱말과 함께 두고, 붙임표로 이은 낱말(Wi-Fi)은 붙임표에서 가르지 않는다.
+//      낱말에 바로 붙은 짧은 괄호(「열쇠(VPN)」)도 그 낱말과 함께 두고, 붙임표나 빗금으로 이은 낱말(Wi-Fi, 한/영)은 이은 자리에서 가르지 않는다.
+//      로마자·숫자·닫는 괄호로 끝난 낱말 뒤에 빈칸을 두고 쓴 조사(「Mac 의」, 「Ctrl+V 로,」)도 그 낱말과 함께 둔다.
 //      줄 끝에서 이름이 둘로 갈리거나 조사만 다음 줄 첫머리로 떨어지면 읽기 어렵다. 길어서 한 줄에 못 넣을 것은 묶지 않는다.
 
 export interface ProsePiece {
@@ -23,8 +24,31 @@ const NARROW_UNITS = 1;
 const WIDE_PATTERN = /[\u1100-\u11FF\u2E80-\uD7A3\uF900-\uFAFF\uFF00-\uFFEF]/;
 
 /**
+ * 앞 낱말과 빈칸을 두고 쓰는 조사. 사전(src/i18n/ko.ts)은 로마자·숫자로 끝난 낱말 뒤의 조사를 띄어 쓴다(「Mac 의」).
+ * 사전에 나온 조사와, 앞 낱말의 받침에 따라 바뀌는 그 짝이다.
+ * 글자 수로 짐작하지 않는다. 「모드」, 「한」, 「안」 처럼 짧아도 여기에 없는 낱말은 묶지 않는다.
+ */
+const SPACED_PARTICLES = ['이', '가', '은', '는', '을', '를', '과', '와', '로', '으로', '이나', '나', '의', '에', '에서'];
+
+/**
+ * 조사를 띄어 쓰는 낱말의 끝 글자: 로마자, 숫자, 닫는 괄호.
+ * 한글 낱말은 조사를 붙여 쓰고, 마침표·쉼표 뒤의 글자(「…않았습니다. 이 시스템」의 「이」)는 다음 구절의 낱말이다.
+ */
+const SPACED_WORD_END = '[A-Za-z0-9)\\]]';
+
+/** 조사에 붙어 구절을 닫는 문장부호(「Ctrl+V 로,」). */
+const PARTICLE_PUNCTUATION = '[.,:;!?]*';
+
+/** 빗금으로 이은 낱말의 한 토막: 로마자, 숫자, 한글. 토막 안의 붙임표(LAN/Wi-Fi)도 토막에 넣어, 빗금 규칙이 붙임표 낱말을 가르지 않게 한다. */
+const SLASHED_PART = '[A-Za-z0-9\\uAC00-\\uD7A3]+(?:-[A-Za-z0-9\\uAC00-\\uD7A3]+)*';
+
+/** 낱말이 시작할 수 있는 자리의 바로 앞 글자: 빈칸, 여는 괄호. */
+const WORD_LEAD_PATTERN = /[\s([]/;
+
+/**
  * 묶을 후보. 저마다 앞부분(`head`)과, 닫는 표시부터 거기에 붙은 글자까지(`tail`)로 나눠 잡는다.
  * 통째로는 길어서 못 묶어도 꼬리는 묶어, 조사가 다음 줄 첫머리로 떨어지지 않게 하려는 것이다.
+ * 같은 자리에서는 앞에 적은 후보가 먼저다. 띄어 쓴 조사는 붙임표·빗금 낱말과 괄호보다 앞에 두어 「Wi-Fi 에서」가 한 조각이 되게 한다.
  */
 const KEEP_PATTERN = new RegExp(
   [
@@ -32,12 +56,17 @@ const KEEP_PATTERN = new RegExp(
     '(?<koreanName>「[^「」\\n]*)(?<koreanTail>」\\S*)',
     // “name”.
     '(?<englishName>“[^“”\\n]*)(?<englishTail>”\\S*)',
+    // 낱말 조사(Mac 의, Ctrl+V 로,). 조사 뒤가 빈칸이나 줄 끝일 때만 조사다.
+    // 이름을 여는 표시(「, “)는 낱말에 넣지 않는다. 여는 괄호 바로 뒤처럼 낱말 중간에서 시작한 이름도 위의 이름 후보가 통째로 잡는다.
+    `(?<spacedWord>[^\\s「“]*${SPACED_WORD_END})(?<spacedParticle> (?:${SPACED_PARTICLES.join('|')})${PARTICLE_PUNCTUATION})(?=\\s|$)`,
     // 낱말(덧말)조사. 괄호 안에 빈칸이 있는 긴 설명은 낱말에 묶지 않는다.
     '(?<word>[^\\s()]+\\([^()\\s]*)(?<wordTail>\\)\\S*)',
     // …)조사. 뒤에 붙은 글자가 있을 때만 잡는다.
     '(?<bracketTail>[)\\]]\\S+)',
     // 붙임표로 이은 로마자 낱말(Wi-Fi, VPN-mode). 브라우저는 붙임표 뒤에서 줄을 바꿀 수 있다.
     '(?<hyphenated>[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)',
+    // 빗금으로 이은 낱말(한/영, and/or)과 거기에 붙은 조사(한/영은). 브라우저는 빗금 뒤에서도 줄을 바꿀 수 있다.
+    `(?<slashed>${SLASHED_PART}(?:/${SLASHED_PART})+)`,
   ].join('|'),
   'g',
 );
@@ -56,7 +85,29 @@ function fitsOnOneLine(text: string): boolean {
 function keptPieces(head: string, tail: string): ProsePiece[] {
   if (fitsOnOneLine(head + tail)) return [{ text: head + tail, keepTogether: true }];
   const pieces: ProsePiece[] = head ? [{ text: head, keepTogether: false }] : [];
-  return [...pieces, { text: tail, keepTogether: fitsOnOneLine(tail) }];
+  // 붙임표·빗금으로 이은 낱말에는 꼬리가 없다. 빈 조각을 남기지 않는다.
+  return tail ? [...pieces, { text: tail, keepTogether: fitsOnOneLine(tail) }] : pieces;
+}
+
+/** 낱말과 띄어 쓴 조사를 조각으로 만든다. 함께 못 묶으면 조사는 풀어 두고, 낱말은 조사가 없을 때처럼 나눈다. */
+function spacedPieces(word: string, particle: string): ProsePiece[] {
+  if (fitsOnOneLine(word + particle)) return [{ text: word + particle, keepTogether: true }];
+  return [...prosePieces(word), { text: particle, keepTogether: false }];
+}
+
+/** 잡힌 후보 하나를 조각으로 만든다. */
+function matchPieces(groups: Record<string, string | undefined>): ProsePiece[] {
+  const { koreanName, koreanTail, englishName, englishTail, word, wordTail, bracketTail, hyphenated, slashed } = groups;
+  const { spacedWord, spacedParticle } = groups;
+  if (spacedWord !== undefined && spacedParticle !== undefined) return spacedPieces(spacedWord, spacedParticle);
+  const head = koreanName ?? englishName ?? word ?? hyphenated ?? slashed ?? '';
+  const tail = koreanTail ?? englishTail ?? wordTail ?? bracketTail ?? '';
+  return keptPieces(head, tail);
+}
+
+/** 낱말의 첫머리인가. 주소나 경로의 한 토막(…:7444/t/ABC123)은 빗금으로 이은 낱말이 아니다. */
+function startsWord(line: string, index: number): boolean {
+  return index === 0 || WORD_LEAD_PATTERN.test(line[index - 1]);
 }
 
 /** 문구를 문단으로 나눈다. 빈 줄과 줄 앞뒤의 빈칸은 버린다. */
@@ -72,11 +123,11 @@ export function prosePieces(line: string): ProsePiece[] {
   const pieces: ProsePiece[] = [];
   let cursor = 0;
   for (const match of line.matchAll(KEEP_PATTERN)) {
-    const { koreanName, koreanTail, englishName, englishTail, word, wordTail, bracketTail, hyphenated } = match.groups ?? {};
-    const head = koreanName ?? englishName ?? word ?? hyphenated ?? '';
-    const tail = koreanTail ?? englishTail ?? wordTail ?? bracketTail ?? '';
+    const groups = match.groups ?? {};
+    // 낱말 중간에서 잡힌 빗금 토막은 묶지 않고 앞뒤 글자와 함께 둔다.
+    if (groups.slashed !== undefined && !startsWord(line, match.index)) continue;
     if (match.index > cursor) pieces.push({ text: line.slice(cursor, match.index), keepTogether: false });
-    pieces.push(...keptPieces(head, tail));
+    pieces.push(...matchPieces(groups));
     cursor = match.index + match[0].length;
   }
   if (cursor < line.length) pieces.push({ text: line.slice(cursor), keepTogether: false });

@@ -214,7 +214,7 @@ describe('stopped', () => {
 
     await user.click(await line().findByRole('button', { name: '연결' }));
 
-    expect(await screen.findByText('Tailscale 에 연결하지 못했습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(prose('Tailscale 에 연결하지 못했습니다.'))).toBeInTheDocument();
   });
 
   it('reports a rejected connect and reads the state again', async () => {
@@ -618,7 +618,7 @@ describe('account switching', () => {
 
     await user.click((await openAccountMenu(user)).getByRole('menuitemradio', { name: /user1234@github/ }));
 
-    expect(await screen.findByText('Tailscale 에 연결하지 못했습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(prose('Tailscale 에 연결하지 못했습니다.'))).toBeInTheDocument();
     expect(line().getByRole('button', { name: '계정 전환 (지금: user1234@github)' })).toBeInTheDocument();
   });
 

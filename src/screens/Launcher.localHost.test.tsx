@@ -5,6 +5,7 @@ import type { LocalHostStatus } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
 import { TEST_APP_INFO, makeDevice, makeLocalHostStatus, makeReport, makeTailscaleStatus } from '../test/factories';
+import { prose } from '../test/prose';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -306,7 +307,7 @@ describe('this device: running and needsAttention', () => {
     await user.click(region.getByRole('button', { name: 'TailRemote 열기' }));
 
     // 셸의 `notFound` 는 여기서 「TailRemote 가 없다」는 뜻이다. 장치를 못 찾았다고 말하지 않는다.
-    expect(await screen.findByText('TailRemote 를 열지 못했습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(prose('TailRemote 를 열지 못했습니다.'))).toBeInTheDocument();
     expect(screen.queryByText(/장치를 찾을 수 없습니다/)).not.toBeInTheDocument();
   });
 

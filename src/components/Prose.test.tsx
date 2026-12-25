@@ -81,6 +81,7 @@ describe('ProseText', () => {
     const item = container.querySelector('li');
     expect(item?.querySelector('p')).not.toBeInTheDocument();
     expect(item).toHaveTextContent('TailRemote 를 열고 「허용」을 누르세요.', { normalizeWhitespace: false });
-    expect(texts(item?.querySelectorAll('.keep-together') ?? [])).toEqual(['「허용」을']);
+    // 로마자 낱말 뒤에 띄어 쓴 조사도 그 낱말과 한 줄에 묶인다.
+    expect(texts(item?.querySelectorAll('.keep-together') ?? [])).toEqual(['TailRemote 를', '「허용」을']);
   });
 });

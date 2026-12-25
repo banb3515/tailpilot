@@ -131,6 +131,29 @@ describe('key settings', () => {
     expect(switchOf(dialog, INPUT_SOURCE.name)).toHaveAccessibleDescription(/시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스/);
   });
 
+  it('keeps a key name whole and a spaced particle with its word in the hints, so that neither starts a line alone', async () => {
+    const { user } = renderWith();
+
+    const dialog = await openSetup(user);
+    const keptIn = (hint: string) =>
+      Array.from(within(dialog).getByText(prose(hint)).querySelectorAll('.keep-together'), (piece) => piece.textContent);
+
+    // 줄 끝에서 「로,」 만 다음 줄로 떨어지거나 「한/」 과 「영은」 으로 갈리던 문단이다.
+    expect(keptIn(SWAP.hint)).toEqual(['Mac 과', 'Mac 의', '⌘V 는', 'Ctrl+V 로,', 'Windows 의', 'Ctrl+V 는', '⌘V 로']);
+    expect(keptIn(INPUT_SOURCE.hint)).toEqual([
+      'Mac 을',
+      'Lock 이나',
+      '한/영',
+      'Mac 에',
+      'Control+Space 를',
+      'Mac 의',
+      '」(⌃Space)이',
+      '한/영은',
+      'Control+Space 가',
+      'Mac 의',
+    ]);
+  });
+
   it('come after the window setting and before the permission items', async () => {
     const { user } = renderWith();
 
