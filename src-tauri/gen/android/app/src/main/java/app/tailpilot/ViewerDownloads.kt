@@ -43,15 +43,12 @@ internal class ViewerDownloads(private val activity: Activity, private val webVi
       return
     }
     val name = DownloadName.of(contentDisposition, url)
-    try {
-      enqueue(url, userAgent, mimeType, name)
+    // 여기는 화면(UI) 스레드다. 시스템이 던지는 예외가 하나라도 새면 앱이 죽는다([DownloadStart]).
+    val failure = DownloadStart.failureOf { enqueue(url, userAgent, mimeType, name) }
+    if (failure == null) {
       toast(activity.getString(R.string.download_started, name))
-    } catch (e: IllegalArgumentException) {
-      fail(e)
-    } catch (e: IllegalStateException) {
-      fail(e)
-    } catch (e: SecurityException) {
-      fail(e)
+    } else {
+      fail(failure)
     }
   }
 
