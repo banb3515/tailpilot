@@ -9,6 +9,9 @@ mod android_shortcuts;
 #[cfg(desktop)]
 mod background;
 mod bridge;
+// Windows 에서만 쓴다. 값이 맞는지는 다른 OS 의 테스트에서도 본다.
+#[cfg(any(windows, test))]
+mod browser_args;
 mod commands;
 #[cfg(desktop)]
 mod desktop_menu;
@@ -48,12 +51,8 @@ const MAIN_SIZE: (f64, f64) = (980.0, 680.0);
 #[cfg(desktop)]
 const MAIN_MIN_SIZE: (f64, f64) = (360.0, 520.0);
 
-/// WebView2 에 넘기는 인자. 한 앱의 모든 창이 같은 값을 써야 한다
-/// (값이 다르면 같은 데이터 폴더를 쓸 수 없어 창이 뜨지 않는다).
-/// 앞의 `--disable-features` 는 wry 기본값을 그대로 옮긴 것이고, 뒤는 WebRTC H.265 수신과
-/// 소리 자동 재생을 켜려는 값이다. H.265 쪽은 Windows 에서 실측하지 못했다.
 #[cfg(windows)]
-pub(crate) const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=WebRtcAllowH265Receive,PlatformHEVCDecoderSupport --autoplay-policy=no-user-gesture-required";
+pub(crate) use browser_args::WEBVIEW2_ARGS;
 
 /// 모바일에서 목록 화면이 뜨는 출처. 이 출처에서는 shim 이 동작하지 않는다.
 #[cfg(mobile)]
