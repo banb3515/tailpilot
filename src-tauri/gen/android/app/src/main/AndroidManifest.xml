@@ -37,7 +37,7 @@
           작은 창으로 바뀔 때의 구성 변경(screenSize, smallestScreenSize, screenLayout, orientation)도
           위 목록에 있어서 액티비티가 그대로 남는다.
 
-          앱 바로 가기(아이콘을 길게 누르면 뜨는 장치 목록)는 이 화면을 직접 가리키는 인텐트로 온다.
+          앱 바로 가기(아이콘을 길게 누르면 뜨는 장치 목록)와 홈 화면 위젯의 줄은 이 화면을 직접 가리키는 인텐트로 온다.
           받는 조건(intent-filter)을 더 적지 않으므로 다른 앱에 새로 열리는 입구는 없다. 다만 이 화면은
           런처가 띄워야 해서 내보낸 것이라 어느 앱이든 같은 인텐트를 보낼 수 있고, 거기 실린 장치 id 는
           셸이 아는 장치인지 다시 확인한다. singleTask 라 떠 있는 화면이 그 인텐트를 받는다.
@@ -54,6 +54,45 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          홈 화면 위젯(Tailscale 상태와 바로 연결할 수 있는 장치 목록). 아래 셋 모두 다른 앱에 내보내지 않는다.
+          위젯을 놓고 갱신하는 것은 시스템이고, 단추와 줄에는 이 앱이 만든 인텐트만 건다.
+
+          DevicesWidget: 위젯 자체. 시스템의 갱신과, 위젯의 새로 고침 단추가 보내는 이 앱의 브로드캐스트를 받는다.
+          받는 조건(intent-filter)의 APPWIDGET_UPDATE 는 시스템이 위젯을 찾는 표시다. 내보내지 않으므로 다른 앱이
+          같은 동작을 보내도 닿지 않는다.
+        -->
+        <receiver
+            android:name=".DevicesWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/devices_widget_info" />
+        </receiver>
+
+        <!-- 위젯의 목록에 줄을 대 준다. BIND_REMOTEVIEWS 는 시스템만 가진 권한이라 시스템만 붙을 수 있다. -->
+        <service
+            android:name=".WidgetRowsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!--
+          위젯의 「연결」·「설치」 버튼이 거치는, 화면 없는 액티비티. Tailscale 앱에 연결을 요청하고 바로 끝난다.
+          앱의 화면(MainActivity)과 다른 태스크에서 뜨고, 최근 앱 목록에 남지 않는다. 그래서 보고 있던
+          원격 화면이나 작은 창(PIP)을 건드리지 않는다.
+        -->
+        <activity
+            android:name=".TailscaleRequestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- 웹 페이지의 파일 선택기가 카메라로 찍을 때 쓴다. 내주는 폴더는 xml/file_paths.xml 에 있다. -->
         <provider

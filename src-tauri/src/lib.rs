@@ -5,6 +5,8 @@
 mod android_bridge;
 #[cfg(any(target_os = "android", test))]
 mod android_shortcuts;
+#[cfg(any(target_os = "android", test))]
+mod android_widget;
 // 창을 모두 닫아도 앱을 띄워 두는 일과 창 없이 닿는 메뉴는 데스크톱에만 있다.
 #[cfg(desktop)]
 mod background;
@@ -13,6 +15,7 @@ mod commands;
 #[cfg(desktop)]
 mod desktop_menu;
 mod error;
+mod home_widget;
 mod hosts;
 mod local_host;
 mod quick_connect;
@@ -38,7 +41,8 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::state::AppState;
 use crate::viewer::MAIN_LABEL;
 
-const HOSTS_FILE: &str = "hosts.json";
+/// 저장된 호스트의 파일 이름. Android 의 위젯도 앱 데이터 폴더에서 같은 파일을 읽는다(읽기만 한다).
+pub(crate) const HOSTS_FILE: &str = "hosts.json";
 const SETTINGS_FILE: &str = "settings.json";
 
 #[cfg(desktop)]
@@ -198,6 +202,11 @@ fn handle_run_event(app: &AppHandle, event: &tauri::RunEvent) {
     }
 }
 
+/// 호스트에 물어볼 때 밝히는 이름.
+pub(crate) fn user_agent(version: &str) -> String {
+    format!("TailPilot/{version}")
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
@@ -205,7 +214,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // 설정은 읽지 못해도 기본값으로 뜬다. 저장된 호스트 목록은 다르다. 읽지 못한 채로 뜨면
     // 다음 저장이 그 파일을 덮어쓸 수 있어서, 그때는 켜지 않는다.
     let settings = SettingsStore::load_or_default(data_dir.join(SETTINGS_FILE));
-    let user_agent = format!("TailPilot/{}", app.package_info().version);
+    let user_agent = user_agent(&app.package_info().version.to_string());
     let prober = Prober::new(&user_agent)?;
     let local_host = LocalHost::new(&user_agent)?;
     app.manage(AppState::new(store, settings, prober, local_host));
@@ -282,6 +291,8 @@ pub fn run() {
             setup::set_picture_in_picture,
             setup::mark_onboarding_seen,
             setup::open_settings_target,
+            home_widget::home_widget_status,
+            home_widget::add_home_widget,
             bridge::viewer_report,
             bridge::viewer_clipboard_read,
             bridge::viewer_clipboard_write,

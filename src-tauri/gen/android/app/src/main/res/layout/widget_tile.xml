@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 장치 타일(넓은 것): OS 그림, 이름 한 줄, 그 아래에 OS 이름. 누르면 그 장치에 바로 연결한다. OS 를 모르면 둘째 줄이 없다. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_tile"
+    style="@style/Widget.tailpilot.Tile"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry">
+
+    <ImageView
+        android:id="@+id/widget_tile_os"
+        style="@style/Widget.tailpilot.Badge" />
+
+    <LinearLayout style="@style/Widget.tailpilot.TileTexts">
+
+        <TextView
+            android:id="@+id/widget_tile_name"
+            style="@style/Widget.tailpilot.Text.Name" />
+
+        <TextView
+            android:id="@+id/widget_tile_os_name"
+            style="@style/Widget.tailpilot.Text.Secondary"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+</LinearLayout>

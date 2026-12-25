@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  홈 화면 위젯의 기본 짜임(docs/ARCHITECTURE.md 8절의 「홈 화면 위젯」): 머리글과 그 아래의 장치 타일.
+  2x2 칸쯤의 좁은 위젯(SMALL), 기본 4x2 칸(MEDIUM), 그보다 긴 위젯(LARGE)이 같이 쓴다. 무엇을 보일지는 WidgetPlans 가
+  크기에서 정하고 WidgetPanel 이 넣는다. 여기 적힌 글과 보임 여부는 한 번도 그려지지 않았을 때의 모습이다.
+
+  Galaxy 의 기본 위젯과 한 식구로 보이게 맞춘 것은 모서리(시스템 값), 시스템 글꼴, 넉넉한 여백, 평평한 한 가지 색의 면이다.
+  나머지는 이 앱의 것이다: 목록 화면의 색, 왼쪽 위의 앱 표시, 점이 달린 상태 칩, OS 그림이 든 타일.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    style="@style/Widget.tailpilot.Root"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry"
+    tools:targetApi="s">
+
+    <!-- 틀이 겹쳐 있는 것과 겹친 weight 는 styles 에 적은 까닭으로 일부러 둔 것이다. -->
+    <LinearLayout
+        android:id="@+id/widget_fit"
+        style="@style/Widget.tailpilot.Fit"
+        tools:ignore="UselessParent">
+
+        <LinearLayout
+            android:id="@+id/widget_card"
+            style="@style/Widget.tailpilot.Card"
+            android:orientation="vertical"
+            tools:ignore="NestedWeights,UselessParent">
+
+            <!--
+              머리글. 넓으면 왼쪽에 표시와 앱 이름, 오른쪽에 상태 칩(과 단추), 새로 고침이 온다.
+              좁으면(WidgetSizeClass.SMALL) 표시와 칩 대신 두 줄짜리 상태가 오고, 새로 고침 자리는 그림 단추와 같이 쓴다.
+              누르는 자리의 높이는 머리글의 높이(40dp)다.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/widget_header_height"
+                android:layout_marginTop="@dimen/widget_panel_top"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="2dp">
+
+                <!-- 표시와 앱 이름. 이름을 숨겨도 자리는 남아 오른쪽 것들을 밀어 둔다. 누르면 TailPilot 이 열린다. -->
+                <LinearLayout
+                    android:id="@+id/widget_identity"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_pressed"
+                    android:contentDescription="@string/app_name"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_mark" />
+
+                    <TextView
+                        android:id="@+id/widget_name"
+                        style="@style/Widget.tailpilot.Text.Name"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/app_name" />
+                </LinearLayout>
+
+                <!-- 좁은 위젯의 상태: 점, 그 옆에 「Tailscale」과 그 아래의 상태. 누르면 TailPilot 이 열린다. -->
+                <LinearLayout
+                    android:id="@+id/widget_status"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_pressed"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="4dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_status_dot"
+                        style="@style/Widget.tailpilot.Dot" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Widget.tailpilot.Text.Secondary"
+                            android:text="@string/widget_tailscale"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/widget_status_value"
+                            style="@style/Widget.tailpilot.Text.Label"
+                            android:layout_marginTop="1dp"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Tailscale 상태 칩: 점과 글. 누르면 TailPilot 이 열린다. -->
+                <LinearLayout
+                    android:id="@+id/widget_chip"
+                    style="@style/Widget.tailpilot.Chip"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_chip_dot"
+                        style="@style/Widget.tailpilot.Dot" />
+
+                    <TextView
+                        android:id="@+id/widget_chip_label"
+                        style="@style/Widget.tailpilot.Text.Label"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/widget_tailscale" />
+                </LinearLayout>
+
+                <!-- Tailscale 이 꺼져 있을 때의 「연결」, 앱이 없을 때의 「설치」. 연결돼 있으면 없다. -->
+                <TextView
+                    android:id="@+id/widget_action_pill"
+                    style="@style/Widget.tailpilot.Text.Action"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="6dp"
+                    android:minWidth="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/widget_action_connect"
+                    android:visibility="gone" />
+                <!-- 새로 고침. 목록이 새것이 아니면 확인한 시각을 같이 보이고, 확인하는 동안에는 화살표 자리에 도는 표시가 보인다. -->
+                <LinearLayout
+                    android:id="@+id/widget_refresh"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_pressed"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp">
+
+                    <ImageView
+                        android:id="@+id/widget_check_failed"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_warning"
+                        android:tint="@color/widget_warning"
+                        android:visibility="gone"
+                        tools:ignore="UseAppTint" />
+
+                    <TextView
+                        android:id="@+id/widget_stamp"
+                        style="@style/Widget.tailpilot.Text.Secondary"
+                        android:layout_marginStart="3dp"
+                        android:visibility="gone" />
+
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="match_parent">
+
+                        <ImageView
+                            android:id="@+id/widget_refresh_icon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_widget_refresh"
+                            android:tint="@color/widget_text_secondary"
+                            tools:ignore="UseAppTint" />
+
+                        <ProgressBar
+                            android:id="@+id/widget_refresh_progress"
+                            style="?android:attr/progressBarStyleSmall"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:indeterminateTint="@color/widget_text_secondary"
+                            android:visibility="gone" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- 좁은 위젯에서 새로 고침 자리에 놓는 그림 단추: Tailscale 에 연결 요청, 또는 설치. -->
+                <FrameLayout
+                    android:id="@+id/widget_action_icon"
+                    android:layout_width="40dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_pressed"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_action_icon_image"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/widget_tonal_disc"
+                        android:importantForAccessibility="no"
+                        android:padding="6dp"
+                        android:src="@drawable/ic_widget_power"
+                        android:tint="@color/widget_accent"
+                        tools:ignore="UseAppTint" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!--
+              머리글 아래: 장치의 타일(한 열은 목록, 두 열은 격자)이거나 안내 하나다.
+              위아래 여백은 WidgetRenderer 가 다시 넣는다. 타일이 온전한 줄만 보이게 남는 높이를 여백으로 돌린다.
+            -->
+            <FrameLayout
+                android:id="@+id/widget_body"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:paddingStart="@dimen/widget_side"
+                android:paddingTop="@dimen/widget_body_top"
+                android:paddingEnd="@dimen/widget_side"
+                android:paddingBottom="@dimen/widget_panel_bottom">
+
+                <ListView
+                    android:id="@+id/widget_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:divider="@android:color/transparent"
+                    android:dividerHeight="@dimen/widget_tile_gap"
+                    android:listSelector="@android:color/transparent"
+                    android:scrollbars="none"
+                    android:visibility="gone" />
+
+                <GridView
+                    android:id="@+id/widget_grid"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:horizontalSpacing="@dimen/widget_tile_gap"
+                    android:listSelector="@android:color/transparent"
+                    android:numColumns="2"
+                    android:scrollbars="none"
+                    android:stretchMode="columnWidth"
+                    android:verticalSpacing="@dimen/widget_tile_gap"
+                    android:visibility="gone" />
+
+                <!-- 장치가 없을 때의 안내: 그림, 제목 한 줄, 작은 글, (Tailscale 을 켜거나 설치할 수 있으면) 단추. 통째로 누른다. -->
+                <LinearLayout
+                    android:id="@+id/widget_notice"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_pressed"
+                    android:baselineAligned="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_notice_icon"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="12dp"
+                        android:background="@drawable/widget_notice_disc"
+                        android:importantForAccessibility="no"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_widget_os_unknown"
+                        android:tint="@color/widget_text_secondary"
+                        tools:ignore="UseAppTint" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/widget_notice_title"
+                            style="@style/Widget.tailpilot.Text.Label"
+                            android:maxLines="2"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/widget_notice_hint"
+                            style="@style/Widget.tailpilot.Text.Secondary"
+                            android:layout_marginTop="3dp"
+                            android:maxLines="2" />
+
+                        <TextView
+                            android:id="@+id/widget_notice_button"
+                            style="@style/Widget.tailpilot.Text.Action"
+                            android:layout_height="30dp"
+                            android:layout_marginTop="8dp"
+                            android:minWidth="56dp"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

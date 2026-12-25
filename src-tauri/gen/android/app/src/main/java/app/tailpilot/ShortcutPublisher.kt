@@ -35,7 +35,7 @@ internal class ShortcutPublisher(private val context: Context) {
       .setShortLabel(spec.shortLabel)
       .setLongLabel(spec.longLabel)
       .setRank(spec.rank)
-      .setIcon(Icon.createWithResource(context, R.drawable.ic_shortcut_connect))
+      .setIcon(Icon.createWithResource(context, WidgetLooks.shortcutIcon(spec.os)))
       .setIntent(connectIntent(spec.deviceId))
       .build()
 

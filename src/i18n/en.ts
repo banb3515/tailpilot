@@ -280,6 +280,15 @@ export const en = {
     'When you leave the app during a remote session, the remote screen stays in a small window.',
   'setup.pictureInPicture.changeFailed': 'Could not change the picture-in-picture setting.',
 
+  // 홈 화면 위젯을 앱 안에서 놓기 (12절, Android)
+  'setup.homeWidget.title': 'Home screen widget',
+  'setup.homeWidget.hint':
+    'Shows whether Tailscale is connected and the devices you can connect to right now on the Home screen.\nTap a device on the widget to connect. Device names are visible on the Home screen.',
+  'setup.homeWidget.add': 'Add widget to Home screen',
+  'setup.homeWidget.unsupported':
+    'This Home screen cannot add widgets from an app.\nTouch and hold an empty spot on the Home screen and pick TailPilot from the widget list.',
+  'setup.homeWidget.addFailed': 'Could not add the widget.',
+
   'setup.android.lanNote':
     'Add LAN / VPN-mode hosts by address or share URL while on the same Wi-Fi.\nNo permission is needed. They do not load over mobile data.',
 

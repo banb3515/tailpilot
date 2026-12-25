@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯의 글(한국어). 이름과 끼워 넣는 값은 values/widget_strings.xml 과 같아야 한다. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="widget_name">바로 연결</string>
+    <string name="widget_description">Tailscale 연결 상태와 지금 연결할 수 있는 장치를 보여 줍니다. 장치를 누르면 바로 연결합니다.</string>
+    <string name="widget_title_connected">Tailscale 연결됨</string>
+    <string name="widget_title_off">Tailscale 꺼짐</string>
+    <string name="widget_title_not_installed">Tailscale 미설치</string>
+    <string name="widget_title_unknown">Tailscale 상태 모름</string>
+    <string name="widget_title_opens_app">%1$s. TailPilot 을 엽니다.</string>
+    <string name="widget_tailscale">Tailscale</string>
+    <string name="widget_state_connected">연결됨</string>
+    <string name="widget_state_off">꺼짐</string>
+    <string name="widget_state_not_installed">미설치</string>
+    <string name="widget_state_unknown">상태 모름</string>
+    <string name="widget_state_with_time">%1$s · %2$s</string>
+    <string name="widget_action_connect">연결</string>
+    <string name="widget_action_connect_description">Tailscale 앱에 연결 요청</string>
+    <string name="widget_action_install">설치</string>
+    <string name="widget_action_install_description">Play 스토어에서 Tailscale 설치</string>
+    <string name="widget_refresh">장치 다시 확인</string>
+    <string name="widget_as_of">%1$s 기준</string>
+    <string name="widget_check_failed_as_of">다시 확인하지 못했습니다. %1$s 기준</string>
+    <string name="widget_two_sentences">%1$s. %2$s</string>
+    <string name="widget_empty">연결할 수 있는 장치가 없습니다</string>
+    <string name="widget_open_app_hint">눌러서 TailPilot 열기</string>
+    <string name="widget_never_loaded_title">아직 불러온 장치가 없습니다</string>
+    <string name="widget_never_loaded">TailPilot 을 열면 장치 목록을 불러옵니다</string>
+    <string name="widget_tailscale_off_title">Tailscale 이 꺼져 있습니다</string>
+    <string name="widget_tailscale_off_hint">켜면 tailnet 의 장치가 보입니다</string>
+    <string name="widget_tailscale_missing_title">Tailscale 이 설치되어 있지 않습니다</string>
+    <string name="widget_tailscale_missing_hint">설치하고 로그인하면 장치가 보입니다</string>
+    <string name="widget_row_connect">%1$s에 연결</string>
+    <string name="widget_row_connect_os">%1$s(%2$s)에 연결</string>
+    <string name="widget_os_macos">macOS</string>
+    <string name="widget_os_windows">Windows</string>
+    <string name="widget_os_linux">Linux</string>
+    <string name="widget_devices_count" tools:ignore="PluralsCandidate">장치 %1$d대</string>
+    <string name="widget_no_devices_short">장치 없음</string>
+    <string name="widget_more">+%1$d</string>
+    <string name="widget_more_description" tools:ignore="PluralsCandidate">%1$d대 더. TailPilot 을 엽니다.</string>
+    <string name="widget_preview_device_1">사무실 PC</string>
+    <string name="widget_preview_device_2">집 Mac</string>
+</resources>

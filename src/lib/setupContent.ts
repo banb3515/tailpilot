@@ -28,6 +28,14 @@ export function hasPictureInPicture(platform: SetupStatus['platform']): boolean 
   return platform === 'android';
 }
 
+/**
+ * 홈 화면 위젯이 있는 플랫폼인가. Android 뿐이다.
+ * 데스크톱에서는 Dock 메뉴와 트레이 메뉴, 점프 목록이 같은 「바로 연결」 목록을 보여 준다.
+ */
+export function hasHomeWidget(platform: SetupStatus['platform']): boolean {
+  return platform === 'android';
+}
+
 export interface SettingsLink {
   target: SettingsTarget;
   labelKey: MessageKey;

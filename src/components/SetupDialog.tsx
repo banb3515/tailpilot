@@ -2,11 +2,12 @@ import { useRef } from 'react';
 import type { SetupControls } from '../hooks/useSetup';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
-import { hasPictureInPicture, hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
+import { hasHomeWidget, hasPictureInPicture, hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
 import type { SetupFlavor } from '../lib/setupContent';
 import type { SetupItem, SetupStatus } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
+import { HomeWidgetSetting } from './HomeWidgetSetting';
 import { PictureInPictureSetting } from './PictureInPictureSetting';
 import { Prose } from './Prose';
 import { LanSetupItem, PermissionSetupItem, TailscaleSetupItem } from './SetupItems';
@@ -55,7 +56,8 @@ function SetupItemView({ item, status, flavor, setup, tailscale, onOpenExternal 
 /**
  * 「시작하기 전에」 / 「권한 및 설정」. OS 권한 창이 설명 없이 뜨지 않도록, 무엇을 위해 언제 묻는지를 먼저 보여 준다.
  * (docs/ARCHITECTURE.md 12절) 언제든 닫을 수 있고, 닫아도 앱은 그대로 쓸 수 있다.
- * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식, Android 는 작은 창으로 계속 보기.
+ * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식, Android 는 작은 창으로 계속 보기와
+ * 홈 화면 위젯 놓기.
  * 처음 실행 안내에는 넣지 않는다. 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
  */
 export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExternal, onClose }: Props) {
@@ -65,6 +67,7 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
   const flavor = status ? setupFlavor(status.platform) : null;
   const showsViewerWindow = status !== null && !isFirstRun && hasViewerWindows(status.platform);
   const showsPictureInPicture = status !== null && !isFirstRun && hasPictureInPicture(status.platform);
+  const showsHomeWidget = status !== null && !isFirstRun && hasHomeWidget(status.platform);
   // 처음 실행 안내는 저절로 떴으므로, 어디서 다시 볼 수 있는지를 맨 위에서 알려 준다. 닫아도 된다는 문단에 이어 붙인다.
   const intro = isFirstRun ? `${t('setup.intro')} ${t('setup.reopenHint')}` : t('setup.intro');
 
@@ -99,6 +102,7 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
             onChange={setup.changePictureInPicture}
           />
         )}
+        {showsHomeWidget && <HomeWidgetSetting widget={setup.homeWidget} />}
         {status && flavor && (
           <ol className="setup-items">
             {status.items.map((item) => (

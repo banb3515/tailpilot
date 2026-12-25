@@ -337,3 +337,83 @@ fn touch_connected_records_the_time() {
     let reloaded = Store::load(store_path(&dir)).expect("다시 불러오기");
     assert_eq!(reloaded.hosts()[0].last_connected_at, Some(1_800_000_123));
 }
+
+/// 폴더 안의 파일 이름들. 읽기만 하는 길이 아무것도 만들거나 옮기지 않았는지 보는 데 쓴다.
+fn file_names(dir: &tempfile::TempDir) -> Vec<OsString> {
+    let mut names: Vec<OsString> = fs::read_dir(dir.path())
+        .expect("폴더 읽기")
+        .map(|entry| entry.expect("항목").file_name())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn reading_only_gives_the_same_hosts_as_loading() {
+    let dir = tempfile::tempdir().expect("임시 폴더");
+    let mut store = Store::load(store_path(&dir)).expect("불러오기");
+    store.upsert(full_host()).expect("저장");
+    store.upsert(host(DIRECT_ORIGIN)).expect("저장");
+
+    let hosts = read_hosts(&store_path(&dir)).expect("읽기");
+
+    assert_eq!(hosts, vec![full_host(), host(DIRECT_ORIGIN)]);
+}
+
+#[test]
+fn reading_only_a_missing_file_gives_an_empty_list_and_creates_nothing() {
+    let dir = tempfile::tempdir().expect("임시 폴더");
+
+    let hosts = read_hosts(&store_path(&dir)).expect("읽기");
+
+    assert!(hosts.is_empty());
+    assert!(file_names(&dir).is_empty());
+}
+
+#[test]
+fn reading_only_never_moves_or_copies_a_file_the_loader_would_repair() {
+    // `Store::load` 는 깨진 파일을 `.bak` 으로 옮기고, 일부만 읽은 파일은 `.bak` 으로 복사한다.
+    // 읽기만 하는 길은 같은 목록을 돌려주되 파일은 그대로 둔다.
+    let partly_readable = serde_json::json!({
+        "version": 1,
+        "hosts": [
+            { "origin": TAILNET_ORIGIN, "alias": "첫째" },
+            { "alias": "주소 없음" },
+            { "origin": "https://DESK.tail1234.ts.net:7443", "alias": "겹침" },
+            { "origin": DIRECT_ORIGIN }
+        ]
+    })
+    .to_string();
+    let cases: [(&str, Vec<&str>); 3] = [
+        ("{ this is not json", Vec::new()),
+        (
+            r#"{"version":99,"hosts":[{"origin":"http://192.168.0.10:7444"}]}"#,
+            Vec::new(),
+        ),
+        (&partly_readable, vec![TAILNET_ORIGIN, DIRECT_ORIGIN]),
+    ];
+    for (text, expected) in cases {
+        let dir = tempfile::tempdir().expect("임시 폴더");
+        let path = store_path(&dir);
+        fs::write(&path, text).expect("파일 쓰기");
+
+        let hosts = read_hosts(&path).expect("읽기");
+
+        let origins: Vec<&str> = hosts.iter().map(|host| host.origin.as_str()).collect();
+        assert_eq!(origins, expected, "{text}");
+        assert_eq!(
+            file_names(&dir),
+            vec![OsString::from("hosts.json")],
+            "{text}"
+        );
+        assert_eq!(fs::read_to_string(&path).expect("원본 읽기"), text);
+    }
+}
+
+#[test]
+fn reading_only_reports_a_file_that_cannot_be_read() {
+    let dir = tempfile::tempdir().expect("임시 폴더");
+    // 폴더는 파일처럼 읽을 수 없다.
+    let result = read_hosts(dir.path());
+    assert!(matches!(result, Err(StoreError::Io { .. })));
+}

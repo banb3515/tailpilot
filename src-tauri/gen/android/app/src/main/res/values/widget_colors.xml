@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  홈 화면 위젯의 색(밝은 모드). 어두운 모드의 값은 values-night 에 있고, 두 파일의 이름은 같아야 한다.
+  위젯은 홈 화면(런처)이 그리므로 색은 여기 자원으로만 정한다. 그래야 런처가 시스템의 밝은·어두운 모드에 맞춰 고른다.
+  값은 목록 화면의 색(src/styles/tokens.css)에서 가져왔다: 바탕은 bg, 타일은 surface, 강조색은 accent 다.
+  비치는 색은 쓰지 않는다. 배경 화면이 무엇이든 글자와 바탕의 대비가 같다(글자는 4.5:1 이상, 테스트가 잰다).
+-->
+<resources>
+    <!-- 카드의 바탕(bg). -->
+    <color name="widget_surface">#FFF3F3F5</color>
+    <!-- 타일, 상태 칩, 안내 그림의 바탕(surface). -->
+    <color name="widget_tile">#FFFFFFFF</color>
+    <color name="widget_text_primary">#FF1C1C1F</color>
+    <!-- OS 이름, 시각, 안내 글, 새로 고침 그림 같은 덜 중요한 것(text-muted). -->
+    <color name="widget_text_secondary">#FF5C5C68</color>
+    <!-- 강조색(accent)과 그 위의 그림(on-accent): 앱 표시, OS 그림, 「연결」 단추의 글자. -->
+    <color name="widget_accent">#FF2563D9</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <!-- 강조색을 옅게 깐 바탕(accent-tint 를 타일 위에 올린 색): OS 그림의 자리, 「연결」 단추. -->
+    <color name="widget_accent_tint">#FFE4ECFB</color>
+    <!-- 상태 점: Tailscale 연결됨(success), 꺼짐(text-faint), 미설치(warning). 점은 늘 글자와 같이 쓴다. -->
+    <color name="widget_online">#FF1A7F43</color>
+    <color name="widget_offline">#FF696974</color>
+    <!-- 다시 확인하지 못했음을 알리는 표시와 그 옆의 시각(warning). -->
+    <color name="widget_warning">#FF855600</color>
+    <!-- 타일이나 단추를 누르고 있을 때 덮는 색. -->
+    <color name="widget_pressed">#1F000000</color>
+</resources>

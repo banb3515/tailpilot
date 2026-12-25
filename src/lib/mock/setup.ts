@@ -3,6 +3,7 @@
 import { commandError } from '../errors';
 import type {
   AppInfo,
+  HomeWidgetStatus,
   LanDiscovery,
   SettingsTarget,
   SetupItem,
@@ -118,6 +119,16 @@ export class MockSetup {
 
   markSeen(): void {
     this.onboardingSeen = true;
+  }
+
+  /** 홈 화면 위젯은 Android 에만 있다. 가짜 Android 의 홈 화면은 앱의 요청으로 위젯을 놓아 준다. */
+  homeWidgetStatus(): HomeWidgetStatus {
+    return { canPin: this.platform === 'android' };
+  }
+
+  /** 브라우저에는 홈 화면이 없으므로 놓이는 것은 없다. 셸처럼, 놓을 수 없는 플랫폼에서는 `notFound` 로 거절한다. */
+  addHomeWidget(): void {
+    if (!this.homeWidgetStatus().canPin) throw commandError('notFound', 'this platform has no home screen widget');
   }
 
   /** 주소는 고정 목록에서만 고른다. 브라우저에서는 OS 설정을 열 수 없으므로 목록에 있는지만 본다. */

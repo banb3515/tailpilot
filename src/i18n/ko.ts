@@ -277,6 +277,15 @@ export const ko: Messages = {
   'setup.pictureInPicture.hint': '원격 화면을 보다가 홈으로 나가거나 다른 앱으로 넘어가면 작은 창으로 계속 보여 줍니다.',
   'setup.pictureInPicture.changeFailed': '작은 창 설정을 바꾸지 못했습니다.',
 
+  // 홈 화면 위젯을 앱 안에서 놓기 (12절, Android)
+  'setup.homeWidget.title': '홈 화면 위젯',
+  'setup.homeWidget.hint':
+    'Tailscale 연결 상태와 지금 연결할 수 있는 장치를 홈 화면에 보여 줍니다.\n위젯의 장치를 누르면 바로 연결합니다. 장치 이름은 홈 화면에 그대로 보입니다.',
+  'setup.homeWidget.add': '홈 화면에 위젯 추가',
+  'setup.homeWidget.unsupported':
+    '이 홈 화면은 앱에서 위젯을 추가할 수 없습니다.\n홈 화면의 빈 곳을 길게 눌러 위젯 목록에서 TailPilot 을 고르세요.',
+  'setup.homeWidget.addFailed': '위젯을 추가하지 못했습니다.',
+
   'setup.android.lanNote':
     'LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다.\n권한은 필요 없습니다. 모바일 데이터에서는 열리지 않습니다.',
 

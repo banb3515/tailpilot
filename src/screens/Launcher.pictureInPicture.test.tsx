@@ -83,8 +83,10 @@ describe('picture-in-picture setting', () => {
 
     const dialog = await openSetup(user);
 
+    // 앱의 설정 둘(작은 창, 홈 화면 위젯)이 먼저 오고 권한 항목이 뒤따른다.
     expect(within(dialog).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       SWITCH_NAME,
+      '홈 화면 위젯',
       'Tailscale 연결',
     ]);
   });

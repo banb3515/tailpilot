@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OS 그림의 자리: 강조색을 옅게 깐 둥근 네모. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_accent_tint" />
+    <corners android:radius="10dp" />
+</shape>

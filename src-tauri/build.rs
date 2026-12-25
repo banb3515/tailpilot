@@ -29,6 +29,9 @@ const COMMANDS: &[&str] = &[
     "set_picture_in_picture",
     "mark_onboarding_seen",
     "open_settings_target",
+    // Android 의 홈 화면 위젯 놓기 (12절)
+    "home_widget_status",
+    "add_home_widget",
     // shim 용: Viewer 창을 만들 때 그 창의 호스트 출처에만 허용한다.
     "viewer_report",
     "viewer_clipboard_read",

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 장치 타일: 바탕보다 한 단 밝은 둥근 네모. 누르면 그 모양 안에서 물결이 인다. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_pressed">
+    <item android:drawable="@drawable/widget_tile_shape" />
+</ripple>

@@ -1,16 +1,14 @@
 package app.tailpilot
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
-import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -31,7 +29,8 @@ class EventHandlerArgs {
  * Tailscale 앱과 OS 설정 화면, 이 앱의 화면을 다루는 Android 쪽 다리(docs/ARCHITECTURE.md 7절, 10절, 12절).
  * Rust 의 `android_bridge.rs` 만 부른다. 첫 화면(WebView)에서 직접 부르는 명령이 아니다.
  *
- * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 여덟뿐이다.
+ * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 열하나뿐이다.
+ * Tailscale 을 살피고 부르는 일 자체는 [TailscaleApp] 에 있고(홈 화면 위젯과 같이 쓴다), 여기서는 답의 모양만 맞춘다.
  * - [tailscaleStatus]: Tailscale 앱이 설치돼 있는지, 켜져 있는 VPN 이 Tailscale 것으로 보이는지 본다.
  * - [tailscaleConnect]: Tailscale 앱에 VPN 연결을 요청한다.
  * - [tailscaleOpenApp]: Tailscale 앱을 연다. 설치돼 있지 않으면 Play 스토어의 Tailscale 화면을 연다.
@@ -39,30 +38,33 @@ class EventHandlerArgs {
  * - [setViewerFullscreen]: Viewer 의 전체 화면에 맞춰 시스템 막대를 숨기거나 되돌린다.
  * - [setPictureInPicture]: 원격 화면을 작은 창(PIP)으로 남길지 정하는 데 쓰는 지금 상태를 화면에 넘긴다.
  * - [setShortcuts]: 앱 아이콘을 길게 누르면 뜨는 바로 가기를 바로 연결할 수 있는 장치들로 바꾼다.
- * - [setEventHandler]: 화면에서 생긴 일(바로 가기의 연결 요청, 작은 창 닫힘)을 Rust 로 보낼 통로를 받는다.
+ * - [setWidgetEntries]: 홈 화면 위젯이 보일 장치 목록을 적어 두고 위젯을 다시 그린다.
+ * - [widgetPinSupport], [requestPinWidget]: 홈 화면이 앱의 요청으로 위젯을 놓아 주는지 보고, 놓아 달라고 요청한다.
+ * - [setEventHandler]: 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘)을 Rust 로 보낼 통로를 받는다.
  *
  * 아무것도 스스로 하지 않는다. 연결 요청과 화면 열기는 사용자가 첫 화면에서 눌렀을 때만, 전체 화면은
  * Viewer 에서 눌렀을 때만 온다. 명령은 모두 화면(UI) 스레드에서 돌고, 그 자리에서 바로 답한다.
  */
 @TauriPlugin
 class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
+  private val tailscale = TailscaleApp(activity.applicationContext)
+
   /** 답: `{ installed, versionName, vpnActive, vpnLooksLikeTailscale }`. */
   @Command
   fun tailscaleStatus(invoke: Invoke) {
-    val links =
+    val facts =
       try {
-        vpnLinks()
+        tailscale.facts()
       } catch (e: SecurityException) {
         // ACCESS_NETWORK_STATE 가 매니페스트에서 빠졌을 때만 온다.
         invoke.reject("VPN 상태를 읽을 권한이 없습니다", CODE_NO_PERMISSION, e)
         return
       }
-    val tailscale = tailscalePackage()
     val result = JSObject()
-    result.put("installed", tailscale != null)
-    result.put("versionName", tailscale?.versionName ?: JSONObject.NULL)
-    result.put("vpnActive", links.isNotEmpty())
-    result.put("vpnLooksLikeTailscale", links.any(TailscaleLink::looksLikeTailscale))
+    result.put("installed", facts.installed)
+    result.put("versionName", facts.versionName ?: JSONObject.NULL)
+    result.put("vpnActive", facts.vpnActive)
+    result.put("vpnLooksLikeTailscale", facts.vpnLooksLikeTailscale)
     invoke.resolve(result)
   }
 
@@ -75,14 +77,10 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun tailscaleConnect(invoke: Invoke) {
     val via =
-      when {
-        tailscalePackage() == null -> VIA_NOT_INSTALLED
-        start(connectIntent(AUTOMATION_ACTIVITY)) -> VIA_ACTIVITY
-        else -> {
-          // 화면 없는 그 액티비티가 없는 버전이다. Android 8 부터는 받는 쪽을 정확히 적은 브로드캐스트만 닿는다.
-          activity.sendBroadcast(connectIntent(IPN_RECEIVER))
-          VIA_BROADCAST
-        }
+      when (tailscale.requestConnect()) {
+        ConnectRoute.ACTIVITY -> VIA_ACTIVITY
+        ConnectRoute.BROADCAST -> VIA_BROADCAST
+        ConnectRoute.NOT_INSTALLED -> VIA_NOT_INSTALLED
       }
     invoke.resolve(JSObject().put("via", via))
   }
@@ -90,15 +88,12 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   /** 답: `{ opened }`. `app`(Tailscale 앱), `store`(Play 스토어 앱), `web`(브라우저의 Play 스토어) 가운데 하나다. */
   @Command
   fun tailscaleOpenApp(invoke: Invoke) {
-    val launch = activity.packageManager.getLaunchIntentForPackage(TAILSCALE_PACKAGE)
-    // 다른 스토어 앱이 `market:` 주소를 가로채지 않게 Play 스토어 앱으로만 보낸다.
-    val store = Intent(Intent.ACTION_VIEW, Uri.parse(STORE_APP_URI)).setPackage(STORE_PACKAGE)
     val opened =
-      when {
-        launch != null && start(launch) -> OPENED_APP
-        start(store) -> OPENED_STORE
-        start(Intent(Intent.ACTION_VIEW, Uri.parse(STORE_WEB_URL))) -> OPENED_WEB
-        else -> {
+      when (tailscale.open()) {
+        OpenedTarget.APP -> OPENED_APP
+        OpenedTarget.STORE -> OPENED_STORE
+        OpenedTarget.WEB -> OPENED_WEB
+        null -> {
           invoke.reject("Tailscale 앱도 Play 스토어도 열 수 없습니다", CODE_NOT_AVAILABLE)
           return
         }
@@ -174,7 +169,7 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
-   * 인자: `{ entries: [{ id, label }] }`. 답: `{ published }`, 런처에 올린 바로 가기의 수다.
+   * 인자: `{ entries: [{ id, label, os }] }`. 답: `{ published }`, 런처에 올린 바로 가기의 수다.
    * 목록이 비면 모두 지운다. 바로 가기가 없는 Android 7.0 에서는 아무것도 하지 않고 0 을 답한다.
    */
   @Command
@@ -198,8 +193,52 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
+   * 인자: `{ entries: [{ id, label, os }], checkedAt }`. 답은 없다. `checkedAt` 은 그 목록을 확인한 시각(unix 밀리초)이다.
+   * 앱 데이터에 적어 두고 놓여 있는 위젯을 모두 다시 그린다. 놓인 위젯이 없어도 적어 둔다. 나중에 놓을 때 바로 보인다.
+   */
+  @Command
+  fun setWidgetEntries(invoke: Invoke) {
+    val checkedAt = invoke.getArgs().optLong(ARG_CHECKED_AT, System.currentTimeMillis())
+    val context = activity.applicationContext
+    WidgetStore(context).save(WidgetModels.fromApp(WidgetEntries.rows(entriesArgument(invoke)), checkedAt))
+    WidgetRenderer.renderAll(context)
+    invoke.resolve()
+  }
+
+  /** 답: `{ supported }`. 홈 화면이 앱의 요청으로 위젯을 놓아 주는가. Android 8.0 부터 있는 기능이다. */
+  @Command
+  fun widgetPinSupport(invoke: Invoke) {
+    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && canPinWidget()
+    invoke.resolve(JSObject().put(KEY_SUPPORTED, supported))
+  }
+
+  /**
+   * 답: `{ requested }`. 홈 화면에 위젯을 놓아 달라고 요청한다. 받았으면 홈 화면이 확인 창을 띄우고,
+   * 놓을지는 거기서 사용자가 정한다. 지원하지 않는 홈 화면이면 아무 일도 없이 거짓을 답한다.
+   */
+  @Command
+  fun requestPinWidget(invoke: Invoke) {
+    val requested = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && canPinWidget() && pinWidget()
+    invoke.resolve(JSObject().put(KEY_REQUESTED, requested))
+  }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun canPinWidget(): Boolean =
+    AppWidgetManager.getInstance(activity).isRequestPinAppWidgetSupported
+
+  /** 홈 화면이 요청을 받았으면 `true`. 앱이 앞에 있지 않으면 시스템이 거절한다(버튼은 목록 화면에 있어 드문 일이다). */
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun pinWidget(): Boolean =
+    try {
+      AppWidgetManager.getInstance(activity)
+        .requestPinAppWidget(ComponentName(activity, DevicesWidget::class.java), null, null)
+    } catch (_: IllegalStateException) {
+      false
+    }
+
+  /**
    * 인자: `{ handler }`. 답은 없다. 화면에서 생긴 일을 이 통로로 Rust 에 알린다.
-   * - `{ type: "connect", deviceId }`: 앱 바로 가기로 온 연결 요청.
+   * - `{ type: "connect", deviceId }`: 앱 바로 가기나 홈 화면 위젯으로 온 연결 요청.
    * - `{ type: "pipClosed" }`: 원격 화면을 담은 작은 창을 사용자가 치웠다.
    *
    * 통로가 붙기 전에 온 요청(바로 가기로 앱을 처음 켰을 때)은 화면이 들고 있다가 이때 넘긴다.
@@ -230,7 +269,7 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     val entries = invoke.getArgs().optJSONArray(ARG_ENTRIES) ?: return emptyList()
     return (0 until entries.length()).mapNotNull { index ->
       val entry = entries.optJSONObject(index) ?: return@mapNotNull null
-      QuickEntry(id = entry.optString(KEY_ID), label = entry.optString(KEY_LABEL))
+      QuickEntry(entry.optString(KEY_ID), entry.optString(KEY_LABEL), DeviceOs.of(entry.optString(KEY_OS)))
     }
   }
 
@@ -241,39 +280,8 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
       null
     }
 
-  /** 설치된 Tailscale 앱의 정보. 없으면 `null`. 매니페스트의 `<queries>` 에 그 앱을 적어 두어야 보인다. */
-  @Suppress("DEPRECATION") // getPackageInfo(String, Int): 대신 쓰라는 것은 Android 13 부터만 있다.
-  private fun tailscalePackage(): PackageInfo? =
-    try {
-      activity.packageManager.getPackageInfo(TAILSCALE_PACKAGE, 0)
-    } catch (_: PackageManager.NameNotFoundException) {
-      null
-    }
-
-  /** 지금 켜져 있는 VPN 들. 보통 하나이거나 없다. `ACCESS_NETWORK_STATE` 권한이 필요하다. */
-  @Suppress("DEPRECATION") // allNetworks: 콜백을 걸지 않고 지금 값을 읽는 방법은 이것뿐이다.
-  private fun vpnLinks(): List<VpnLink> {
-    val manager = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    return manager.allNetworks
-      .filter { network ->
-        manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ==
-          true
-      }
-      .map { network ->
-        val properties = manager.getLinkProperties(network)
-        VpnLink(
-          addresses = properties?.linkAddresses.orEmpty().map { it.address },
-          dnsServers = properties?.dnsServers.orEmpty(),
-          searchDomains = properties?.domains,
-        )
-      }
-  }
-
-  private fun connectIntent(className: String): Intent =
-    Intent(ACTION_CONNECT_VPN).setClassName(TAILSCALE_PACKAGE, className)
-
   /**
-   * 다른 앱의 화면을 연다. 받을 화면이 없거나 열 권한이 없으면 `false`.
+   * OS 의 설정 화면을 연다. 받을 화면이 없거나 열 권한이 없으면 `false`.
    * 액티비티가 다시 만들어져 이 플러그인이 옛 액티비티를 들고 있어도 열리도록 새 태스크로 연다.
    */
   private fun start(intent: Intent): Boolean =
@@ -287,21 +295,6 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
   private companion object {
-    const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
-
-    /** Tailscale 앱이 다른 앱에 열어 둔 「VPN 연결」 요청. */
-    const val ACTION_CONNECT_VPN = "com.tailscale.ipn.CONNECT_VPN"
-
-    /** 화면 없이 연결만 하고 끝나는 액티비티. 잠든 앱도 깨운다. Tailscale 1.106.3 부터 있다. */
-    const val AUTOMATION_ACTIVITY = "com.tailscale.ipn.AutomationActivity"
-
-    /** 같은 요청을 받는 브로드캐스트 리시버. 오래된 버전에도 있다. */
-    const val IPN_RECEIVER = "com.tailscale.ipn.IPNReceiver"
-
-    const val STORE_PACKAGE = "com.android.vending"
-    const val STORE_APP_URI = "market://details?id=$TAILSCALE_PACKAGE"
-    const val STORE_WEB_URL = "https://play.google.com/store/apps/details?id=$TAILSCALE_PACKAGE"
-
     // 아래 글자들은 Rust 쪽(`android_bridge.rs`)과 맞춘 값이다.
     const val ARG_TARGET = "target"
     const val ARG_ON = "on"
@@ -310,9 +303,13 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     const val ARG_WIDTH = "width"
     const val ARG_HEIGHT = "height"
     const val ARG_ENTRIES = "entries"
+    const val ARG_CHECKED_AT = "checkedAt"
     const val KEY_ID = "id"
     const val KEY_LABEL = "label"
+    const val KEY_OS = "os"
     const val KEY_PUBLISHED = "published"
+    const val KEY_SUPPORTED = "supported"
+    const val KEY_REQUESTED = "requested"
     const val KEY_TYPE = "type"
     const val KEY_DEVICE_ID = "deviceId"
     const val EVENT_CONNECT = "connect"

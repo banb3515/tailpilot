@@ -197,6 +197,7 @@ mod tests {
         QuickEntry {
             id: id.to_string(),
             label: label.to_string(),
+            os: None,
         }
     }
 

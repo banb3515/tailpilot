@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 바로 가기(아이콘을 길게 누르면 뜨는 목록)의 Windows 장치: 옅은 원 위에 위젯과 같은 그림(ic_widget_os_windows). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFE9EFFB"
+        android:pathData="M24,24m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+    <!-- 위젯의 그림(24 칸)을 가운데에 그대로 놓는다. 선의 자리는 그 파일과 같아야 한다(테스트가 견준다). -->
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FF2563D9"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.75"
+            android:pathData="M5.5,4.5h13a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2h-13a2,2 0,0 1,-2 -2v-11a2,2 0,0 1,2 -2z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FF2563D9"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.75"
+            android:pathData="M12,4.5v15" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FF2563D9"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.75"
+            android:pathData="M3.5,12h17" />
+    </group>
+</vector>

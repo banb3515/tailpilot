@@ -1,7 +1,7 @@
 package app.tailpilot
 
-/** 셸이 알려 준, 바로 연결할 수 있는 장치 하나. */
-internal data class QuickEntry(val id: String, val label: String)
+/** 셸이 알려 준, 바로 연결할 수 있는 장치 하나. [os] 는 그림을 고르는 데만 쓴다. */
+internal data class QuickEntry(val id: String, val label: String, val os: DeviceOs = DeviceOs.UNKNOWN)
 
 /** 런처에 올릴 앱 바로 가기 하나. 바로 가기의 이름표(id)로도 [deviceId] 를 쓴다. */
 internal data class ShortcutSpec(
@@ -9,6 +9,7 @@ internal data class ShortcutSpec(
   val shortLabel: String,
   val longLabel: String,
   val rank: Int,
+  val os: DeviceOs = DeviceOs.UNKNOWN,
 )
 
 /**
@@ -35,20 +36,27 @@ internal object QuickShortcuts {
 
   /** 장치 목록을 받은 순서대로 [limit] 개(많아야 [MAX_SHORTCUTS])까지 바로 가기로 바꾼다. */
   fun plan(entries: List<QuickEntry>, limit: Int = MAX_SHORTCUTS): List<ShortcutSpec> =
+    usable(entries)
+      .take(limit.coerceIn(0, MAX_SHORTCUTS))
+      .mapIndexed { rank, entry ->
+        ShortcutSpec(entry.id, cut(entry.label, SHORT_LABEL_MAX), cut(entry.label, LONG_LABEL_MAX), rank, entry.os)
+      }
+
+  /**
+   * 받은 목록에서 쓸 수 있는 것만 받은 순서대로 남긴다. 주소가 웹 주소 모양이고 이름에 글자가 있어야 하고,
+   * 같은 장치는 처음 것만 둔다. 주소와 이름의 앞뒤 빈칸은 뗀다. 앱 바로 가기와 홈 화면 위젯이 같이 쓴다.
+   */
+  fun usable(entries: List<QuickEntry>): List<QuickEntry> =
     entries
       .mapNotNull { entry ->
         val deviceId = usableDeviceId(entry.id) ?: return@mapNotNull null
         val label = entry.label.trim().takeIf(String::isNotEmpty) ?: return@mapNotNull null
-        deviceId to label
+        QuickEntry(deviceId, label, entry.os)
       }
-      .distinctBy { (deviceId, _) -> deviceId }
-      .take(limit.coerceIn(0, MAX_SHORTCUTS))
-      .mapIndexed { rank, (deviceId, label) ->
-        ShortcutSpec(deviceId, cut(label, SHORT_LABEL_MAX), cut(label, LONG_LABEL_MAX), rank)
-      }
+      .distinctBy(QuickEntry::id)
 
   /**
-   * 화면이 받은 인텐트가 바로 가기의 연결 요청이면 그 장치 id 를, 아니면 `null` 을 돌려준다.
+   * 화면이 받은 인텐트가 바로 가기(또는 홈 화면 위젯의 줄)의 연결 요청이면 그 장치 id 를, 아니면 `null` 을 돌려준다.
    *
    * 화면은 다른 앱에도 열려 있어서(런처가 띄워야 한다) 어느 앱이든 이 인텐트를 보낼 수 있다. 여기서는 모양만
    * 보고, 아는 장치인지는 셸이 다시 확인한다. [isFromHistory] 는 최근 앱 목록에서 다시 열 때 시스템이 처음의
@@ -66,7 +74,7 @@ internal object QuickShortcuts {
   }
 
   /** [max] 글자(코드 포인트)까지만 남기고, 잘랐으면 끝을 줄임표로 바꾼다. */
-  private fun cut(text: String, max: Int): String {
+  fun cut(text: String, max: Int): String {
     if (text.codePointCount(0, text.length) <= max) return text
     val end = text.offsetByCodePoints(0, max - ELLIPSIS.length)
     return text.substring(0, end).trimEnd() + ELLIPSIS

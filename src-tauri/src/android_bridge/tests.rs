@@ -211,6 +211,21 @@ fn shortcut_reply_carries_the_number_of_published_shortcuts() {
 }
 
 #[test]
+fn widget_pin_replies_say_whether_the_home_screen_takes_the_request() {
+    let support =
+        |value: bool| serde_json::from_value::<PinSupportReply>(json!({ "supported": value }));
+    assert!(support(true).expect("답").supported);
+    assert!(!support(false).expect("답").supported);
+    assert!(serde_json::from_value::<PinSupportReply>(json!({})).is_err());
+
+    let request =
+        |value: bool| serde_json::from_value::<PinRequestReply>(json!({ "requested": value }));
+    assert!(request(true).expect("답").requested);
+    assert!(!request(false).expect("답").requested);
+    assert!(serde_json::from_value::<PinRequestReply>(json!({ "supported": true })).is_err());
+}
+
+#[test]
 fn only_the_android_settings_screens_go_to_the_plugin_by_their_spec_names() {
     assert!(opens(SettingsTarget::AppDetails) && opens(SettingsTarget::Vpn));
     assert!(!opens(SettingsTarget::LocalNetwork) && !opens(SettingsTarget::FirewallApps));

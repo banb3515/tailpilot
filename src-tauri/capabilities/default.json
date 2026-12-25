@@ -30,6 +30,8 @@
     "allow-set-viewer-window",
     "allow-set-picture-in-picture",
     "allow-mark-onboarding-seen",
-    "allow-open-settings-target"
+    "allow-open-settings-target",
+    "allow-home-widget-status",
+    "allow-add-home-widget"
   ]
 }

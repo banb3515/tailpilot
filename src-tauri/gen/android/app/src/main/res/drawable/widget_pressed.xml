@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 줄과 제목을 눌렀을 때의 물결. 평소에는 아무것도 그리지 않는다. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_pressed">
+    <item android:id="@android:id/mask">
+        <color android:color="@android:color/white" />
+    </item>
+</ripple>

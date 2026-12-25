@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tailscale 꺼짐, 상태 모름: 속이 빈 고리. 색을 가리지 못해도 꽉 찬 점과 모양으로 갈린다. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <stroke android:width="1.75dp" android:color="@color/widget_offline" />
+</shape>

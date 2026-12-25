@@ -3,7 +3,7 @@ import { COMMANDS } from './backend';
 import type { Backend } from './backend';
 import { MOCK_SCENARIOS, createMockBackend } from './mockBackend';
 import type { MockScenarioName } from './mockBackend';
-import type { SetupStatus } from './types';
+import type { HomeWidgetStatus, SetupStatus } from './types';
 
 // 가짜 셸의 앱 설정: 원격 화면 창을 여는 방식의 플랫폼별 기본값과, 작은 창으로 이어 보기.
 // 나머지 「권한과 설정」 동작은 mockBackend.test.ts 에 있다.
@@ -52,5 +52,19 @@ describe('mock app settings', () => {
       await expect(backend.invoke(COMMANDS.setPictureInPicture, { enabled })).rejects.toMatchObject({ code: 'internal' });
     }
     expect((await setup(backend)).pictureInPicture).toBe(true);
+  });
+
+  it('has a home screen that places the widget on Android only', async () => {
+    const android = instant('android');
+
+    await expect(android.invoke<HomeWidgetStatus>(COMMANDS.homeWidgetStatus)).resolves.toEqual({ canPin: true });
+    await expect(android.invoke(COMMANDS.addHomeWidget)).resolves.toBeUndefined();
+
+    for (const scenario of ['default', 'windows'] as const) {
+      const desktop = instant(scenario);
+      await expect(desktop.invoke<HomeWidgetStatus>(COMMANDS.homeWidgetStatus)).resolves.toEqual({ canPin: false });
+      // 셸처럼 `notFound` 로 거절한다. 데스크톱에는 놓을 홈 화면이 없다.
+      await expect(desktop.invoke(COMMANDS.addHomeWidget)).rejects.toMatchObject({ code: 'notFound' });
+    }
   });
 });

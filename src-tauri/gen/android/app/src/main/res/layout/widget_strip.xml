@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  한 줄 높이의 넓은 위젯(WidgetSizeClass.STRIP, 4x1 칸쯤): 윗줄에 상태와 단추, 아랫줄에 장치 칩을 가로로 놓는다.
+  가로로는 굴릴 수 없으므로 들어가는 만큼만 놓고 나머지는 수로 알린다.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    style="@style/Widget.tailpilot.Root"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry"
+    tools:targetApi="s">
+
+    <!-- 틀이 겹쳐 있는 것과 겹친 weight 는 styles 에 적은 까닭으로 일부러 둔 것이다. -->
+    <LinearLayout
+        android:id="@+id/widget_fit"
+        style="@style/Widget.tailpilot.Fit"
+        tools:ignore="UselessParent">
+
+        <LinearLayout
+            android:id="@+id/widget_card"
+            style="@style/Widget.tailpilot.Card"
+            android:orientation="vertical"
+            android:paddingTop="6dp"
+            android:paddingBottom="10dp"
+            tools:ignore="NestedWeights,UselessParent">
+
+            <!-- 윗줄: 표시와 상태 칩(누르면 TailPilot 이 열린다), 「연결」 단추, 새로 고침. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="30dp"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/widget_side"
+                android:paddingEnd="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_identity"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginEnd="8dp"
+                    android:contentDescription="@string/app_name"
+                    android:src="@drawable/ic_widget_mark" />
+
+                <!-- Tailscale 상태 칩: 점과 글. 누르면 TailPilot 이 열린다. -->
+                <LinearLayout
+                    android:id="@+id/widget_chip"
+                    style="@style/Widget.tailpilot.Chip">
+
+                    <ImageView
+                        android:id="@+id/widget_chip_dot"
+                        style="@style/Widget.tailpilot.Dot" />
+
+                    <TextView
+                        android:id="@+id/widget_chip_label"
+                        style="@style/Widget.tailpilot.Text.Label"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/widget_tailscale" />
+                </LinearLayout>
+
+                <!-- Tailscale 이 꺼져 있을 때의 「연결」, 앱이 없을 때의 「설치」. 연결돼 있으면 없다. -->
+                <TextView
+                    android:id="@+id/widget_action_pill"
+                    style="@style/Widget.tailpilot.Text.Action"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="6dp"
+                    android:minWidth="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/widget_action_connect"
+                    android:visibility="gone" />
+
+                <!-- 빈 자리. 오른쪽 것을 밀어 둔다. 위젯에는 맨 `View` 를 쓸 수 없어 틀을 쓴다. -->
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    tools:ignore="UselessLeaf" />
+
+                <!-- 새로 고침. 목록이 새것이 아니면 확인한 시각을 같이 보이고, 확인하는 동안에는 화살표 자리에 도는 표시가 보인다. -->
+                <LinearLayout
+                    android:id="@+id/widget_refresh"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/widget_pressed"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp">
+
+                    <ImageView
+                        android:id="@+id/widget_check_failed"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_warning"
+                        android:tint="@color/widget_warning"
+                        android:visibility="gone"
+                        tools:ignore="UseAppTint" />
+
+                    <TextView
+                        android:id="@+id/widget_stamp"
+                        style="@style/Widget.tailpilot.Text.Secondary"
+                        android:layout_marginStart="3dp"
+                        android:visibility="gone" />
+
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="match_parent">
+
+                        <ImageView
+                            android:id="@+id/widget_refresh_icon"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_widget_refresh"
+                            android:tint="@color/widget_text_secondary"
+                            tools:ignore="UseAppTint" />
+
+                        <ProgressBar
+                            android:id="@+id/widget_refresh_progress"
+                            style="?android:attr/progressBarStyleSmall"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:indeterminateTint="@color/widget_text_secondary"
+                            android:visibility="gone" />
+                    </FrameLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 아랫줄: 장치 칩을 들어가는 만큼(WidgetPlans.strip), 그 뒤에 싣지 못한 장치의 수. 장치가 없으면 안내 한 줄. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="4dp"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/widget_side"
+                android:paddingEnd="6dp">
+
+                <!-- 칩(widget_strip_chip)은 WidgetStrip 이 넣는다. 칩마다 오른쪽에 6dp 를 띄우므로 이 줄의 오른쪽 여백은 그만큼 작다. -->
+                <LinearLayout
+                    android:id="@+id/widget_strip_chips"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal" />
+
+                <FrameLayout
+                    android:id="@+id/widget_strip_more"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:paddingEnd="6dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/widget_strip_more_label"
+                        style="@style/Widget.tailpilot.Text.Secondary"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/widget_tile"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:minWidth="44dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:textSize="13sp" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:id="@+id/widget_notice"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_tile"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_notice_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_os_unknown"
+                        android:tint="@color/widget_text_secondary"
+                        tools:ignore="UseAppTint" />
+
+                    <TextView
+                        android:id="@+id/widget_notice_title"
+                        style="@style/Widget.tailpilot.Text.Label"
+                        android:layout_marginStart="10dp"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -3,6 +3,7 @@ package app.tailpilot
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.w3c.dom.Element
@@ -16,6 +17,9 @@ import org.w3c.dom.Element
 class AppManifestTest {
   private val manifest = parse("src/main/AndroidManifest.xml")
   private val application = manifest.children("application").single()
+
+  /** 앱의 화면. 액티비티는 이것과, 위젯의 버튼이 거치는 화면 없는 것 하나뿐이다. */
+  private val screen = application.children("activity").single { it.android("name") == ".MainActivity" }
 
   @Test
   fun onlyNetworkPermissionsAreRequested() {
@@ -56,18 +60,16 @@ class AppManifestTest {
   @Test
   fun theScreenHandlesEveryConfigurationChangeItCanDeclare() {
     // 하나라도 빠지면 그 변경 때 액티비티가 다시 만들어져 보고 있던 원격 화면이 끊긴다.
-    val activity = application.children("activity").single()
-    val handled = activity.android("configChanges").orEmpty().split('|').toSet()
+    val handled = screen.android("configChanges").orEmpty().split('|').toSet()
     assertEquals(DECLARABLE_CONFIG_CHANGES, handled)
   }
 
   @Test
   fun theScreenCanShrinkToASmallWindowWithoutBeingRecreated() {
-    val activity = application.children("activity").single()
-    assertEquals("true", activity.android("supportsPictureInPicture"))
+    assertEquals("true", screen.android("supportsPictureInPicture"))
     // 작은 창(PIP)으로 바뀔 때 오는 구성 변경들. 하나라도 빠지면 그때 액티비티가 다시 만들어져
     // 보고 있던 원격 화면이 끊긴다.
-    val handled = activity.android("configChanges").orEmpty().split('|').toSet()
+    val handled = screen.android("configChanges").orEmpty().split('|').toSet()
     assertEquals(
       emptySet<String>(),
       setOf("screenSize", "smallestScreenSize", "screenLayout", "orientation") - handled,
@@ -76,10 +78,74 @@ class AppManifestTest {
 
   @Test
   fun aShortcutReachesTheRunningScreenInsteadOfStartingASecondOne() {
-    // 앱 바로 가기의 인텐트는 떠 있는 화면의 onNewIntent 로 와야 한다. 화면이 새로 만들어지면
-    // WebView 가 목록 화면부터 다시 뜬다.
-    val activity = application.children("activity").single()
-    assertEquals("singleTask", activity.android("launchMode"))
+    // 앱 바로 가기와 위젯의 줄이 보내는 인텐트는 떠 있는 화면의 onNewIntent 로 와야 한다. 화면이 새로
+    // 만들어지면 WebView 가 목록 화면부터 다시 뜬다.
+    assertEquals("singleTask", screen.android("launchMode"))
+  }
+
+  @Test
+  fun theWidgetIsReachedOnlyByTheSystemAndThisApp() {
+    val widget = application.children("receiver").single()
+    assertEquals(".DevicesWidget", widget.android("name"))
+    assertEquals("false", widget.android("exported"))
+    // 시스템이 위젯을 찾는 표시 하나뿐이다. 내보내지 않으므로 다른 앱이 같은 동작을 보내도 닿지 않는다.
+    val filter = widget.children("intent-filter").single()
+    assertEquals(
+      listOf("android.appwidget.action.APPWIDGET_UPDATE"),
+      filter.children("action").map { it.android("name") },
+    )
+    assertEquals(emptyList<Element>(), filter.children("category") + filter.children("data"))
+    val info = widget.children("meta-data").single()
+    assertEquals("android.appwidget.provider", info.android("name"))
+    assertEquals("@xml/devices_widget_info", info.android("resource"))
+  }
+
+  @Test
+  fun theWidgetRowsAreServedToTheSystemOnly() {
+    val rows = application.children("service").single()
+    assertEquals(".WidgetRowsService", rows.android("name"))
+    assertEquals("false", rows.android("exported"))
+    assertEquals("android.permission.BIND_REMOTEVIEWS", rows.android("permission"))
+    assertEquals(emptyList<Element>(), rows.children("intent-filter"))
+  }
+
+  @Test
+  fun theTailscaleButtonGoesThroughAnInvisibleScreenOfItsOwnTask() {
+    val trampoline = application.children("activity").single { it != screen }
+    assertEquals(".TailscaleRequestActivity", trampoline.android("name"))
+    assertEquals("false", trampoline.android("exported"))
+    assertEquals(emptyList<Element>(), trampoline.children("intent-filter"))
+    assertEquals("@android:style/Theme.NoDisplay", trampoline.android("theme"))
+    // 앱의 화면과 다른 태스크라야 보고 있던 원격 화면(작은 창 포함)을 앞으로 끌어오지 않는다.
+    assertEquals("", trampoline.android("taskAffinity"))
+    assertEquals("true", trampoline.android("excludeFromRecents"))
+    assertEquals("true", trampoline.android("noHistory"))
+  }
+
+  @Test
+  fun theWidgetRefreshesItselfNoMoreOftenThanThePlatformAllows() {
+    val info = parse("src/main/res/xml/devices_widget_info.xml")
+    // 30분이 플랫폼의 하한이다. 더 짧게 적어도 30분으로 돈다.
+    assertEquals(HALF_AN_HOUR_MILLIS, info.android("updatePeriodMillis"))
+    assertEquals("@layout/widget_panel", info.android("initialLayout"))
+    assertEquals("@layout/widget_preview", info.android("previewLayout"))
+    assertEquals("horizontal|vertical", info.android("resizeMode"))
+    assertEquals("home_screen", info.android("widgetCategory"))
+    assertEquals(listOf("4", "2"), listOf(info.android("targetCellWidth"), info.android("targetCellHeight")))
+  }
+
+  @Test
+  fun theWidgetCanBeShrunkToTwoCellsByOne() {
+    val info = parse("src/main/res/xml/devices_widget_info.xml")
+    val dp = { name: String -> info.android(name).orEmpty().removeSuffix("dp").toInt() }
+
+    // 기본은 4x2 칸이고, 2x1 칸까지 줄일 수 있다. 칸의 수는 홈 화면이 dp 에서 셈한다(n칸은 70n - 30dp 쯤).
+    assertEquals(TWO_CELLS_DP, dp("minResizeWidth"))
+    assertEquals(ONE_CELL_DP, dp("minResizeHeight"))
+    assertTrue(dp("minResizeWidth") < dp("minWidth") && dp("minResizeHeight") < dp("minHeight"))
+    // 가장 작은 크기에서도 그릴 짜임이 있다. 잘라 내는 것이 아니라 덜 보이는 짜임이다.
+    val smallest = WidgetSize(dp("minResizeWidth"), dp("minResizeHeight"))
+    assertEquals(WidgetSizeClass.TINY, WidgetSizes.classOf(smallest))
   }
 
   @Test
@@ -126,7 +192,11 @@ class AppManifestTest {
     if (hasAttributeNS(ANDROID_NS, name)) getAttributeNS(ANDROID_NS, name) else null
 
   private companion object {
+    /** 홈 화면의 칸 수를 dp 로 적는 Android 의 어림(n칸은 70n - 30dp). */
+    const val TWO_CELLS_DP = 110
+    const val ONE_CELL_DP = 40
     const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+    const val HALF_AN_HOUR_MILLIS = "1800000"
 
     /** 앱의 내부 저장소와 외부 저장소 전부. */
     val BACKUP_DOMAINS = setOf("root", "file", "database", "sharedpref", "external")

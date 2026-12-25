@@ -95,7 +95,8 @@ export function installFakeBackend(report: DiscoveryReport = makeReport()): Fake
     .on(COMMANDS.localHostOpen, () => undefined)
     .on(COMMANDS.getSetupStatus, () => makeSetupStatus())
     .on(COMMANDS.markOnboardingSeen, () => undefined)
-    .on(COMMANDS.openSettingsTarget, () => undefined);
+    .on(COMMANDS.openSettingsTarget, () => undefined)
+    .on(COMMANDS.homeWidgetStatus, () => ({ canPin: true }));
   setBackend(backend);
   return backend;
 }

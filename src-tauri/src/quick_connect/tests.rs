@@ -43,6 +43,7 @@ fn entries_are_the_devices_the_launcher_lists_as_connectable() {
         vec![QuickEntry {
             id: DESK.to_string(),
             label: "Desk".to_string(),
+            os: None,
         }]
     );
 }
@@ -278,5 +279,72 @@ fn refusals_reach_the_caller_as_not_found_without_the_address() {
     assert_ne!(
         CommandError::from(Refusal::NeedsConfirmation).message,
         CommandError::from(Refusal::Unknown).message
+    );
+}
+
+#[test]
+fn android_shortcuts_get_the_head_of_the_list_the_widget_shows() {
+    let many: Vec<Device> = (0..QUICK_ENTRY_LIMIT + 3)
+        .map(|n| {
+            let origin = format!("https://pc{n:02}.tail1234.ts.net:7443");
+            named(
+                &origin,
+                &format!("PC {n:02}"),
+                vec![DeviceSource::Tailscale],
+            )
+        })
+        .collect();
+    let shown = finished(many);
+
+    let for_widget = quick_entries(&shown, QUICK_ENTRY_LIMIT);
+    let for_shortcuts = shortcut_entries(&for_widget);
+
+    assert_eq!(for_widget.len(), QUICK_ENTRY_LIMIT);
+    // 따로 넷만 고른 것과 같다. 고르는 규칙과 순서가 하나라는 뜻이다.
+    assert_eq!(for_shortcuts, quick_entries(&shown, ANDROID_SHORTCUT_LIMIT));
+    assert_eq!(for_shortcuts.len(), 4);
+    // 넷보다 적으면 있는 만큼만이다.
+    assert_eq!(shortcut_entries(&for_widget[..2]).len(), 2);
+    assert!(shortcut_entries(&[]).is_empty());
+}
+
+#[test]
+fn entry_carries_the_os_the_list_shows_for_that_device() {
+    let with_os = |origin: &str, name: &str, os: Option<&str>| Device {
+        os: os.map(str::to_string),
+        ..named(origin, name, vec![DeviceSource::Tailscale])
+    };
+    let shown = finished(vec![
+        with_os(DESK, "Desk", Some("macos")),
+        with_os(LAPTOP, "Laptop", Some("windows")),
+        with_os(STUDIO, "Studio", None),
+    ]);
+
+    let entries = quick_entries(&shown, QUICK_ENTRY_LIMIT);
+
+    let os: Vec<Option<&str>> = entries.iter().map(|entry| entry.os.as_deref()).collect();
+    assert_eq!(os, vec![Some("macos"), Some("windows"), None]);
+}
+
+#[test]
+fn entry_goes_to_android_as_an_id_a_label_and_the_os_only() {
+    let entry = QuickEntry {
+        id: DESK.to_string(),
+        label: "책상 Mac".to_string(),
+        os: Some("macos".to_string()),
+    };
+    let unknown = QuickEntry {
+        os: None,
+        ..entry.clone()
+    };
+
+    assert_eq!(
+        serde_json::to_value(&entry).expect("직렬화"),
+        serde_json::json!({ "id": DESK, "label": "책상 Mac", "os": "macos" })
+    );
+    // OS 를 모르는 장치는 그 칸이 비어 간다. 받는 쪽은 종류를 모르는 장치의 그림을 쓴다.
+    assert_eq!(
+        serde_json::to_value(&unknown).expect("직렬화"),
+        serde_json::json!({ "id": DESK, "label": "책상 Mac", "os": null })
     );
 }

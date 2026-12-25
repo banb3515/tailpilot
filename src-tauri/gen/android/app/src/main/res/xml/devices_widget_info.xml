@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  홈 화면 위젯의 크기와 갱신 주기(docs/ARCHITECTURE.md 8절의 「홈 화면 위젯」).
+  - 기본 4x2 칸이고 가로세로 어느 쪽으로든 늘리고 줄일 수 있다. 가장 작게는 2x1 칸쯤(가로 110dp, 세로 40dp)이다.
+    크기에 따라 짜임이 달라진다(WidgetSizes): 작아지면 잘라 내지 않고 덜 보인다. 늘리는 쪽에는 상한을 두지 않는다.
+    타일이 더 들어갈 뿐이다.
+  - 주기적인 갱신은 플랫폼이 허용하는 가장 짧은 30분이다. 그때 Tailscale 상태를 다시 읽고 장치를 다시 확인한다.
+  - previewLayout, description, targetCell* 은 Android 12 부터 읽힌다. 그 전의 런처는 앱 아이콘을 미리 보기로 쓴다.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_panel"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:previewLayout="@layout/widget_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />

@@ -10,6 +10,8 @@ import {
 import { toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
 import type { LanDiscovery, SettingsTarget, SetupStatus, ViewerWindowMode } from '../lib/types';
+import { useHomeWidget } from './useHomeWidget';
+import type { HomeWidgetControls } from './useHomeWidget';
 import { usePolledStatus } from './usePolledStatus';
 import { useSavedChoice } from './useSavedChoice';
 
@@ -30,6 +32,8 @@ export interface SetupControls {
   pictureInPicturePending: boolean | null;
   /** 작은 창으로 이어 보기를 바로 저장한다(Android). */
   changePictureInPicture: (enabled: boolean) => void;
+  /** 홈 화면 위젯을 앱 안에서 놓기(Android). */
+  homeWidget: HomeWidgetControls;
   openSettings: (target: SettingsTarget) => void;
   /** 처음 실행 안내를 봤다고 기록한다. */
   markSeen: () => void;
@@ -115,6 +119,8 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     },
   );
 
+  const homeWidget = useHomeWidget(dependencies.reportError);
+
   const openSettings = useCallback((target: SettingsTarget) => {
     openSettingsTarget(target).catch((caught: unknown) => {
       // 설정 화면을 여는 주소는 OS 판에 따라 듣지 않을 수 있다. 그때는 적어 둔 경로로 직접 가게 한다.
@@ -138,6 +144,7 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     changeViewerWindow: viewerWindow.change,
     pictureInPicturePending: pictureInPicture.pending,
     changePictureInPicture: pictureInPicture.change,
+    homeWidget,
     openSettings,
     markSeen,
     reload,

@@ -166,6 +166,10 @@ class MockBackend implements Backend {
         return this.setup.markSeen();
       case COMMANDS.openSettingsTarget:
         return this.setup.openSettings(stringArg(args, 'target'));
+      case COMMANDS.homeWidgetStatus:
+        return this.setup.homeWidgetStatus();
+      case COMMANDS.addHomeWidget:
+        return this.setup.addHomeWidget();
     }
   }
 

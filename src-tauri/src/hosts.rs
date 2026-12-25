@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tailpilot_core::address::{HostAddress, HostKind};
 use tailpilot_core::model::{Device, DeviceSource, DeviceStatus, DiscoveryReport};
-use tailpilot_core::store::{SavedHost, Store};
+use tailpilot_core::store::SavedHost;
 
 use crate::state::AppState;
 
@@ -49,13 +49,16 @@ pub fn saved_from_device(device: &Device) -> SavedHost {
 /// LAN 모드 호스트는 쿠키 없는 확인 요청에 늘 「인증 필요」로 답한다. 이 앱으로 연결에
 /// 성공한 적이 있으면 WebView 에 쿠키가 남아 있으므로 「연결 가능」으로 보여 준다.
 /// 쿠키가 만료됐거나 호스트가 코드를 바꿨다면 Viewer 가 스스로 코드를 다시 묻는다.
-pub fn present(store: &Store, mut report: DiscoveryReport) -> DiscoveryReport {
+///
+/// `saved` 는 저장된 호스트 전체다. 앱은 저장소의 목록을, Android 의 위젯은 파일에서 읽기만 한 목록을 넘긴다.
+/// 장치의 `origin` 과 저장된 `origin` 은 둘 다 표준 모양이라 그대로 견준다.
+pub fn present(saved: &[SavedHost], mut report: DiscoveryReport) -> DiscoveryReport {
     for device in &mut report.devices {
         let paired_before = device.kind == HostKind::Direct
             && device.status == DeviceStatus::NeedsPairing
-            && store
-                .get(&device.origin)
-                .is_some_and(|saved| saved.last_connected_at.is_some());
+            && saved
+                .iter()
+                .any(|host| host.origin == device.origin && host.last_connected_at.is_some());
         if paired_before {
             device.status = DeviceStatus::Online;
         }
@@ -142,6 +145,7 @@ mod tests {
     use super::*;
     use crate::test_support::TempDir;
     use tailpilot_core::model::{ProviderState, TailnetInfo};
+    use tailpilot_core::store::Store;
 
     const LAN: &str = "http://192.168.0.10:7444";
 
@@ -236,7 +240,7 @@ mod tests {
             ..saved(LAN)
         }]);
         let shown = present(
-            &store,
+            store.hosts(),
             report(vec![device(LAN, DeviceStatus::NeedsPairing)]),
         );
         assert_eq!(shown.devices[0].status, DeviceStatus::Online);
@@ -246,13 +250,13 @@ mod tests {
     fn lan_host_never_connected_keeps_needs_pairing() {
         let (_dir, store) = store_with(vec![saved(LAN)]);
         let shown = present(
-            &store,
+            store.hosts(),
             report(vec![device(LAN, DeviceStatus::NeedsPairing)]),
         );
         assert_eq!(shown.devices[0].status, DeviceStatus::NeedsPairing);
         let (_dir, empty) = store_with(vec![]);
         let shown = present(
-            &empty,
+            empty.hosts(),
             report(vec![device(LAN, DeviceStatus::NeedsPairing)]),
         );
         assert_eq!(shown.devices[0].status, DeviceStatus::NeedsPairing);
@@ -264,7 +268,10 @@ mod tests {
             last_connected_at: Some(1),
             ..saved(LAN)
         }]);
-        let shown = present(&store, report(vec![device(LAN, DeviceStatus::Offline)]));
+        let shown = present(
+            store.hosts(),
+            report(vec![device(LAN, DeviceStatus::Offline)]),
+        );
         assert_eq!(shown.devices[0].status, DeviceStatus::Offline);
     }
 

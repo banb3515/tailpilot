@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  홈 화면 위젯의 모양 가운데 여러 레이아웃이 같이 쓰는 것. 실제 위젯(widget_panel, widget_strip, widget_tiny),
+  타일(widget_tile, widget_tile_compact)과 미리 보기(widget_preview)가 같은 값을 쓰게 하려는 것이다.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      바깥의 틀 셋. 보통은 카드가 위젯의 자리를 다 채운다. Galaxy 의 홈 화면처럼 다른 앱의 위젯을 줄여 그리는 곳에서는
+      WidgetRenderer 가 바깥 두 틀의 weightSum 을 올려 카드를 그 비율만큼 작게 놓고, 가로는 가운데 틀을, 세로는 카드를
+      같은 비율로 키워 그린다(WidgetModels.contentScale). 그러면 화면에서는 본디 치수가 된다.
+      맨 바깥이 「위젯의 바탕」이라는 표시(@android:id/background)를 갖는다. 홈 화면이 그 자리를 위젯 전체로 알아야
+      하기 때문이다. 실제 바탕과 둥근 모서리는 카드가 그린다.
+    -->
+    <style name="Widget.tailpilot.Root" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:baselineAligned">false</item>
+        <!-- 둥근 모서리 밖을 잘라 낸다. Android 12 부터 읽히고, 그 전에는 카드의 바탕 그림이 모서리를 그린다. -->
+        <item name="android:clipToOutline" tools:targetApi="s">true</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="Widget.tailpilot.Fit" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="Widget.tailpilot.Card" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/widget_background</item>
+        <!-- 둥근 모서리 밖을 잘라 낸다. Android 12 부터 읽히고, 그 전에는 카드의 바탕 그림이 모서리를 그린다. -->
+        <item name="android:clipToOutline" tools:targetApi="s">true</item>
+    </style>
+
+    <!-- 글자. 크기는 sp 라 시스템의 글자 크기를 따른다. 자리의 높이는 dp 로 못박혀 있어 줄 수를 정해 둔다. -->
+    <style name="Widget.tailpilot.Text" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_text_primary</item>
+    </style>
+
+    <style name="Widget.tailpilot.Text.Name">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Text.Label">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Text.Secondary">
+        <item name="android:textColor">@color/widget_text_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- 「연결」「설치」: 강조색을 옅게 깐 바탕 위의 강조색 글자. -->
+    <style name="Widget.tailpilot.Text.Action">
+        <item name="android:background">@drawable/widget_tonal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/widget_accent</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 머리글의 표시와 상태 칩. -->
+    <style name="Widget.tailpilot.Chip" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">26dp</item>
+        <item name="android:background">@drawable/widget_chip</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">9dp</item>
+        <item name="android:paddingEnd">11dp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Dot" parent="">
+        <item name="android:layout_width">8dp</item>
+        <item name="android:layout_height">8dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:src">@drawable/widget_dot_on</item>
+    </style>
+
+    <!-- 장치 타일: OS 그림의 자리와 글. -->
+    <style name="Widget.tailpilot.Tile" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/widget_tile_height</item>
+        <item name="android:background">@drawable/widget_tile</item>
+        <item name="android:baselineAligned">false</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">12dp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Badge" parent="">
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:background">@drawable/widget_badge</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:padding">7dp</item>
+        <item name="android:tint">@color/widget_accent</item>
+    </style>
+
+    <style name="Widget.tailpilot.Badge.Small">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:padding">6dp</item>
+    </style>
+
+    <style name="Widget.tailpilot.TileTexts" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+</resources>

@@ -1,8 +1,9 @@
 //! 첫 화면을 띄우지 않고 바로 연결하는 길 (`docs/ARCHITECTURE.md` 15절).
 //!
-//! macOS 의 Dock 메뉴, Windows 의 트레이 메뉴와 작업 표시줄 점프 목록, Android 의 앱 바로 가기가
-//! 모두 여기서 만든 목록을 보여 주고, 고른 장치를 여기로 넘겨 연다.
+//! macOS 의 Dock 메뉴, Windows 의 트레이 메뉴와 작업 표시줄 점프 목록, Android 의 앱 바로 가기와
+//! 홈 화면 위젯이 모두 여기서 만든 목록을 보여 주고, 고른 장치를 여기로 넘겨 연다.
 
+use serde::Serialize;
 use tailpilot_core::address::HostAddress;
 use tailpilot_core::discovery::sort_devices;
 use tailpilot_core::model::{Device, DeviceSource, DeviceStatus, DiscoveryReport};
@@ -16,24 +17,26 @@ use crate::state::AppState;
 /// 메뉴 한 줄에 보이는 이름의 최대 글자 수. 넘으면 끝을 「…」로 줄인다.
 pub const QUICK_LABEL_MAX_CHARS: usize = 40;
 
-/// 데스크톱의 메뉴(Dock, 트레이, 점프 목록)에 보이는 장치 수.
-#[cfg(any(desktop, test))]
+/// 데스크톱의 메뉴(Dock, 트레이, 점프 목록)와 Android 의 홈 화면 위젯에 보이는 장치 수.
 pub const QUICK_ENTRY_LIMIT: usize = 10;
 
 /// Android 의 앱 바로 가기에 보이는 장치 수. 런처가 보여 주는 동적 바로 가기는 보통 넷까지다.
-#[cfg(target_os = "android")]
-const ANDROID_ENTRY_LIMIT: usize = 4;
+#[cfg(any(target_os = "android", test))]
+const ANDROID_SHORTCUT_LIMIT: usize = 4;
 
 const ELLIPSIS: char = '…';
 const NEEDS_CONFIRMATION: &str = "처음 보는 장치는 첫 화면에서 확인한 뒤에 연결할 수 있습니다";
 
-/// 바로 연결할 수 있는 장치 하나.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 바로 연결할 수 있는 장치 하나. Android 의 위젯과 앱 바로 가기에는 이 모양 그대로(JSON) 넘어간다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct QuickEntry {
     /// 첫 화면이 쓰는 장치 id(origin).
     pub id: String,
     /// 메뉴에 보이는 이름. 다듬고 줄인 것이다.
     pub label: String,
+    /// 첫 화면이 아는 그 장치의 OS(`macos` | `windows` | `linux`). 모르면 `None`.
+    /// Android 의 위젯과 앱 바로 가기가 OS 마다 다른 그림을 고르는 데 쓴다. 데스크톱의 메뉴는 쓰지 않는다.
+    pub os: Option<String>,
 }
 
 /// 바깥(메뉴, 실행 인자, 바로 가기)에서 온 연결 요청을 받아 주지 않는 까닭.
@@ -113,8 +116,17 @@ pub fn quick_entries(report: &DiscoveryReport, limit: usize) -> Vec<QuickEntry> 
         .map(|device| QuickEntry {
             id: device.id.clone(),
             label: entry_label(device),
+            os: device.os.clone(),
         })
         .collect()
+}
+
+/// 바로 연결 목록에서 Android 의 앱 바로 가기로 올릴 앞부분.
+///
+/// 목록은 이미 순서대로 잘라 낸 것이라, 앞의 넷은 처음부터 넷만 고른 것과 같다.
+#[cfg(any(target_os = "android", test))]
+fn shortcut_entries(entries: &[QuickEntry]) -> &[QuickEntry] {
+    &entries[..entries.len().min(ANDROID_SHORTCUT_LIMIT)]
 }
 
 /// 바깥에서 온 글을 장치 id 로 읽는다. 첫 화면의 명령과 같은 해석기를 쓴다.
@@ -156,7 +168,12 @@ pub fn on_report_stored(app: &AppHandle, report: &DiscoveryReport) {
     #[cfg(desktop)]
     crate::desktop_menu::refresh(app, quick_entries(report, QUICK_ENTRY_LIMIT));
     #[cfg(target_os = "android")]
-    crate::android_shortcuts::refresh(app, &quick_entries(report, ANDROID_ENTRY_LIMIT));
+    {
+        // 위젯은 목록 전체를, 앱 바로 가기는 그 앞의 넷을 쓴다. 고르는 규칙과 순서는 하나다.
+        let entries = quick_entries(report, QUICK_ENTRY_LIMIT);
+        crate::android_shortcuts::refresh(app, shortcut_entries(&entries));
+        crate::android_widget::publish(app, entries, report.started_at);
+    }
     // iOS 에는 목록을 보여 줄 자리가 없다.
     #[cfg(not(any(desktop, target_os = "android")))]
     let _ = (app, report);

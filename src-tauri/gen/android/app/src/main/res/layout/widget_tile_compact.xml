@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 장치 타일(좁은 것): OS 그림과 이름만. 이름은 두 줄까지 쓴다. 좁은 위젯, 두 열짜리 격자, 큰 글자에서 쓴다. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_tile"
+    style="@style/Widget.tailpilot.Tile"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry">
+
+    <ImageView
+        android:id="@+id/widget_tile_os"
+        style="@style/Widget.tailpilot.Badge.Small" />
+
+    <TextView
+        android:id="@+id/widget_tile_name"
+        style="@style/Widget.tailpilot.Text.Label"
+        android:layout_width="0dp"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:maxLines="2"
+        android:textSize="13sp" />
+</LinearLayout>

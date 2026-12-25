@@ -203,6 +203,24 @@ impl Store {
     }
 }
 
+/// 저장된 호스트를 읽기만 한다. 파일을 만들지도, 옮기지도, 복사하지도 않는다.
+///
+/// [`Store::load`] 가 돌려줄 목록과 같다. 파일이 없거나 깨졌으면 빈 목록이고, 일부 항목만 읽지 못하면
+/// 나머지를 돌려준다. 다만 `load` 가 하는 뒷정리(`.bak` 으로 옮기기·복사)는 하지 않는다. 그 일은
+/// 목록을 고쳐 쓸 쪽(앱)이 맡는다. 앱이 돌고 있지 않을 때 목록만 보려는 곳(Android 의 홈 화면 위젯)이 쓴다.
+pub fn read_hosts(path: &Path) -> Result<Vec<SavedHost>, StoreError> {
+    let Some(bytes) = read_if_exists(path)? else {
+        return Ok(Vec::new());
+    };
+    match decode(&bytes) {
+        Ok(decoded) => Ok(decoded.hosts),
+        Err(reason) => {
+            log::warn!("저장 파일을 읽을 수 없어 빈 목록으로 봅니다: {reason}");
+            Ok(Vec::new())
+        }
+    }
+}
+
 fn canonical_origin(origin: &str) -> Result<String, AddressError> {
     HostAddress::parse_origin(origin).map(|address| address.origin())
 }

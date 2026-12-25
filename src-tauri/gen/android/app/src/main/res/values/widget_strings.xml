@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯의 글(docs/ARCHITECTURE.md 8절의 「홈 화면 위젯」). 한국어는 values-ko 에 있다. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 위젯 목록에 보이는 이름과 설명 -->
+    <string name="widget_name">Quick connect</string>
+    <string name="widget_description">Shows whether Tailscale is connected and the devices you can connect to right now. Tap a device to connect.</string>
+
+    <!-- Tailscale 상태 칩의 글. 누르면 앱이 열린다는 것은 화면 낭독기에 따로 알린다(%1$s 는 칩의 글이다). -->
+    <string name="widget_title_connected">Tailscale connected</string>
+    <string name="widget_title_off">Tailscale off</string>
+    <string name="widget_title_not_installed">Tailscale not installed</string>
+    <string name="widget_title_unknown">Tailscale unknown</string>
+    <string name="widget_title_opens_app">%1$s. Opens TailPilot.</string>
+
+    <!-- 좁은 위젯에서는 상태를 두 줄로 나눠 적는다: 윗줄은 Tailscale, 아랫줄은 아래의 짧은 말. %2$s 는 목록을 확인한 시각이다. -->
+    <string name="widget_tailscale">Tailscale</string>
+    <string name="widget_state_connected">Connected</string>
+    <string name="widget_state_off">Off</string>
+    <string name="widget_state_not_installed">Not installed</string>
+    <string name="widget_state_unknown">Unknown</string>
+    <string name="widget_state_with_time">%1$s · %2$s</string>
+
+    <!-- Tailscale 단추와 그 설명(화면 낭독기), 새로 고침 -->
+    <string name="widget_action_connect">Connect</string>
+    <string name="widget_action_connect_description">Ask the Tailscale app to connect</string>
+    <string name="widget_action_install">Install</string>
+    <string name="widget_action_install_description">Get Tailscale from the Play Store</string>
+    <string name="widget_refresh">Check the devices again</string>
+
+    <!-- 목록을 확인한 때(화면 낭독기). %1$s 는 시각이나 날짜다. 두 문장을 이어 읽게 할 때는 widget_two_sentences 를 쓴다. -->
+    <string name="widget_as_of">Checked at %1$s</string>
+    <string name="widget_check_failed_as_of">Could not check again. Last checked at %1$s</string>
+    <string name="widget_two_sentences">%1$s. %2$s</string>
+
+    <!-- 장치가 없을 때의 안내: 제목 한 줄과 그 아래의 작은 글 -->
+    <string name="widget_empty">No devices to connect to</string>
+    <string name="widget_open_app_hint">Tap to open TailPilot</string>
+    <string name="widget_never_loaded_title">No devices loaded yet</string>
+    <string name="widget_never_loaded">Open TailPilot to load your devices</string>
+    <string name="widget_tailscale_off_title">Tailscale is off</string>
+    <string name="widget_tailscale_off_hint">Turn it on to see your tailnet devices</string>
+    <string name="widget_tailscale_missing_title">Tailscale is not installed</string>
+    <string name="widget_tailscale_missing_hint">Install it and sign in to see your devices</string>
+
+    <!-- 장치 타일. OS 이름은 타일의 둘째 줄에 적고, 화면 낭독기에는 이름 뒤에 붙여 읽힌다(%2$s). -->
+    <string name="widget_row_connect">Connect to %1$s</string>
+    <string name="widget_row_connect_os">Connect to %1$s (%2$s)</string>
+    <string name="widget_os_macos">macOS</string>
+    <string name="widget_os_windows">Windows</string>
+    <string name="widget_os_linux">Linux</string>
+
+    <!-- 작은 위젯: 장치의 수(둘 이상일 때만 쓴다. 하나면 그 장치의 이름을 보인다), 한 줄에 다 싣지 못한 장치의 수 -->
+    <string name="widget_devices_count" tools:ignore="PluralsCandidate">%1$d devices</string>
+    <string name="widget_no_devices_short">No devices</string>
+    <string name="widget_more">+%1$d</string>
+    <string name="widget_more_description" tools:ignore="PluralsCandidate">%1$d more. Opens TailPilot.</string>
+
+    <!-- 위젯 목록의 미리 보기에만 쓰는 예시 이름 -->
+    <string name="widget_preview_device_1">Office PC</string>
+    <string name="widget_preview_device_2">Home Mac</string>
+</resources>

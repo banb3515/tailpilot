@@ -152,3 +152,8 @@ export interface SetupStatus {
   pictureInPicture: boolean;        // Android 에서 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 다른 플랫폼에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }
+
+/** Android 의 홈 화면 위젯을 앱 안에서 놓을 수 있는가 (12절). 다른 플랫폼에서는 늘 놓을 수 없다. */
+export interface HomeWidgetStatus {
+  canPin: boolean;   // 홈 화면이 앱의 요청으로 위젯을 놓아 주는가. 거짓이면 홈 화면의 위젯 목록에서 직접 놓아야 한다
+}

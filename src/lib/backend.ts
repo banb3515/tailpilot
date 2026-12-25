@@ -29,6 +29,8 @@ export const COMMANDS = {
   setPictureInPicture: 'set_picture_in_picture',
   markOnboardingSeen: 'mark_onboarding_seen',
   openSettingsTarget: 'open_settings_target',
+  homeWidgetStatus: 'home_widget_status',
+  addHomeWidget: 'add_home_widget',
 } as const;
 
 export type CommandName = (typeof COMMANDS)[keyof typeof COMMANDS];

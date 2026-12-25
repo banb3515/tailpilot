@@ -2,8 +2,9 @@
 //!
 //! Kotlin 플러그인(`gen/android/app/src/main/java/app/tailpilot/TailscalePlugin.kt`)을 불러 Tailscale 앱과
 //! OS 설정 화면을 다루고, Viewer 의 전체 화면에 맞춰 시스템 막대를 숨긴다. 원격 화면을 작은 창(PIP)으로
-//! 남기는 데 쓰는 상태(8절)와 앱 바로 가기의 목록(15절)도 여기를 거쳐 Android 쪽으로 간다. 거꾸로 화면에서
-//! 생긴 일(바로 가기의 연결 요청, 작은 창 닫힘)은 플러그인에 넘겨 둔 통로로 온다([`ScreenEvent`]).
+//! 남기는 데 쓰는 상태(8절)와 앱 바로 가기·홈 화면 위젯의 목록(15절)도 여기를 거쳐 Android 쪽으로 간다.
+//! 거꾸로 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘)은 플러그인에 넘겨 둔 통로로 온다
+//! ([`ScreenEvent`]).
 //!
 //! Android 에서는 다른 앱인 Tailscale 의 상태나 계정을 읽을 수 없다. 알 수 있는 것은
 //! Tailscale 앱이 설치돼 있는지와, 켜져 있는 VPN 이 Tailscale 것으로 보이는지뿐이다. 그 사실로 상태를
@@ -86,6 +87,18 @@ struct ShortcutsReply {
     published: u32,
 }
 
+/// 플러그인의 `widgetPinSupport` 답: 홈 화면이 앱의 요청으로 위젯을 놓아 주는가.
+#[derive(Debug, Deserialize)]
+struct PinSupportReply {
+    supported: bool,
+}
+
+/// 플러그인의 `requestPinWidget` 답: 홈 화면이 요청을 받았는가. 받았으면 홈 화면이 확인 창을 띄운다.
+#[derive(Debug, Deserialize)]
+struct PinRequestReply {
+    requested: bool,
+}
+
 /// 원격 화면을 작은 창(PIP)으로 남길지 Android 쪽이 정하는 데 쓰는 지금 상태. 플러그인의
 /// `setPictureInPicture` 인자다. 남길지를 정하는 규칙은 Kotlin 쪽(`PipPolicy`)에 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -120,7 +133,8 @@ impl PipState {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ScreenEvent {
-    /// 앱 바로 가기로 온 연결 요청. 장치 id 는 다른 앱도 보낼 수 있는 인텐트에 실려 온, 믿지 않는 입력이다.
+    /// 앱 바로 가기나 홈 화면 위젯으로 온 연결 요청. 장치 id 는 다른 앱도 보낼 수 있는 인텐트에 실려 온,
+    /// 믿지 않는 입력이다.
     #[serde(rename_all = "camelCase")]
     Connect { device_id: String },
     /// 원격 화면을 담은 작은 창(PIP)을 사용자가 치웠다.
@@ -244,10 +258,10 @@ mod plugin {
     use tauri::{AppHandle, Manager, Wry};
 
     use super::*;
-    use crate::android_shortcuts;
     use crate::error::CommandResult;
     use crate::state::AppState;
     use crate::viewer::{self, MAIN_LABEL};
+    use crate::{android_shortcuts, android_widget};
 
     const PLUGIN_NAME: &str = "tailscale-android";
     /// Kotlin 플러그인 클래스가 있는 패키지와 클래스 이름.
@@ -262,6 +276,9 @@ mod plugin {
     const SET_FULLSCREEN: &str = "setViewerFullscreen";
     const SET_PICTURE_IN_PICTURE: &str = "setPictureInPicture";
     const SET_SHORTCUTS: &str = "setShortcuts";
+    const SET_WIDGET_ENTRIES: &str = "setWidgetEntries";
+    const WIDGET_PIN_SUPPORT: &str = "widgetPinSupport";
+    const REQUEST_PIN_WIDGET: &str = "requestPinWidget";
     const SET_EVENT_HANDLER: &str = "setEventHandler";
 
     /// 연결을 요청한 뒤 VPN 이 켜졌는지 다시 보는 간격과 횟수. 합쳐서 15초까지 기다린다.
@@ -295,6 +312,7 @@ mod plugin {
                 app.manage(Bridge(handle));
                 app.manage(PipSync::default());
                 app.manage(android_shortcuts::ShortcutState::default());
+                app.manage(android_widget::WidgetState::default());
                 Ok(())
             })
             .build()
@@ -470,12 +488,30 @@ mod plugin {
         let reply: ShortcutsReply = AppDevice(app).call(SET_SHORTCUTS, payload).await?;
         Ok(reply.published)
     }
+
+    /// 홈 화면 위젯이 보일 장치 목록과 그 목록을 확인한 시각을 넘긴다. Android 쪽이 적어 두고 위젯을 다시 그린다.
+    pub async fn set_widget_entries(app: &AppHandle, payload: Value) -> Result<(), String> {
+        AppDevice(app).call(SET_WIDGET_ENTRIES, payload).await
+    }
+
+    /// 홈 화면이 앱의 요청으로 위젯을 놓아 주는가. Android 8.0 미만이거나 홈 화면이 지원하지 않으면 거짓이다.
+    pub async fn widget_pin_supported(app: &AppHandle) -> Result<bool, String> {
+        let reply: PinSupportReply = AppDevice(app).call(WIDGET_PIN_SUPPORT, Value::Null).await?;
+        Ok(reply.supported)
+    }
+
+    /// 홈 화면에 위젯을 놓아 달라고 요청한다. 받았으면 `true` 이고, 놓을지는 홈 화면의 확인 창에서 사용자가 정한다.
+    pub async fn request_pin_widget(app: &AppHandle) -> Result<bool, String> {
+        let reply: PinRequestReply = AppDevice(app).call(REQUEST_PIN_WIDGET, Value::Null).await?;
+        Ok(reply.requested)
+    }
 }
 
 #[cfg(target_os = "android")]
 pub use plugin::{
-    connect, init, leave_host, listen_to_screen, open_app, open_settings, set_host_shown,
-    set_shortcuts, set_viewer_fullscreen, status, sync_picture_in_picture,
+    connect, init, leave_host, listen_to_screen, open_app, open_settings, request_pin_widget,
+    set_host_shown, set_shortcuts, set_viewer_fullscreen, set_widget_entries, status,
+    sync_picture_in_picture, widget_pin_supported,
 };
 
 #[cfg(test)]

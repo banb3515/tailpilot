@@ -15,11 +15,8 @@ use serde_json::{Value, json};
 use crate::quick_connect::{QuickEntry, Refusal};
 
 /// 플러그인의 `setShortcuts` 에 넘기는 목록. 빈 목록도 보낸다(받는 쪽이 남아 있던 바로 가기를 지운다).
+/// 항목의 모양은 위젯에 가는 것과 같다(`QuickEntry`: `id`, `label`, `os`).
 fn shortcuts_payload(entries: &[QuickEntry]) -> Value {
-    let entries: Vec<Value> = entries
-        .iter()
-        .map(|entry| json!({ "id": entry.id, "label": entry.label }))
-        .collect();
     json!({ "entries": entries })
 }
 
@@ -255,6 +252,7 @@ mod tests {
         QuickEntry {
             id: id.to_string(),
             label: label.to_string(),
+            os: None,
         }
     }
 
@@ -273,13 +271,18 @@ mod tests {
 
     #[test]
     fn plugin_gets_the_entries_in_order_with_the_agreed_field_names() {
-        let entries = [entry(DESK, "책상 Mac"), entry(LAPTOP, "Laptop")];
+        let mac = QuickEntry {
+            os: Some("macos".to_string()),
+            ..entry(DESK, "책상 Mac")
+        };
+        let entries = [mac, entry(LAPTOP, "Laptop")];
 
+        // OS 는 바로 가기의 그림을 고르는 데 쓴다. 모르면 비어 간다.
         assert_eq!(
             shortcuts_payload(&entries),
             json!({ "entries": [
-                { "id": DESK, "label": "책상 Mac" },
-                { "id": LAPTOP, "label": "Laptop" },
+                { "id": DESK, "label": "책상 Mac", "os": "macos" },
+                { "id": LAPTOP, "label": "Laptop", "os": null },
             ] })
         );
         // 빈 목록도 보낸다. 받는 쪽이 남아 있던 바로 가기를 지운다.

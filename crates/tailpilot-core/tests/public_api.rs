@@ -2,7 +2,7 @@
 //!
 //! 함수 모양은 `docs/ARCHITECTURE.md` 5절과 같아야 한다. 여기서 컴파일이 깨지면 셸과의 약속이 깨진 것이다.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ use tailpilot_core::setup::{
     AppSettings, LanDiscovery, ONBOARDING_VERSION, SettingsStore, SettingsTarget, SetupInputs,
     SetupStatus, ViewerWindowMode, build_setup_status,
 };
-use tailpilot_core::store::{SavedHost, Store, StoreError};
+use tailpilot_core::store::{self, SavedHost, Store, StoreError};
 use tailpilot_core::tailscale::{
     self, AndroidVpnFacts, PollDecision, PollGate, TailnetSnapshot, TailscaleControlError,
     TailscaleError, TailscalePhase, TailscaleStatus,
@@ -58,6 +58,8 @@ fn spec_signatures_are_kept() {
     let _: fn(&mut Store, &str) -> Result<bool, StoreError> = Store::remove;
     let _: fn(&mut Store, &str, Option<String>) -> Result<bool, StoreError> = Store::set_alias;
     let _: fn(&mut Store, &str, u64) -> Result<bool, StoreError> = Store::touch_connected;
+    // 읽기만 하는 길. Android 의 홈 화면 위젯이 앱 없이 목록을 볼 때 쓴다.
+    let _: fn(&Path) -> Result<Vec<SavedHost>, StoreError> = store::read_hosts;
 
     // 셸도 Viewer 페이지의 제목을 같은 함수로 다듬는다.
     let _: fn(&str, usize) -> Option<String> = text::clean_display_text;

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯의 색(어두운 모드). 이름은 values/widget_colors.xml 과 같아야 한다. 값은 tokens.css 의 어두운 쪽이다. -->
+<resources>
+    <color name="widget_surface">#FF1B1B1D</color>
+    <color name="widget_tile">#FF28282C</color>
+    <color name="widget_text_primary">#FFECECEF</color>
+    <color name="widget_text_secondary">#FFBABAC4</color>
+    <color name="widget_accent">#FF6EA4FF</color>
+    <color name="widget_on_accent">#FF0B1A33</color>
+    <color name="widget_accent_tint">#FF2B3446</color>
+    <color name="widget_online">#FF5BC98A</color>
+    <color name="widget_offline">#FF9797A3</color>
+    <color name="widget_warning">#FFE0B252</color>
+    <color name="widget_pressed">#33FFFFFF</color>
+</resources>

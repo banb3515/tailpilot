@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  홈 화면 위젯의 치수. 타일이 몇 줄 들어가는지 세는 계산(WidgetPlans)이 같은 수를 쓴다(테스트가 견준다).
+  높이는 dp 로 못박아 둔다. 그래야 잘린 타일 없이 온전한 줄만 보이게 맞출 수 있다.
+-->
+<resources>
+    <!-- 카드의 모서리. Android 12 부터는 시스템이 정한 값을 쓴다(values-v31). 그 전에는 Galaxy 의 기본 위젯과 비슷한 값이다. -->
+    <dimen name="widget_radius">26dp</dimen>
+    <!-- 카드 안의 타일과 칩의 모서리. 카드의 모서리에서 안쪽 여백을 뺀 값쯤이다. -->
+    <dimen name="widget_tile_radius">16dp</dimen>
+    <dimen name="widget_side">12dp</dimen>
+    <dimen name="widget_panel_top">6dp</dimen>
+    <dimen name="widget_header_height">40dp</dimen>
+    <dimen name="widget_body_top">4dp</dimen>
+    <dimen name="widget_panel_bottom">12dp</dimen>
+    <dimen name="widget_tile_height">56dp</dimen>
+    <dimen name="widget_tile_gap">6dp</dimen>
+</resources>

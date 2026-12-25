@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 한 줄짜리 위젯(widget_strip)의 장치 칩 하나: OS 그림과 이름. 칩들은 너비를 똑같이 나눠 갖고, 오른쪽에 6dp 를 띄운다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:paddingEnd="6dp"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry">
+
+    <LinearLayout
+        android:id="@+id/widget_tile"
+        style="@style/Widget.tailpilot.Tile"
+        android:layout_height="match_parent"
+        android:paddingStart="8dp"
+        android:paddingEnd="10dp">
+
+        <ImageView
+            android:id="@+id/widget_tile_os"
+            style="@style/Widget.tailpilot.Badge.Small"
+            android:layout_width="28dp"
+            android:layout_height="28dp" />
+
+        <TextView
+            android:id="@+id/widget_tile_name"
+            style="@style/Widget.tailpilot.Text.Label"
+            android:layout_width="0dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

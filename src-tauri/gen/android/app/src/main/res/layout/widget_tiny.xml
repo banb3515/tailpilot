@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  가장 작은 위젯(WidgetSizeClass.TINY, 2x1 칸쯤): 그림 하나와 글 두 줄. 장치가 하나면 그 장치(누르면 바로 연결),
+  여럿이면 그 수(누르면 TailPilot), 아랫줄은 Tailscale 상태다. 단추를 둘 자리가 없어 카드를 통째로 누른다.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    style="@style/Widget.tailpilot.Root"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry"
+    tools:targetApi="s">
+
+    <!-- 틀이 겹쳐 있는 것과 겹친 weight 는 styles 에 적은 까닭으로 일부러 둔 것이다. -->
+    <LinearLayout
+        android:id="@+id/widget_fit"
+        style="@style/Widget.tailpilot.Fit"
+        tools:ignore="UselessParent">
+
+        <LinearLayout
+            android:id="@+id/widget_card"
+            style="@style/Widget.tailpilot.Card"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/widget_side"
+            android:paddingEnd="@dimen/widget_side"
+            tools:ignore="NestedWeights,UselessParent">
+
+            <ImageView
+                android:id="@+id/widget_tile_os"
+                style="@style/Widget.tailpilot.Badge"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:src="@drawable/ic_widget_os_unknown" />
+
+            <LinearLayout style="@style/Widget.tailpilot.TileTexts">
+
+                <TextView
+                    android:id="@+id/widget_tile_name"
+                    style="@style/Widget.tailpilot.Text.Name"
+                    android:text="@string/app_name" />
+
+                <!-- 영어의 「Tailscale connected」는 이 너비에서 두 줄이 된다. -->
+                <TextView
+                    android:id="@+id/widget_tiny_state"
+                    style="@style/Widget.tailpilot.Text.Secondary"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="2" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

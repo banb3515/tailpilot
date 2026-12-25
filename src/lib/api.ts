@@ -9,6 +9,7 @@ import type {
   AppInfo,
   Device,
   DiscoveryReport,
+  HomeWidgetStatus,
   HostDetails,
   LanDiscovery,
   LocalHostStatus,
@@ -193,6 +194,16 @@ export function markOnboardingSeen(): Promise<void> {
 /** OS 설정의 해당 화면을 연다. 주소는 셸이 고정 목록에서 고른다. */
 export function openSettingsTarget(target: SettingsTarget): Promise<void> {
   return call<void>(COMMANDS.openSettingsTarget, { target });
+}
+
+/** Android: 홈 화면이 앱의 요청으로 위젯을 놓아 주는가. 다른 플랫폼에서는 늘 아니다. */
+export function homeWidgetStatus(): Promise<HomeWidgetStatus> {
+  return call<HomeWidgetStatus>(COMMANDS.homeWidgetStatus);
+}
+
+/** Android: 홈 화면에 위젯을 놓아 달라고 요청한다. 놓을지는 홈 화면이 띄우는 확인 창에서 사용자가 정한다. */
+export function addHomeWidget(): Promise<void> {
+  return call<void>(COMMANDS.addHomeWidget);
 }
 
 export function onDiscoveryUpdate(handler: (report: DiscoveryReport) => void): Promise<Unlisten> {

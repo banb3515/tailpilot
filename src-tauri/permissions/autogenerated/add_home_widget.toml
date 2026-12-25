@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-add-home-widget"
+description = "Enables the add_home_widget command without any pre-configured scope."
+commands.allow = ["add_home_widget"]
+
+[[permission]]
+identifier = "deny-add-home-widget"
+description = "Denies the add_home_widget command without any pre-configured scope."
+commands.deny = ["add_home_widget"]

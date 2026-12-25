@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-home-widget-status"
+description = "Enables the home_widget_status command without any pre-configured scope."
+commands.allow = ["home_widget_status"]
+
+[[permission]]
+identifier = "deny-home-widget-status"
+description = "Denies the home_widget_status command without any pre-configured scope."
+commands.deny = ["home_widget_status"]

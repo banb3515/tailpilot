@@ -71,6 +71,8 @@ describe('commands', () => {
     await api.setPictureInPicture(false);
     await api.markOnboardingSeen();
     await api.openSettingsTarget('localNetwork');
+    await api.homeWidgetStatus();
+    await api.addHomeWidget();
 
     expect(backend.calls).toEqual([
       { command: 'tailscale_status', args: undefined },
@@ -86,12 +88,14 @@ describe('commands', () => {
       { command: 'set_picture_in_picture', args: { enabled: false } },
       { command: 'mark_onboarding_seen', args: undefined },
       { command: 'open_settings_target', args: { target: 'localNetwork' } },
+      { command: 'home_widget_status', args: undefined },
+      { command: 'add_home_widget', args: undefined },
     ]);
   });
 
   it('has a wrapper for every command name', () => {
-    expect(Object.values(COMMANDS)).toHaveLength(24);
-    expect(new Set(Object.values(COMMANDS)).size).toBe(24);
+    expect(Object.values(COMMANDS)).toHaveLength(26);
+    expect(new Set(Object.values(COMMANDS)).size).toBe(26);
   });
 
   it('returns what the command resolved with', async () => {

@@ -16,6 +16,16 @@ class QuickShortcutsTest {
   ): String? = QuickShortcuts.requestedDevice(action, deviceId, isFromHistory)
 
   @Test
+  fun aShortcutKeepsTheOsOfItsDeviceForTheIcon() {
+    val mac = entry("desk", "책상 Mac").copy(os = DeviceOs.MACOS)
+    val windows = entry("win", "거실 PC").copy(os = DeviceOs.WINDOWS)
+
+    val specs = QuickShortcuts.plan(listOf(mac, windows, entry("nas", "NAS")))
+
+    assertEquals(listOf(DeviceOs.MACOS, DeviceOs.WINDOWS, DeviceOs.UNKNOWN), specs.map(ShortcutSpec::os))
+  }
+
+  @Test
   fun everyConnectableDeviceBecomesAShortcutInTheGivenOrder() {
     val specs = QuickShortcuts.plan(listOf(entry("desk", "책상 Mac"), entry("win", "거실 PC")))
 

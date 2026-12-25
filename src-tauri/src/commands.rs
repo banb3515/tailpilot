@@ -101,7 +101,7 @@ fn emit_report(app: &AppHandle, report: &DiscoveryReport) {
 /// 탐색 결과를 저장 기록에 맞춰 다듬어 보관하고 첫 화면에 알린다.
 fn publish(app: &AppHandle, report: DiscoveryReport) -> DiscoveryReport {
     let state = app.state::<AppState>();
-    let shown = hosts::present(&state.store(), report);
+    let shown = hosts::present(state.store().hosts(), report);
     state.set_report(shown.clone());
     emit_report(app, &shown);
     // 끝난 탐색의 결과만 바로 연결 목록(15절)에 쓴다. 도는 중의 결과에는 아직 확인하지 못한 장치가 섞여 있다.
@@ -153,6 +153,16 @@ pub async fn refresh_devices(
     launcher_reply(host_page_shown(&app), reply)
 }
 
+/// 앱이 돌리는 탐색의 설정. Android 의 위젯이 앱 없이 장치를 다시 확인할 때도 같은 값으로 돈다.
+pub(crate) fn discovery_options(use_mdns: bool) -> DiscoveryOptions {
+    DiscoveryOptions {
+        use_tailscale: true,
+        use_mdns,
+        mdns_duration: MDNS_BROWSE,
+        concurrency: PROBE_CONCURRENCY,
+    }
+}
+
 /// 탐색을 돌린다. 진행 중이면 그 탐색이 끝나기를 기다렸다가 같은 결과를 돌려준다.
 ///
 /// 첫 화면의 `refresh_devices` 말고도, 데스크톱에서 목록 창이 쉬는 동안 셸이 스스로 부른다(15절).
@@ -168,13 +178,11 @@ pub(crate) async fn run_discovery(
             .ok_or_else(|| CommandError::internal("탐색 결과가 없습니다"));
     };
     let saved = state.saved_hosts();
-    let options = DiscoveryOptions {
-        use_tailscale: true,
-        // 같은 네트워크 검색은 사용자가 켰을 때만 돈다. 그래야 안내 없이 OS 권한 창이 뜨지 않는다.
-        use_mdns: setup::mdns_enabled(cfg!(desktop), state.app_settings().lan_discovery),
-        mdns_duration: MDNS_BROWSE,
-        concurrency: PROBE_CONCURRENCY,
-    };
+    // 같은 네트워크 검색은 사용자가 켰을 때만 돈다. 그래야 안내 없이 OS 권한 창이 뜨지 않는다.
+    let options = discovery_options(setup::mdns_enabled(
+        cfg!(desktop),
+        state.app_settings().lan_discovery,
+    ));
     let progress_app = app.clone();
     let on_update = move |report: &DiscoveryReport| {
         publish(&progress_app, report.clone());

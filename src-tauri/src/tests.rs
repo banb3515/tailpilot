@@ -15,7 +15,7 @@ const CORE_PERMISSION: &str = "core:default";
 const MAIN_WINDOW: &str = "main";
 
 /// 첫 화면(main 창, 앱 자체 출처)에만 허용하는 명령.
-const MAIN_COMMANDS: [&str; 24] = [
+const MAIN_COMMANDS: [&str; 26] = [
     "app_info",
     "get_devices",
     "refresh_devices",
@@ -40,6 +40,8 @@ const MAIN_COMMANDS: [&str; 24] = [
     "set_picture_in_picture",
     "mark_onboarding_seen",
     "open_settings_target",
+    "home_widget_status",
+    "add_home_widget",
 ];
 
 /// shim 이 부르는 명령. Viewer 창을 만들 때 그 창의 호스트 출처에만 허용한다.
@@ -127,6 +129,8 @@ fn settings_commands_are_not_among_the_commands_given_to_viewer_windows() {
         "set_viewer_window",
         "set_lan_discovery",
         "set_picture_in_picture",
+        // 홈 화면에 위젯을 놓는 요청도 첫 화면만 한다.
+        "add_home_widget",
     ] {
         assert!(MAIN_COMMANDS.contains(&command), "{command}");
         assert!(!VIEWER_COMMANDS.contains(&command), "{command}");
