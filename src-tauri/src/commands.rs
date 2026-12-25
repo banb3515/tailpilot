@@ -15,6 +15,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hosts;
+use crate::quick_connect;
 use crate::setup;
 use crate::state::AppState;
 use crate::viewer::{self, MAIN_LABEL};
@@ -103,6 +104,10 @@ fn publish(app: &AppHandle, report: DiscoveryReport) -> DiscoveryReport {
     let shown = hosts::present(&state.store(), report);
     state.set_report(shown.clone());
     emit_report(app, &shown);
+    // 끝난 탐색의 결과만 바로 연결 목록(15절)에 쓴다. 도는 중의 결과에는 아직 확인하지 못한 장치가 섞여 있다.
+    if shown.complete {
+        quick_connect::on_report_stored(app, &shown);
+    }
     shown
 }
 
@@ -149,7 +154,12 @@ pub async fn refresh_devices(
 }
 
 /// 탐색을 돌린다. 진행 중이면 그 탐색이 끝나기를 기다렸다가 같은 결과를 돌려준다.
-async fn run_discovery(app: &AppHandle, state: &AppState) -> CommandResult<DiscoveryReport> {
+///
+/// 첫 화면의 `refresh_devices` 말고도, 데스크톱에서 목록 창이 쉬는 동안 셸이 스스로 부른다(15절).
+pub(crate) async fn run_discovery(
+    app: &AppHandle,
+    state: &AppState,
+) -> CommandResult<DiscoveryReport> {
     let Ok(_running) = state.refresh_gate.try_lock() else {
         // 이미 도는 탐색이 끝나기를 기다렸다가 그 결과를 돌려준다.
         let _finished = state.refresh_gate.lock().await;

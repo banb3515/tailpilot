@@ -123,19 +123,20 @@ describe('idempotence', () => {
 });
 
 describe('public API', () => {
-  test('exposes a frozen window.__tailpilot with version, key, exit and onNativeFullscreen', () => {
+  test('exposes a frozen window.__tailpilot with version, key, exit and the two native-state hooks', () => {
     const viewer = createViewer();
 
     viewer.load();
     const api = viewer.window.__tailpilot;
 
-    expect(Object.keys(api).sort()).toEqual(['exit', 'key', 'onNativeFullscreen', 'version']);
+    expect(Object.keys(api).sort()).toEqual(['exit', 'key', 'onNativeFullscreen', 'onPictureInPicture', 'version']);
     expect(Object.isFrozen(api)).toBe(true);
     expect(typeof api.version).toBe('string');
     expect(api.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(typeof api.key).toBe('function');
     expect(typeof api.exit).toBe('function');
     expect(typeof api.onNativeFullscreen).toBe('function');
+    expect(typeof api.onPictureInPicture).toBe('function');
   });
 
   test('the page cannot replace window.__tailpilot', () => {

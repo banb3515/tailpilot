@@ -62,6 +62,27 @@ class AppManifestTest {
   }
 
   @Test
+  fun theScreenCanShrinkToASmallWindowWithoutBeingRecreated() {
+    val activity = application.children("activity").single()
+    assertEquals("true", activity.android("supportsPictureInPicture"))
+    // 작은 창(PIP)으로 바뀔 때 오는 구성 변경들. 하나라도 빠지면 그때 액티비티가 다시 만들어져
+    // 보고 있던 원격 화면이 끊긴다.
+    val handled = activity.android("configChanges").orEmpty().split('|').toSet()
+    assertEquals(
+      emptySet<String>(),
+      setOf("screenSize", "smallestScreenSize", "screenLayout", "orientation") - handled,
+    )
+  }
+
+  @Test
+  fun aShortcutReachesTheRunningScreenInsteadOfStartingASecondOne() {
+    // 앱 바로 가기의 인텐트는 떠 있는 화면의 onNewIntent 로 와야 한다. 화면이 새로 만들어지면
+    // WebView 가 목록 화면부터 다시 뜬다.
+    val activity = application.children("activity").single()
+    assertEquals("singleTask", activity.android("launchMode"))
+  }
+
+  @Test
   fun fileProviderSharesOnlyTheCameraCaptureFolder() {
     val provider = application.children("provider").single()
     assertEquals("androidx.core.content.FileProvider", provider.android("name"))

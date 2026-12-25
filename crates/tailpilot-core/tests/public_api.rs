@@ -134,6 +134,10 @@ fn control_entry_points_keep_their_shapes_and_are_send() {
         SettingsStore::set_lan_discovery;
     let _: fn(&mut SettingsStore, ViewerWindowMode) -> Result<(), StoreError> =
         SettingsStore::set_viewer_window;
+    let _: fn(&mut SettingsStore, bool) -> Result<(), StoreError> =
+        SettingsStore::set_picture_in_picture;
+    let _: fn(Platform) -> ViewerWindowMode = ViewerWindowMode::default_for;
+    let _: fn(Platform) -> AppSettings = AppSettings::defaults_for;
     let _: fn(&mut SettingsStore) -> Result<(), StoreError> = SettingsStore::mark_onboarding_seen;
     let _: fn(&SetupInputs<'_>) -> SetupStatus = build_setup_status;
 }
@@ -148,14 +152,25 @@ fn setup_flow_works_end_to_end_without_network() {
         .set_lan_discovery(LanDiscovery::On)
         .expect("설정 저장");
     settings.mark_onboarding_seen().expect("설정 저장");
-    // 원격 화면 창은 따로 고르지 않으면 전체 화면으로 연다.
+    // 원격 화면 창은 따로 고르지 않으면 이 플랫폼의 기본값으로 연다(macOS 만 전체 화면).
     assert_eq!(
         settings.settings().viewer_window,
+        ViewerWindowMode::default_for(Platform::current())
+    );
+    assert_eq!(
+        ViewerWindowMode::default_for(Platform::Macos),
         ViewerWindowMode::Fullscreen
     );
+    assert_eq!(
+        ViewerWindowMode::default_for(Platform::Windows),
+        ViewerWindowMode::Window
+    );
     settings
-        .set_viewer_window(ViewerWindowMode::Window)
+        .set_viewer_window(ViewerWindowMode::Fullscreen)
         .expect("설정 저장");
+    // 작은 창(PIP)으로 남기기는 끄기 전까지 켜져 있다.
+    assert!(settings.settings().picture_in_picture);
+    settings.set_picture_in_picture(false).expect("설정 저장");
     assert!(settings.settings().lan_discovery.is_on());
     assert_eq!(
         settings.settings().onboarding_seen_version,
@@ -180,7 +195,8 @@ fn setup_flow_works_end_to_end_without_network() {
             "platform": "android",
             "onboardingSeen": true,
             "lanDiscovery": "on",
-            "viewerWindow": "window",
+            "viewerWindow": "fullscreen",
+            "pictureInPicture": false,
             "items": [{ "id": "tailscale", "state": "needed" }]
         })
     );

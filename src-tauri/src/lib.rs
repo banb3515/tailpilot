@@ -3,11 +3,19 @@
 // Android 에서만 쓴다. 규칙 부분은 데스크톱에서도 테스트하려고 테스트 빌드에 넣는다.
 #[cfg(any(target_os = "android", test))]
 mod android_bridge;
+#[cfg(any(target_os = "android", test))]
+mod android_shortcuts;
+// 창을 모두 닫아도 앱을 띄워 두는 일과 창 없이 닿는 메뉴는 데스크톱에만 있다.
+#[cfg(desktop)]
+mod background;
 mod bridge;
 mod commands;
+#[cfg(desktop)]
+mod desktop_menu;
 mod error;
 mod hosts;
 mod local_host;
+mod quick_connect;
 mod settings_target;
 mod setup;
 mod shim;
@@ -75,22 +83,31 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             .on_navigation(move |target| viewer::allow_main_navigation(&nav_app, target, &nav_home))
             .on_page_load(move |window, payload| {
                 let origin = payload.url().origin().ascii_serialization();
-                if payload.event() != PageLoadEvent::Started || !load_home.contains(&origin) {
+                if !load_home.contains(&origin) {
                     return;
                 }
-                // 목록 화면으로 돌아왔다. 돌아올 주소를 기억하고 Viewer 기록을 지운다.
                 let app = window.app_handle();
-                app.state::<AppState>().set_home_url(payload.url().clone());
-                viewer::forget_viewer(app);
+                match payload.event() {
+                    // 목록 화면으로 돌아왔다. 돌아올 주소를 기억하고 Viewer 기록을 지운다.
+                    PageLoadEvent::Started => {
+                        app.state::<AppState>().set_home_url(payload.url().clone());
+                        viewer::forget_viewer(app);
+                    }
+                    // 목록 화면이 다 떴다. 앱 바로 가기로 온 연결 요청이 이 화면을 기다리고 있으면 이제 연다(15절).
+                    PageLoadEvent::Finished => {
+                        #[cfg(target_os = "android")]
+                        android_shortcuts::launcher_loaded(app);
+                    }
+                }
             })
     };
     builder.build()?;
     Ok(())
 }
 
-/// 목록 창을 앞으로 가져온다. 닫혀 있으면 다시 만든다(Viewer 창만 남아 있는 경우).
+/// 목록 창을 앞으로 가져온다. 닫혀 있으면 다시 만든다(Viewer 창만 남아 있거나, 창 없이 떠 있는 경우).
 #[cfg(desktop)]
-fn show_main_window(app: &AppHandle) {
+pub(crate) fn show_main_window(app: &AppHandle) {
     let result = match app.get_webview_window(MAIN_LABEL) {
         Some(window) => {
             // 최소화돼 있지 않으면 실패할 수 있는 호출이라 결과는 보지 않는다.
@@ -148,6 +165,39 @@ fn spawn_smoke_open(app: &AppHandle) {
     });
 }
 
+/// 데스크톱에서 앱을 켤 때: 창 없이 닿는 메뉴를 붙이고, 첫 창을 정한다(15절).
+///
+/// `--connect <장치 id>` 로 실행됐으면(Windows 의 점프 목록) 목록 창을 만들지 않고 그 장치를 바로 연다.
+/// 열지 못하면 그때 목록 창이 뜬다.
+#[cfg(desktop)]
+fn start_desktop(app: &AppHandle) -> tauri::Result<()> {
+    if desktop_menu::install(app) {
+        background::spawn_refresh_loop(app);
+    }
+    match desktop_menu::launch_args::connect_request_os(std::env::args_os().skip(1)) {
+        Some(id) => desktop_menu::connect(app, id),
+        None => create_main_window(app)?,
+    }
+    Ok(())
+}
+
+/// 데스크톱의 앱 이벤트.
+#[cfg(desktop)]
+fn handle_run_event(app: &AppHandle, event: &tauri::RunEvent) {
+    // 마지막 창이 닫혀도 끝내지 않는다. macOS 는 Dock 에, Windows 는 트레이 아이콘에 남는다.
+    if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+        let reachable = desktop_menu::reachable_without_windows(app);
+        if background::keeps_running(*code, reachable) {
+            api.prevent_exit();
+        }
+    }
+    // macOS 에서 Dock 아이콘을 눌렀을 때 목록 창이 닫혀 있으면 다시 연다.
+    #[cfg(target_os = "macos")]
+    if let tauri::RunEvent::Reopen { .. } = event {
+        show_main_window(app);
+    }
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
@@ -159,7 +209,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let prober = Prober::new(&user_agent)?;
     let local_host = LocalHost::new(&user_agent)?;
     app.manage(AppState::new(store, settings, prober, local_host));
+    #[cfg(desktop)]
+    start_desktop(app.handle())?;
+    #[cfg(mobile)]
     create_main_window(app.handle())?;
+    // 화면에서 생긴 일(앱 바로 가기의 연결 요청, 작은 창 닫힘)은 앱 상태가 마련된 뒤부터 듣는다.
+    #[cfg(target_os = "android")]
+    android_bridge::listen_to_screen(app.handle());
     #[cfg(all(debug_assertions, desktop))]
     spawn_smoke_open(app.handle());
     Ok(())
@@ -181,10 +237,11 @@ pub fn run() {
         .build();
     let builder = tauri::Builder::default();
     // 두 번째로 실행된 앱은 이미 떠 있는 쪽의 목록 창을 앞으로 가져오고 끝난다.
+    // `--connect <장치 id>` 로 실행됐으면 떠 있는 쪽이 목록 창 대신 그 장치를 연다(15절).
     // 저장소 파일(hosts.json)을 두 프로세스가 따로 쓰는 일도 막는다.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        show_main_window(app);
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        desktop_menu::handle_relaunch(app, &args);
     }));
     // Tailscale 앱과 OS 설정 화면을 다루는 Kotlin 플러그인을 등록한다.
     #[cfg(target_os = "android")]
@@ -222,6 +279,7 @@ pub fn run() {
             setup::get_setup_status,
             setup::set_lan_discovery,
             setup::set_viewer_window,
+            setup::set_picture_in_picture,
             setup::mark_onboarding_seen,
             setup::open_settings_target,
             bridge::viewer_report,
@@ -234,10 +292,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("TailPilot 을 시작하지 못했습니다");
     app.run(|_app, _event| {
-        // macOS 에서 Dock 아이콘을 눌렀을 때 목록 창이 닫혀 있으면 다시 연다.
-        #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = _event {
-            show_main_window(_app);
-        }
+        #[cfg(desktop)]
+        handle_run_event(_app, &_event);
     });
 }

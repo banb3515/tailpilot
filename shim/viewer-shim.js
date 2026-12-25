@@ -8,7 +8,8 @@
  *
  * 빌드 단계가 없는 고전 스크립트 한 개다(ES2020, import/export 없음).
  * 기능마다 따로 감싸서 하나가 실패해도 Viewer 는 평소대로 동작한다.
- * Viewer 안에 UI 를 넣지 않고, 원본 요소를 숨기거나 옮기지 않는다.
+ * Viewer 안에 UI 를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이
+ * 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다.
  */
 (function tailpilotViewerShim() {
   'use strict';
@@ -24,6 +25,11 @@
   const ID_SOFT_KEYBOARD = 'softKeyboard';
   const ID_SCREEN = 'screen';
   const CLASS_FAILED = 'failed';
+
+  // 앱이 작은 창(PIP)인 동안 <html> 에 붙이는 표시와, 그동안 무대 뒤에 이어지는 요소를 가리는 규칙.
+  // 연결 상태를 알리는 카드는 남긴다. 원본 요소의 속성은 건드리지 않는다.
+  const PIP_CLASS = 'tailpilot-pip';
+  const PIP_RULE = `html.${PIP_CLASS} #${ID_STAGE} ~ *:not(#${ID_CONNECTION}) { visibility: hidden !important; }`;
 
   const REPORT_DEBOUNCE_MS = 250;
   const STATS_INTERVAL_MS = 2000;
@@ -90,6 +96,8 @@
   let lastReportKey = null;
   // active: 네이티브 창이 전체 화면이다. element: 페이지가 요청한 요소. pending: 다리 응답을 기다리는 요소.
   const fullscreen = { installed: false, active: false, element: null, pending: null };
+  // 작은 창(PIP)용 규칙을 담은 스타일시트. 처음 작은 창이 될 때 만든다.
+  let pipSheet = null;
 
   try {
     if (!shouldRun()) return;
@@ -236,6 +244,7 @@
       key: injectKey,
       exit: exitViewer,
       onNativeFullscreen,
+      onPictureInPicture,
     });
     Object.defineProperty(win, API_NAME, { value: api, writable: false, configurable: false, enumerable: false });
   }
@@ -600,6 +609,44 @@
     } catch (error) {
       debug('onNativeFullscreen failed', error);
     }
+  }
+
+  // ---------------------------------------------------------------- 작은 창(PIP)
+
+  /**
+   * 셸이 부른다(Android). 앱이 작은 창(PIP)이 됐을 때와 거기서 나왔을 때다.
+   * 작은 창인 동안에는 원격 화면 위에 겹쳐 뜨는 것(도구 막대, 터치용 단추)을 가려 화면만 남긴다.
+   * 가릴 수 없으면(원본의 구조가 다르다, 엔진이 받지 않는다) 페이지를 그대로 둔다.
+   */
+  function onPictureInPicture(on) {
+    try {
+      const root = doc.documentElement;
+      if (!on) {
+        root.classList.remove(PIP_CLASS);
+        return;
+      }
+      if (!isPictureInsideStage()) return;
+      adoptPipSheet();
+      root.classList.add(PIP_CLASS);
+    } catch (error) {
+      debug('onPictureInPicture failed', error);
+    }
+  }
+
+  /** 원격 화면이 무대 안에 있는가. 밖에 있으면 무대 뒤를 가리는 규칙이 화면까지 가릴 수 있다. */
+  function isPictureInsideStage() {
+    const stage = byId(ID_STAGE);
+    const screen = byId(ID_SCREEN);
+    return Boolean(stage && screen && stage.contains(screen));
+  }
+
+  /** 가리는 규칙을 문서에 한 번만 붙인다. 페이지에 요소를 넣지 않으려고 스크립트로 만든 스타일시트를 쓴다. */
+  function adoptPipSheet() {
+    if (pipSheet) return;
+    const sheet = new win.CSSStyleSheet();
+    sheet.replaceSync(PIP_RULE);
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    pipSheet = sheet;
   }
 
   // ---------------------------------------------------------------- WebKit 보정과 HEVC 보정

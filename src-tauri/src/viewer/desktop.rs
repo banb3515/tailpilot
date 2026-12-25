@@ -347,6 +347,7 @@ fn schedule_fullscreen_check(app: &AppHandle, label: &str) {
 
 #[cfg(test)]
 mod tests {
+    use tailpilot_core::Platform;
     use tailpilot_core::setup::{AppSettings, ViewerWindowMode};
 
     use super::*;
@@ -358,8 +359,12 @@ mod tests {
     }
 
     #[test]
-    fn new_window_opens_in_fullscreen_when_the_user_never_chose() {
-        // 설정 파일이 없거나 이 설정이 생기기 전의 파일이면 기본값을 쓴다.
-        assert!(opens_fullscreen(AppSettings::default().viewer_window));
+    fn new_window_follows_the_platform_default_when_the_user_never_chose() {
+        // 설정 파일이 없거나 이 설정이 생기기 전의 파일이면 플랫폼의 기본값을 쓴다(12절): macOS 만 전체 화면이다.
+        // 이 빌드가 도는 플랫폼의 값(`AppSettings::default()`)으로 보면 Windows 에서 테스트가 깨진다.
+        let never_chosen = |platform| AppSettings::defaults_for(platform).viewer_window;
+        assert!(opens_fullscreen(never_chosen(Platform::Macos)));
+        assert!(!opens_fullscreen(never_chosen(Platform::Windows)));
+        assert!(!opens_fullscreen(never_chosen(Platform::Linux)));
     }
 }

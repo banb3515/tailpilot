@@ -42,14 +42,27 @@ impl LanDiscovery {
 /// 데스크톱에서 장치에 연결할 때 새로 뜨는 원격 화면 창을 어떻게 열지.
 ///
 /// 창을 새로 만들 때만 본다. 이미 열린 창과, 창이 하나뿐인 모바일에는 영향이 없다.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ViewerWindowMode {
     /// 전체 화면으로 연다.
-    #[default]
     Fullscreen,
     /// 평소 크기의 창으로 연다.
     Window,
+}
+
+impl ViewerWindowMode {
+    /// 사용자가 고른 적이 없을 때 `platform` 에서 쓰는 값. macOS 만 전체 화면이다.
+    ///
+    /// macOS 의 전체 화면은 포인터를 위로 올리면 제목 막대가 나와 창을 닫거나 되돌릴 수 있다.
+    /// Windows 의 전체 화면은 제목 막대도 닫기 단추도 없는 창이라, 호스트의 페이지가 뜨지 못하면
+    /// 화면에 누를 것이 남지 않는다. 그래서 고르지 않은 사용자에게는 창으로 연다.
+    pub const fn default_for(platform: Platform) -> Self {
+        match platform {
+            Platform::Macos => Self::Fullscreen,
+            Platform::Windows | Platform::Linux | Platform::Android | Platform::Ios => Self::Window,
+        }
+    }
 }
 
 /// 안내 항목.
@@ -115,8 +128,11 @@ pub struct SetupStatus {
     /// 지금 버전의 「시작하기 전에」를 이미 보았는가.
     pub onboarding_seen: bool,
     pub lan_discovery: LanDiscovery,
-    /// 새 원격 화면 창을 여는 방식. 모든 플랫폼에서 저장된 값을 그대로 알려 준다.
+    /// 새 원격 화면 창을 여는 방식. 고른 값이 있으면 그 값이고, 없으면 이 플랫폼의 기본값이다.
+    /// 화면은 플랫폼을 따지지 않고 이 값을 그대로 보인다.
     pub viewer_window: ViewerWindowMode,
+    /// 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 읽어 쓰는 곳은 Android 뿐이다.
+    pub picture_in_picture: bool,
     /// 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로.
     pub items: Vec<SetupItem>,
 }
@@ -173,6 +189,7 @@ pub fn build_setup_status(inputs: &SetupInputs<'_>) -> SetupStatus {
         onboarding_seen: inputs.settings.onboarding_seen(),
         lan_discovery: inputs.settings.lan_discovery,
         viewer_window: inputs.settings.viewer_window,
+        picture_in_picture: inputs.settings.picture_in_picture,
         items,
     }
 }

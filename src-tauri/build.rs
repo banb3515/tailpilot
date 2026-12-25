@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "get_setup_status",
     "set_lan_discovery",
     "set_viewer_window",
+    "set_picture_in_picture",
     "mark_onboarding_seen",
     "open_settings_target",
     // shim 용: Viewer 창을 만들 때 그 창의 호스트 출처에만 허용한다.

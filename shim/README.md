@@ -12,7 +12,7 @@
   - 최상위 문서가 아니다(Windows 는 하위 프레임에도 주입한다).
   - 같은 문서에서 이미 실행됐다(`window.__tailpilot` 이 있다).
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 나머지와 Viewer 는 그대로 동작한다. 페이지로 예외를 던지지 않는다.
-- Viewer 에 요소를 넣지 않고, 원본 요소를 숨기거나 옮기지 않는다.
+- Viewer 에 요소를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다(아래 「작은 창」).
 
 ## 읽는 설정
 
@@ -27,7 +27,7 @@
 | `features.stats` | 스트림 정보를 읽는 `getStats()` 폴링 |
 | `debug` | `true` 면 `console.debug` 로 기록을 남긴다 |
 
-기능은 값이 정확히 `true` 일 때만 켜진다. 상태 보고, `RTCPeerConnection` 추적, 키 주입, 나가기는 끄는 설정이 없다. `deviceId`, `platform` 은 읽지 않는다.
+기능은 값이 정확히 `true` 일 때만 켜진다. 상태 보고, `RTCPeerConnection` 추적, 키 주입, 나가기, 작은 창은 끄는 설정이 없다. `deviceId`, `platform` 은 읽지 않는다.
 
 ## 네이티브 다리
 
@@ -139,6 +139,27 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 
 `window.__tailpilot.exit()` 는 `viewer_exit` 을 부른다. 성공하면 `true`, 실패하면 `false` 로 끝나는 프라미스를 돌려주고 거절하지 않는다.
 
+### 작은 창
+
+`window.__tailpilot.onPictureInPicture(on)` 은 Android 의 화면 쪽이 부른다. 원격 화면을 보다가 앱을 벗어나 앱이 작은 창(PIP)이 됐을 때 `true`, 거기서 나왔을 때 `false` 다. 작은 창인 채로 호스트의 새 문서가 떴을 때도 `true` 로 다시 부른다.
+
+작은 창은 가로 200px 안팎이다. 원본의 도구 막대, 터치용 마우스 단추, 키보드 단추는 크기가 정해져 있어 그대로 두면 화면의 큰 부분을 덮는다. 작은 창에서는 입력할 수도 없다. 그래서 그동안에는 원격 화면만 남긴다.
+
+- `true`: `<html>` 에 `tailpilot-pip` 클래스를 붙이고, 아래 규칙 하나를 담은 스타일시트를 문서에 붙인다(처음 한 번).
+
+  ```css
+  html.tailpilot-pip #stage ~ *:not(#connection) { visibility: hidden !important; }
+  ```
+
+  `#stage` 뒤에 이어지는 형제 요소(도구 막대, 단추, 패널 등)가 보이지 않게 된다. `#stage` 와 그 안의 `#screen`, 연결 상태와 접속 코드 입력을 보여 주는 `#connection` 은 그대로다.
+- `false`: 클래스를 뗀다. 스타일시트는 붙여 둔 채로 두지만 클래스가 없으면 아무것도 고르지 않는다.
+- 스타일시트는 스크립트로 만들어 `document.adoptedStyleSheets` 에 더한다. 페이지에 `<style>` 요소를 넣지 않고, 원본 요소의 속성(`hidden`, `style`, `class`)도 건드리지 않는다. 그래서 원본이 그 사이에 요소를 보이거나 숨겨도 서로 엇갈리지 않는다.
+- 다음 경우에는 아무것도 하지 않고 페이지를 그대로 둔다.
+  - `#stage` 나 `#screen` 이 없거나, `#screen` 이 `#stage` 안에 있지 않다. 원본의 구조가 달라졌다는 뜻이고, 그대로 가리면 화면까지 가릴 수 있다.
+  - 엔진이 스크립트로 만드는 스타일시트(`new CSSStyleSheet()`, `adoptedStyleSheets`)를 받지 않는다. Chromium 73 부터 있다.
+- 셸에 아무것도 보내지 않는다. 화면의 모양(가로세로 비)은 셸이 상태 보고에 실린 스트림 크기로 맞춘다.
+- `#connection` 이 `#stage` 의 형제가 아니게 되면(다른 요소 안으로 들어가면) 작은 창에서 연결 상태가 보이지 않을 수 있다.
+
 ## `window.__tailpilot`
 
 ```js
@@ -147,6 +168,7 @@ window.__tailpilot = Object.freeze({
   key(code, down, mods),   // boolean
   exit(),                  // Promise<boolean>
   onNativeFullscreen(on),  // void
+  onPictureInPicture(on),  // void
 });
 ```
 
@@ -158,10 +180,10 @@ window.__tailpilot = Object.freeze({
 
 | 종류 | 값 | 쓰는 기능 |
 | --- | --- | --- |
-| DOM id | `stage` | 키 주입 |
-| DOM id | `connection` (+ `hidden` 속성, 클래스 `failed`) | 상태 보고 |
+| DOM id | `stage` | 키 주입, 작은 창 |
+| DOM id | `connection` (+ `hidden` 속성, 클래스 `failed`) | 상태 보고, 작은 창 |
 | DOM id | `authForm` (+ `hidden` 속성) | 상태 보고 |
-| DOM id | `screen` (`<video>`) | 상태 보고, 스트림 정보 |
+| DOM id | `screen` (`<video>`) | 상태 보고, 스트림 정보, 작은 창 |
 | DOM id | `softKeyboard` (`<textarea>`) | WebKit 보정 |
 | 페이지 동작 | `[hidden]` 이 화면에서 감춰진다 | 상태 보고 |
 | 페이지 동작 | `new RTCPeerConnection()` 으로 연결을 만들고 `createOffer()` 를 프라미스 형태로 부른다 | 스트림 정보, WebKit 보정 |
@@ -169,6 +191,7 @@ window.__tailpilot = Object.freeze({
 | 페이지 동작 | `navigator.clipboard.read`/`readText`/`writeText` 로 클립보드를 다룬다 | 클립보드 |
 | 페이지 동작 | `#viewer.requestFullscreen()`, `document.exitFullscreen()`, `document.fullscreenElement`, `document.fullscreenEnabled`, `fullscreenchange` 로 전체 화면을 다룬다 | 전체 화면 |
 | 페이지 동작 | `navigator.mediaCapabilities.decodingInfo({ type: 'webrtc', video })` 로 HEVC 를 판정한다 | HEVC 보정 |
+| 페이지 구조 | `#screen` 이 `#stage` 안에 있고 창을 가득 채워 그려진다(`object-fit: contain`). 화면 위에 겹쳐 뜨는 것들과 `#connection` 은 `#stage` 뒤에 이어지는 형제 요소다 | 작은 창 |
 
 요소가 없으면 그 기능만 조용히 꺼진다. 예를 들어 `#connection` 이 없어지면 `failed` 는 더 보고되지 않지만 `connected` 는 `RTCPeerConnection` 상태로 계속 판정한다.
 
@@ -210,6 +233,7 @@ pnpm vitest run shim
 | `fullscreen.test.js` | 요청·해제 흐름, `onNativeFullscreen`, 원래 구현으로 되돌리기 |
 | `patches.test.js` | SDP 줄 제거, `#softKeyboard` 보호, `decodingInfo` |
 | `key.test.js` | 키 이벤트 필드, `exit` |
+| `pip.test.js` | 작은 창인 동안 가리기와 되돌리기, 구조가 다르거나 엔진이 받지 않을 때 |
 
 ## 알려진 한계
 

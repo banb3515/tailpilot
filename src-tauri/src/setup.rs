@@ -3,8 +3,8 @@
 //! 같은 네트워크 검색(mDNS)은 설정이 `on` 일 때만 돈다. 기본값 `ask` 에서는 돌지 않으므로
 //! 안내를 읽기 전에 OS 권한 창이 뜨지 않는다. 항목의 상태를 정하는 규칙은 core 가 가진다.
 //!
-//! 같은 창에서 고르는 설정(새 원격 화면 창을 여는 방식)도 여기서 적는다. 그 값을 읽어 쓰는 곳은
-//! 데스크톱의 Viewer 창을 만드는 쪽(`viewer/desktop.rs`)이다.
+//! 같은 창에서 고르는 설정도 여기서 적는다. 새 원격 화면 창을 여는 방식은 데스크톱의 Viewer 창을
+//! 만드는 쪽(`viewer/desktop.rs`)이, 작은 창(PIP)으로 남길지는 Android 의 화면(`MainActivity`)이 읽어 쓴다.
 
 use tailpilot_core::Platform;
 use tailpilot_core::address::HostKind;
@@ -103,6 +103,24 @@ pub async fn set_viewer_window(
 ) -> CommandResult<SetupStatus> {
     store_viewer_window(&app.state::<AppState>(), mode)?;
     log::info!("원격 화면 창을 여는 방식을 바꿈: {mode:?}");
+    Ok(current_status(&app).await)
+}
+
+/// 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지 적는다. 쓰지 못하면 예전 값이 그대로 남는다.
+fn store_picture_in_picture(state: &AppState, enabled: bool) -> CommandResult<()> {
+    state
+        .settings()
+        .set_picture_in_picture(enabled)
+        .map_err(CommandError::internal)
+}
+
+/// 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지 고른다. 읽어 쓰는 곳은 Android 뿐이고,
+/// 다른 플랫폼은 값을 적어 두기만 한다. 첫 화면에서만 부를 수 있으므로 그때 호스트의 페이지는 떠 있지 않다.
+/// 바뀐 값은 다음에 호스트의 페이지가 뜰 때 Android 쪽에 전해진다(`viewer/mobile.rs`).
+#[tauri::command]
+pub async fn set_picture_in_picture(app: AppHandle, enabled: bool) -> CommandResult<SetupStatus> {
+    store_picture_in_picture(&app.state::<AppState>(), enabled)?;
+    log::info!("작은 창(PIP)으로 남기기 설정을 바꿈: {enabled}");
     Ok(current_status(&app).await)
 }
 

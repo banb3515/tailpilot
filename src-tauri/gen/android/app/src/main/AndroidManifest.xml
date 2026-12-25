@@ -32,8 +32,18 @@
           (keyboard, navigation), DeX 나 외부 모니터로 옮기기(density, colorMode), 글자 크기 변경
           (fontScale), SIM 변경(mcc, mnc), 배경 화면에 맞춘 시스템 색이나 글꼴 바꾸기(assetsPaths) 때
           그런 일이 생긴다. 적을 수 있는 값이 늘면 AppManifestTest 의 목록과 같이 고친다.
+
+          supportsPictureInPicture: 원격 화면을 보다가 앱을 벗어나면 이 화면을 작은 창(PIP)으로 남긴다.
+          작은 창으로 바뀔 때의 구성 변경(screenSize, smallestScreenSize, screenLayout, orientation)도
+          위 목록에 있어서 액티비티가 그대로 남는다.
+
+          앱 바로 가기(아이콘을 길게 누르면 뜨는 장치 목록)는 이 화면을 직접 가리키는 인텐트로 온다.
+          받는 조건(intent-filter)을 더 적지 않으므로 다른 앱에 새로 열리는 입구는 없다. 다만 이 화면은
+          런처가 띄워야 해서 내보낸 것이라 어느 앱이든 같은 인텐트를 보낼 수 있고, 거기 실린 장치 id 는
+          셸이 아는 장치인지 다시 확인한다. singleTask 라 떠 있는 화면이 그 인텐트를 받는다.
         -->
         <activity
+            android:supportsPictureInPicture="true"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|grammaticalGender|fontScale|fontWeightAdjustment|assetsPaths"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"

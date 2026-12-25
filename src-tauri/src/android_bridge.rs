@@ -1,7 +1,9 @@
 //! Android 쪽 다리 (`docs/ARCHITECTURE.md` 7절·10절·12절의 Android 부분).
 //!
 //! Kotlin 플러그인(`gen/android/app/src/main/java/app/tailpilot/TailscalePlugin.kt`)을 불러 Tailscale 앱과
-//! OS 설정 화면을 다루고, Viewer 의 전체 화면에 맞춰 시스템 막대를 숨긴다.
+//! OS 설정 화면을 다루고, Viewer 의 전체 화면에 맞춰 시스템 막대를 숨긴다. 원격 화면을 작은 창(PIP)으로
+//! 남기는 데 쓰는 상태(8절)와 앱 바로 가기의 목록(15절)도 여기를 거쳐 Android 쪽으로 간다. 거꾸로 화면에서
+//! 생긴 일(바로 가기의 연결 요청, 작은 창 닫힘)은 플러그인에 넘겨 둔 통로로 온다([`ScreenEvent`]).
 //!
 //! Android 에서는 다른 앱인 Tailscale 의 상태나 계정을 읽을 수 없다. 알 수 있는 것은
 //! Tailscale 앱이 설치돼 있는지와, 켜져 있는 VPN 이 Tailscale 것으로 보이는지뿐이다. 그 사실로 상태를
@@ -16,12 +18,14 @@
 use std::future::Future;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tailpilot_core::Platform;
 use tailpilot_core::setup::SettingsTarget;
 use tailpilot_core::tailscale::{
     AndroidVpnFacts, TailscaleControlError, TailscaleStatus, android_status,
 };
+
+use crate::viewer_registry::ViewerState;
 
 /// 기록에 적는 Tailscale 앱 버전 자리. 플러그인이 버전을 알려 주지 않았을 때 쓴다.
 const UNKNOWN_VERSION: &str = "알 수 없음";
@@ -74,6 +78,58 @@ struct OpenReply {
 #[derive(Debug, Deserialize)]
 struct FullscreenReply {
     fullscreen: bool,
+}
+
+/// 플러그인의 `setShortcuts` 답: 런처에 올린 앱 바로 가기의 수.
+#[derive(Debug, Deserialize)]
+struct ShortcutsReply {
+    published: u32,
+}
+
+/// 원격 화면을 작은 창(PIP)으로 남길지 Android 쪽이 정하는 데 쓰는 지금 상태. 플러그인의
+/// `setPictureInPicture` 인자다. 남길지를 정하는 규칙은 Kotlin 쪽(`PipPolicy`)에 있다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipState {
+    /// `main` WebView 에 호스트의 문서가 떠 있는가(그 문서의 shim 이 보고했다).
+    pub host_shown: bool,
+    /// 설정(12절 `pictureInPicture`)이 켜져 있는가.
+    pub enabled: bool,
+    /// 원격 화면의 크기. 작은 창의 모양을 여기에 맞춘다. 모르면 둘 다 0 이다.
+    pub width: u32,
+    pub height: u32,
+}
+
+impl PipState {
+    /// `viewer` 는 `main` WebView 가 맡은 장치의 상태다. 호스트의 문서가 떠 있지 않으면 크기를 싣지 않는다.
+    pub fn of(host_shown: bool, enabled: bool, viewer: Option<&ViewerState>) -> Self {
+        let size = viewer
+            .filter(|_| host_shown)
+            .and_then(|viewer| viewer.width.zip(viewer.height));
+        let (width, height) = size.unwrap_or_default();
+        Self {
+            host_shown,
+            enabled,
+            width,
+            height,
+        }
+    }
+}
+
+/// 화면(액티비티)에서 생겨 이쪽으로 온 일. 플러그인이 `setEventHandler` 로 받은 통로에 JSON 으로 보낸다.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ScreenEvent {
+    /// 앱 바로 가기로 온 연결 요청. 장치 id 는 다른 앱도 보낼 수 있는 인텐트에 실려 온, 믿지 않는 입력이다.
+    #[serde(rename_all = "camelCase")]
+    Connect { device_id: String },
+    /// 원격 화면을 담은 작은 창(PIP)을 사용자가 치웠다.
+    PipClosed,
+}
+
+/// 통로로 온 글을 읽는다. 이 빌드가 모르는 모양이면 `None` 이고, 부르는 쪽은 버린다.
+fn parse_screen_event(payload: &str) -> Option<ScreenEvent> {
+    serde_json::from_str(payload).ok()
 }
 
 /// Kotlin 플러그인이 해 주는 일. 테스트에서는 가짜로 바꾼다.
@@ -179,12 +235,19 @@ pub fn opens(target: SettingsTarget) -> bool {
 /// 실제 기기에서 Kotlin 플러그인을 부르는 쪽.
 #[cfg(target_os = "android")]
 mod plugin {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
+    use tauri::ipc::{Channel, InvokeResponseBody};
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Manager, Wry};
 
     use super::*;
+    use crate::android_shortcuts;
+    use crate::error::CommandResult;
+    use crate::state::AppState;
+    use crate::viewer::{self, MAIN_LABEL};
 
     const PLUGIN_NAME: &str = "tailscale-android";
     /// Kotlin 플러그인 클래스가 있는 패키지와 클래스 이름.
@@ -197,6 +260,9 @@ mod plugin {
     const OPEN_APP: &str = "tailscaleOpenApp";
     const OPEN_SETTINGS: &str = "openSettingsTarget";
     const SET_FULLSCREEN: &str = "setViewerFullscreen";
+    const SET_PICTURE_IN_PICTURE: &str = "setPictureInPicture";
+    const SET_SHORTCUTS: &str = "setShortcuts";
+    const SET_EVENT_HANDLER: &str = "setEventHandler";
 
     /// 연결을 요청한 뒤 VPN 이 켜졌는지 다시 보는 간격과 횟수. 합쳐서 15초까지 기다린다.
     const CONNECT_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -205,15 +271,97 @@ mod plugin {
     /// 등록된 Kotlin 플러그인을 부르는 손잡이. 앱 상태로 들고 있다.
     struct Bridge(PluginHandle<Wry>);
 
+    /// 작은 창(PIP)에 쓰는 상태를 Android 쪽과 맞춰 두는 기록.
+    #[derive(Default)]
+    struct PipSync {
+        /// `main` WebView 에 호스트의 문서가 떠 있는가.
+        host_shown: AtomicBool,
+        /// 마지막으로 알린 상태. 알리는 일은 이 잠금을 쥔 채로 하나씩 한다. 그래야 나중에 읽은 상태가
+        /// 먼저 읽은 상태보다 먼저 닿는 일이 없다.
+        sent: tokio::sync::Mutex<Option<PipState>>,
+    }
+
+    /// 플러그인의 `setEventHandler` 인자. `handler` 는 화면에서 생긴 일이 오는 통로다.
+    #[derive(Serialize)]
+    struct EventHandler {
+        handler: Channel,
+    }
+
     /// Kotlin 플러그인을 등록하는 Tauri 플러그인. 앱을 만들 때 한 번 붙인다.
     pub fn init() -> TauriPlugin<Wry> {
         Builder::new(PLUGIN_NAME)
             .setup(|app, api| {
                 let handle = api.register_android_plugin(PLUGIN_PACKAGE, PLUGIN_CLASS)?;
                 app.manage(Bridge(handle));
+                app.manage(PipSync::default());
+                app.manage(android_shortcuts::ShortcutState::default());
                 Ok(())
             })
             .build()
+    }
+
+    /// 화면에서 생긴 일을 듣기 시작한다. 앱 상태가 마련된 뒤에(`setup` 의 끝) 한 번 부른다.
+    ///
+    /// 그 전에 온 일(앱 바로 가기로 앱을 켠 경우의 연결 요청)은 Kotlin 쪽이 들고 있다가 통로가 붙을 때 넘긴다.
+    /// 통로를 플러그인을 등록하는 자리에서 붙이지 않는 까닭이 이것이다. 그때는 저장된 장치도 읽기 전이다.
+    pub fn listen_to_screen(app: &AppHandle) {
+        let heard = app.clone();
+        let handler = Channel::new(move |body| {
+            on_screen_message(&heard, &body);
+            Ok(())
+        });
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let payload = match serde_json::to_value(EventHandler { handler }) {
+                Ok(payload) => payload,
+                Err(err) => return log::error!("화면의 알림 통로를 만들지 못함: {err}"),
+            };
+            if let Err(reason) = AppDevice(&app).call::<()>(SET_EVENT_HANDLER, payload).await {
+                log::error!("화면의 알림 통로를 붙이지 못함: {reason}");
+            }
+        });
+    }
+
+    /// 통로로 온 글 하나. 화면(UI) 스레드에서 불리므로 읽기만 하고, 할 일은 다른 스레드에 맡긴다.
+    /// 여기서 바로 WebView 를 움직이거나 플러그인을 부르면 서로를 기다리다 멈춘다.
+    fn on_screen_message(app: &AppHandle, body: &InvokeResponseBody) {
+        let event = match body {
+            InvokeResponseBody::Json(payload) => parse_screen_event(payload),
+            InvokeResponseBody::Raw(_) => None,
+        };
+        let Some(event) = event else {
+            return log::warn!("화면이 보낸 알림을 읽을 수 없어 버림");
+        };
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { handle_screen_event(&app, event) });
+    }
+
+    fn handle_screen_event(app: &AppHandle, event: ScreenEvent) {
+        match event {
+            ScreenEvent::Connect { device_id } => {
+                android_shortcuts::open_requested(app, &device_id)
+            }
+            ScreenEvent::PipClosed => {
+                log::info!("작은 창이 닫혀 원격 화면을 끝냄");
+                if let Err(err) = leave_host(app) {
+                    log::warn!("목록 화면으로 돌아가지 못함: {:?}", err.code);
+                }
+            }
+        }
+    }
+
+    /// `main` WebView 가 호스트로 가 있으면(가는 중 포함) 목록 화면으로 되돌린다. 호스트의 페이지가
+    /// 사라지므로 원격 화면도 끝난다. 이미 목록 화면이면 할 일이 없다.
+    ///
+    /// 첫 화면의 「연결 끊기」(`close_viewer`)와 같은 길이다. 작은 창(PIP)을 치웠을 때와, 앱 바로 가기로 다른
+    /// 장치를 골라 지금 장치를 떠날 때 쓴다.
+    pub fn leave_host(app: &AppHandle) -> CommandResult<()> {
+        let state = app.state::<AppState>();
+        let shown = state.viewers().origin_of(MAIN_LABEL).map(str::to_string);
+        match shown {
+            Some(origin) => viewer::close(app, &origin),
+            None => Ok(()),
+        }
     }
 
     struct AppDevice<'a>(&'a AppHandle);
@@ -284,248 +432,51 @@ mod plugin {
             .await?;
         Ok(reply.fullscreen)
     }
+
+    /// `main` WebView 에 호스트의 문서가 떠 있는지를 적는다. 값이 바뀌었으면 `true`.
+    pub fn set_host_shown(app: &AppHandle, shown: bool) -> bool {
+        app.try_state::<PipSync>()
+            .is_some_and(|sync| sync.host_shown.swap(shown, Ordering::SeqCst) != shown)
+    }
+
+    /// 작은 창(PIP)에 쓰는 지금 상태를 읽어, 마지막으로 알린 것과 다르면 Android 쪽에 알린다.
+    ///
+    /// `read` 는 호스트의 문서가 떠 있는지를 받아 나머지(설정, 원격 화면의 크기)를 채운다. 잠금을 쥔 뒤에
+    /// 읽으므로, 여러 곳에서 잇달아 불러도 마지막에 닿는 것은 가장 늦게 읽은 상태다.
+    pub async fn sync_picture_in_picture(app: &AppHandle, read: impl Fn(bool) -> PipState) {
+        let Some(sync) = app.try_state::<PipSync>() else {
+            return;
+        };
+        let mut sent = sync.sent.lock().await;
+        let next = read(sync.host_shown.load(Ordering::SeqCst));
+        if *sent == Some(next) {
+            return;
+        }
+        let told: Result<(), String> = AppDevice(app)
+            .call(SET_PICTURE_IN_PICTURE, json!(next))
+            .await;
+        match told {
+            Ok(()) => *sent = Some(next),
+            Err(reason) => {
+                // 알리지 못한 것으로 적어 두어, 다음에 같은 상태여도 다시 알리게 한다.
+                log::warn!("작은 창에 쓰는 상태를 알리지 못함: {reason}");
+                *sent = None;
+            }
+        }
+    }
+
+    /// 런처의 앱 바로 가기를 `payload` 의 장치들로 바꾸고, 올린 수를 돌려준다.
+    pub async fn set_shortcuts(app: &AppHandle, payload: Value) -> Result<u32, String> {
+        let reply: ShortcutsReply = AppDevice(app).call(SET_SHORTCUTS, payload).await?;
+        Ok(reply.published)
+    }
 }
 
 #[cfg(target_os = "android")]
-pub use plugin::{connect, init, open_app, open_settings, set_viewer_fullscreen, status};
+pub use plugin::{
+    connect, init, leave_host, listen_to_screen, open_app, open_settings, set_host_shown,
+    set_shortcuts, set_viewer_fullscreen, status, sync_picture_in_picture,
+};
 
 #[cfg(test)]
-mod tests {
-    use std::collections::VecDeque;
-    use std::sync::Mutex;
-
-    use serde_json::json;
-    use tailpilot_core::tailscale::TailscalePhase;
-
-    use super::*;
-
-    const NO_WAIT: Duration = Duration::ZERO;
-    const ATTEMPTS: u32 = 5;
-
-    fn report(installed: bool, vpn_active: bool, looks_like_tailscale: bool) -> VpnReport {
-        VpnReport {
-            facts: AndroidVpnFacts {
-                installed,
-                vpn_active,
-                vpn_looks_like_tailscale: looks_like_tailscale,
-            },
-            version_name: installed.then(|| "1.106.3".to_string()),
-        }
-    }
-
-    const fn vpn_off() -> (bool, bool, bool) {
-        (true, false, false)
-    }
-
-    /// 정해 둔 답을 차례로 돌려주고(마지막 답은 되풀이한다), 불린 일을 적어 두는 가짜 기기.
-    struct FakeDevice {
-        reports: Mutex<VecDeque<Result<VpnReport, String>>>,
-        connect: Result<ConnectRoute, String>,
-        open: Result<Opened, String>,
-        calls: Mutex<Vec<&'static str>>,
-    }
-
-    impl FakeDevice {
-        fn new(reports: Vec<Result<VpnReport, String>>) -> Self {
-            Self {
-                reports: Mutex::new(reports.into()),
-                connect: Ok(ConnectRoute::Activity),
-                open: Ok(Opened::App),
-                calls: Mutex::new(Vec::new()),
-            }
-        }
-
-        fn count(&self, call: &str) -> usize {
-            let calls = self.calls.lock().expect("기록");
-            calls.iter().filter(|&&made| made == call).count()
-        }
-
-        fn note(&self, call: &'static str) {
-            self.calls.lock().expect("기록").push(call);
-        }
-    }
-
-    impl Device for FakeDevice {
-        async fn vpn_report(&self) -> Result<VpnReport, String> {
-            self.note("report");
-            let mut reports = self.reports.lock().expect("답");
-            if reports.len() > 1 {
-                reports.pop_front().expect("답")
-            } else {
-                reports.front().cloned().expect("답이 하나는 있어야 한다")
-            }
-        }
-
-        async fn request_connect(&self) -> Result<ConnectRoute, String> {
-            self.note("connect");
-            self.connect.clone()
-        }
-
-        async fn open_tailscale(&self) -> Result<Opened, String> {
-            self.note("open");
-            self.open.clone()
-        }
-    }
-
-    fn device(reports: &[(bool, bool, bool)]) -> FakeDevice {
-        let reports = reports.iter().map(|&(i, v, t)| Ok(report(i, v, t)));
-        FakeDevice::new(reports.collect())
-    }
-
-    #[test]
-    fn plugin_replies_parse_from_the_agreed_json() {
-        let full: VpnReport = serde_json::from_value(json!({
-            "installed": true, "versionName": "1.106.3", "vpnActive": true, "vpnLooksLikeTailscale": false
-        }))
-        .expect("상태");
-        assert_eq!(full, report(true, true, false));
-        let absent: VpnReport = serde_json::from_value(json!({
-            "installed": false, "versionName": null, "vpnActive": false, "vpnLooksLikeTailscale": false
-        }))
-        .expect("설치 안 됨");
-        assert_eq!(absent, report(false, false, false));
-
-        let via = |name: &str| serde_json::from_value::<ConnectReply>(json!({ "via": name }));
-        assert_eq!(via("activity").expect("via").via, ConnectRoute::Activity);
-        assert_eq!(via("broadcast").expect("via").via, ConnectRoute::Broadcast);
-        assert_eq!(
-            via("notInstalled").expect("via").via,
-            ConnectRoute::NotInstalled
-        );
-        assert!(via("other").is_err());
-
-        let opened = |name: &str| serde_json::from_value::<OpenReply>(json!({ "opened": name }));
-        assert_eq!(opened("app").expect("opened").opened, Opened::App);
-        assert_eq!(opened("store").expect("opened").opened, Opened::Store);
-        assert_eq!(opened("web").expect("opened").opened, Opened::Web);
-
-        let fullscreen =
-            |value: bool| serde_json::from_value::<FullscreenReply>(json!({ "fullscreen": value }));
-        assert!(fullscreen(true).expect("fullscreen").fullscreen);
-        assert!(!fullscreen(false).expect("fullscreen").fullscreen);
-        assert!(serde_json::from_value::<FullscreenReply>(json!({})).is_err());
-    }
-
-    #[test]
-    fn only_the_android_settings_screens_go_to_the_plugin_by_their_spec_names() {
-        assert!(opens(SettingsTarget::AppDetails) && opens(SettingsTarget::Vpn));
-        assert!(!opens(SettingsTarget::LocalNetwork) && !opens(SettingsTarget::FirewallApps));
-        assert!(!opens(SettingsTarget::FilesAndFolders) && !opens(SettingsTarget::Paste));
-        // Kotlin 쪽이 이 글자로 화면을 고른다.
-        assert_eq!(json!(SettingsTarget::AppDetails), json!("appDetails"));
-        assert_eq!(json!(SettingsTarget::Vpn), json!("vpn"));
-    }
-
-    #[tokio::test]
-    async fn status_carries_the_vpn_facts_in_the_unknown_phase() {
-        let status = read_status(&device(&[vpn_off()])).await;
-
-        assert_eq!(status.phase, TailscalePhase::Unknown);
-        assert!(status.installed && status.can_connect && status.can_open_app);
-        assert!(!status.can_switch && status.accounts.is_empty());
-        assert_eq!(status.vpn_active, Some(false));
-        assert_eq!(status.vpn_looks_like_tailscale, Some(false));
-        assert_eq!(
-            status.download_url,
-            "https://play.google.com/store/apps/details?id=com.tailscale.ipn"
-        );
-    }
-
-    #[tokio::test]
-    async fn status_is_blank_when_the_plugin_cannot_answer() {
-        let silent = FakeDevice::new(vec![Err("권한 없음".into())]);
-
-        let status = read_status(&silent).await;
-
-        assert_eq!(status, TailscaleStatus::unknown(Platform::Android));
-        assert!(!status.can_connect && !status.can_open_app);
-    }
-
-    #[tokio::test]
-    async fn connect_returns_as_soon_as_the_tailscale_vpn_appears() {
-        let other_vpn = (true, true, false);
-        let device = device(&[vpn_off(), vpn_off(), other_vpn, (true, true, true)]);
-
-        let status = connect_and_wait(&device, ATTEMPTS, NO_WAIT).await;
-
-        assert!(is_connected(&status) && !status.can_connect);
-        assert_eq!(device.count("connect"), 1);
-        // 요청 전에 한 번, 그 뒤로 켜질 때까지 세 번 읽는다.
-        assert_eq!(device.count("report"), 4);
-    }
-
-    #[tokio::test]
-    async fn connect_gives_up_after_the_last_attempt_and_stays_connectable() {
-        let device = device(&[vpn_off()]);
-
-        let status = connect_and_wait(&device, ATTEMPTS, NO_WAIT).await;
-
-        assert!(!is_connected(&status) && status.can_connect && status.can_open_app);
-        assert_eq!(device.count("connect"), 1);
-        assert_eq!(device.count("report"), 1 + ATTEMPTS as usize);
-    }
-
-    #[tokio::test]
-    async fn connect_sends_nothing_when_there_is_nothing_to_connect() {
-        let not_installed = (false, false, false);
-        let already_on = (true, true, true);
-        for facts in [not_installed, already_on] {
-            let device = device(&[facts]);
-
-            let status = connect_and_wait(&device, ATTEMPTS, NO_WAIT).await;
-
-            assert!(!status.can_connect, "{facts:?}");
-            assert_eq!(device.count("connect"), 0, "{facts:?}");
-            assert_eq!(device.count("report"), 1, "{facts:?}");
-        }
-        let silent = FakeDevice::new(vec![Err("답 없음".into())]);
-        connect_and_wait(&silent, ATTEMPTS, NO_WAIT).await;
-        assert_eq!(silent.count("connect"), 0);
-    }
-
-    #[tokio::test]
-    async fn connect_does_not_wait_when_the_request_could_not_be_sent() {
-        let failing = FakeDevice {
-            connect: Err("보낼 수 없음".into()),
-            ..device(&[vpn_off()])
-        };
-
-        let status = connect_and_wait(&failing, ATTEMPTS, NO_WAIT).await;
-
-        assert_eq!(status.detail.as_deref(), Some("보낼 수 없음"));
-        assert!(status.can_connect && status.can_open_app);
-        assert_eq!(failing.count("report"), 1);
-    }
-
-    #[tokio::test]
-    async fn connect_rereads_once_when_tailscale_was_removed_meanwhile() {
-        let removed = FakeDevice {
-            connect: Ok(ConnectRoute::NotInstalled),
-            ..device(&[vpn_off(), (false, false, false)])
-        };
-
-        let status = connect_and_wait(&removed, ATTEMPTS, NO_WAIT).await;
-
-        assert!(!status.installed && !status.can_connect && !status.can_open_app);
-        assert_eq!(removed.count("report"), 2);
-    }
-
-    #[tokio::test]
-    async fn opening_tailscale_reports_a_failure_as_open_failed() {
-        let store = FakeDevice {
-            open: Ok(Opened::Store),
-            ..device(&[vpn_off()])
-        };
-        let broken = FakeDevice {
-            open: Err("열 수 없음".into()),
-            ..device(&[vpn_off()])
-        };
-
-        assert_eq!(open_tailscale(&store).await, Ok(()));
-        assert_eq!(
-            open_tailscale(&broken).await,
-            Err(TailscaleControlError::OpenFailed("열 수 없음".into()))
-        );
-        assert_eq!(store.count("open") + broken.count("open"), 2);
-    }
-}
+mod tests;

@@ -23,10 +23,11 @@ fn tailscale(phase: TailscalePhase) -> TailscaleStatus {
     }
 }
 
-fn settings(lan_discovery: LanDiscovery) -> AppSettings {
+/// 그 플랫폼에서 아무것도 고르지 않은 설정에 같은 네트워크 검색만 바꾼 것.
+fn settings(platform: Platform, lan_discovery: LanDiscovery) -> AppSettings {
     AppSettings {
         lan_discovery,
-        ..AppSettings::default()
+        ..AppSettings::defaults_for(platform)
     }
 }
 
@@ -37,7 +38,7 @@ fn inputs<'a>(
 ) -> SetupInputs<'a> {
     SetupInputs {
         platform,
-        settings: settings(lan_discovery),
+        settings: settings(platform, lan_discovery),
         tailscale,
         mdns: None,
         mdns_found_host: false,
@@ -98,6 +99,7 @@ fn setup_status_json_matches_the_typescript_shape() {
             "onboardingSeen": false,
             "lanDiscovery": "ask",
             "viewerWindow": "fullscreen",
+            "pictureInPicture": true,
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -179,12 +181,15 @@ fn command_arguments_are_read_from_the_spec_names() {
 }
 
 #[test]
-fn new_viewer_windows_open_in_fullscreen_unless_the_user_chose_a_window() {
-    assert_eq!(ViewerWindowMode::default(), ViewerWindowMode::Fullscreen);
-    assert_eq!(
-        AppSettings::default().viewer_window,
-        ViewerWindowMode::Fullscreen
-    );
+fn status_of_a_user_who_never_chose_carries_the_platform_default_for_viewer_windows() {
+    // 화면은 플랫폼을 따지지 않고 이 값을 그대로 보인다.
+    let running = tailscale(TailscalePhase::Running);
+    let shown =
+        |platform| build_setup_status(&inputs(platform, LanDiscovery::Ask, &running)).viewer_window;
+    assert_eq!(shown(Platform::Macos), ViewerWindowMode::Fullscreen);
+    assert_eq!(shown(Platform::Windows), ViewerWindowMode::Window);
+    assert_eq!(shown(Platform::Linux), ViewerWindowMode::Window);
+    assert_eq!(shown(Platform::Android), ViewerWindowMode::Window);
 }
 
 #[test]
@@ -195,7 +200,7 @@ fn viewer_window_in_the_status_follows_the_stored_setting_on_every_platform() {
             let chosen = SetupInputs {
                 settings: AppSettings {
                     viewer_window: mode,
-                    ..AppSettings::default()
+                    ..AppSettings::defaults_for(platform)
                 },
                 ..inputs(platform, LanDiscovery::Ask, &running)
             };
@@ -205,6 +210,26 @@ fn viewer_window_in_the_status_follows_the_stored_setting_on_every_platform() {
                 "{platform:?}"
             );
         }
+    }
+}
+
+#[test]
+fn picture_in_picture_in_the_status_follows_the_setting_on_every_platform() {
+    let running = tailscale(TailscalePhase::Running);
+    for platform in ALL_PLATFORMS {
+        let untouched = build_setup_status(&inputs(platform, LanDiscovery::Ask, &running));
+        assert!(untouched.picture_in_picture, "{platform:?}");
+        let turned_off = SetupInputs {
+            settings: AppSettings {
+                picture_in_picture: false,
+                ..AppSettings::defaults_for(platform)
+            },
+            ..inputs(platform, LanDiscovery::Ask, &running)
+        };
+        assert!(
+            !build_setup_status(&turned_off).picture_in_picture,
+            "{platform:?}"
+        );
     }
 }
 
@@ -354,7 +379,7 @@ fn onboarding_seen_follows_the_stored_version() {
         settings: AppSettings {
             onboarding_seen_version: ONBOARDING_VERSION,
             lan_discovery: LanDiscovery::On,
-            ..AppSettings::default()
+            ..AppSettings::defaults_for(Platform::Macos)
         },
         ..inputs(Platform::Macos, LanDiscovery::Ask, &running)
     };
@@ -368,7 +393,7 @@ fn onboarding_seen_follows_the_stored_version() {
 #[test]
 fn inputs_from_a_report_notice_hosts_found_by_mdns() {
     let running = tailscale(TailscalePhase::Running);
-    let on = settings(LanDiscovery::On);
+    let on = settings(Platform::Macos, LanDiscovery::On);
 
     let none = SetupInputs::from_report(Platform::Macos, on, &running, None);
     assert_eq!(none.mdns, None);

@@ -17,10 +17,19 @@ fn tailscale(phase: TailscalePhase) -> TailscaleStatus {
     }
 }
 
+/// macOS 에서 아무것도 고르지 않은 설정에 같은 네트워크 검색만 바꾼 것.
 fn settings(lan_discovery: LanDiscovery) -> AppSettings {
     AppSettings {
         lan_discovery,
-        ..AppSettings::default()
+        ..AppSettings::defaults_for(Platform::Macos)
+    }
+}
+
+/// 이 빌드가 도는 플랫폼의 기본값이 아닌 쪽.
+fn other_than_default() -> ViewerWindowMode {
+    match ViewerWindowMode::default_for(Platform::current()) {
+        ViewerWindowMode::Fullscreen => ViewerWindowMode::Window,
+        ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
     }
 }
 
@@ -92,7 +101,7 @@ fn added_lan_host_is_written_to_the_settings_file() {
 fn first_run_on_macos_lists_every_item_without_guessing() {
     let status = assemble(
         Platform::Macos,
-        AppSettings::default(),
+        AppSettings::defaults_for(Platform::Macos),
         &tailscale(TailscalePhase::Running),
         None,
     );
@@ -103,6 +112,7 @@ fn first_run_on_macos_lists_every_item_without_guessing() {
             "onboardingSeen": false,
             "lanDiscovery": "ask",
             "viewerWindow": "fullscreen",
+            "pictureInPicture": true,
             "items": [
                 { "id": "tailscale", "state": "ok" },
                 { "id": "lanDiscovery", "state": "optional" },
@@ -148,7 +158,7 @@ fn tailscale_item_follows_the_tailscale_status() {
         state_of(
             &assemble(
                 Platform::Windows,
-                AppSettings::default(),
+                AppSettings::defaults_for(Platform::Windows),
                 &tailscale(phase),
                 None,
             ),
@@ -164,7 +174,7 @@ fn tailscale_item_follows_the_tailscale_status() {
 fn each_platform_gets_only_its_own_items() {
     let ts = tailscale(TailscalePhase::Running);
     let ids = |platform: Platform| -> Vec<SetupItemId> {
-        assemble(platform, AppSettings::default(), &ts, None)
+        assemble(platform, AppSettings::defaults_for(platform), &ts, None)
             .items
             .iter()
             .map(|item| item.id)
@@ -199,27 +209,71 @@ fn stored_settings_show_up_in_the_status() {
     );
 }
 
+/// 이 빌드가 도는 플랫폼에서 본 안내 화면의 상태.
+fn status_here(app: &TestApp) -> SetupStatus {
+    assemble(
+        Platform::current(),
+        app.state.app_settings(),
+        &tailscale(TailscalePhase::Running),
+        None,
+    )
+}
+
 #[test]
 fn viewer_window_choice_is_written_and_shows_up_in_the_status() {
     let app = TestApp::new();
-    let status_of = |app: &TestApp| {
-        assemble(
-            Platform::Macos,
-            app.state.app_settings(),
-            &tailscale(TailscalePhase::Running),
-            None,
-        )
-    };
-    // 고른 적이 없으면 전체 화면이다.
-    assert_eq!(status_of(&app).viewer_window, ViewerWindowMode::Fullscreen);
+    // 고른 적이 없으면 이 플랫폼의 기본값이다(macOS 만 전체 화면).
+    assert_eq!(
+        status_here(&app).viewer_window,
+        ViewerWindowMode::default_for(Platform::current())
+    );
+    let chosen = other_than_default();
 
-    store_viewer_window(&app.state, ViewerWindowMode::Window).expect("기록");
+    store_viewer_window(&app.state, chosen).expect("기록");
 
-    assert_eq!(status_of(&app).viewer_window, ViewerWindowMode::Window);
+    assert_eq!(status_here(&app).viewer_window, chosen);
     let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
-    assert_eq!(reloaded.settings().viewer_window, ViewerWindowMode::Window);
+    assert_eq!(reloaded.settings().viewer_window, chosen);
     // 다른 설정은 건드리지 않는다.
     assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Ask);
+    assert!(reloaded.settings().picture_in_picture);
+}
+
+#[test]
+fn picture_in_picture_choice_is_written_and_shows_up_in_the_status() {
+    let app = TestApp::new();
+    // 끄기 전까지 켜져 있다.
+    assert!(status_here(&app).picture_in_picture);
+
+    store_picture_in_picture(&app.state, false).expect("기록");
+
+    assert!(!status_here(&app).picture_in_picture);
+    let reloaded = SettingsStore::load(app.settings_path()).expect("다시 읽기");
+    assert!(!reloaded.settings().picture_in_picture);
+    // 다른 설정은 건드리지 않는다.
+    assert_eq!(reloaded.settings().lan_discovery, LanDiscovery::Ask);
+    assert_eq!(
+        reloaded.settings().viewer_window,
+        ViewerWindowMode::default_for(Platform::current())
+    );
+
+    store_picture_in_picture(&app.state, true).expect("기록");
+    assert!(status_here(&app).picture_in_picture);
+}
+
+#[test]
+fn picture_in_picture_choice_that_could_not_be_written_is_refused_and_keeps_the_old_value() {
+    let app = TestApp::new();
+    // 파일 자리에 폴더를 두면 쓰기가 실패한다.
+    std::fs::create_dir(app.settings_path()).expect("폴더 만들기");
+
+    let error = store_picture_in_picture(&app.state, false).expect_err("실패");
+
+    assert_eq!(
+        serde_json::to_value(&error).expect("직렬화")["code"],
+        "internal"
+    );
+    assert!(app.state.app_settings().picture_in_picture);
 }
 
 #[test]
@@ -228,7 +282,7 @@ fn viewer_window_choice_that_could_not_be_written_is_refused_and_keeps_the_old_v
     // 파일 자리에 폴더를 두면 쓰기가 실패한다.
     std::fs::create_dir(app.settings_path()).expect("폴더 만들기");
 
-    let error = store_viewer_window(&app.state, ViewerWindowMode::Window).expect_err("실패");
+    let error = store_viewer_window(&app.state, other_than_default()).expect_err("실패");
 
     assert_eq!(
         serde_json::to_value(&error).expect("직렬화")["code"],
@@ -236,6 +290,6 @@ fn viewer_window_choice_that_could_not_be_written_is_refused_and_keeps_the_old_v
     );
     assert_eq!(
         app.state.app_settings().viewer_window,
-        ViewerWindowMode::Fullscreen
+        ViewerWindowMode::default_for(Platform::current())
     );
 }

@@ -48,7 +48,7 @@ SOFTWARE.
 2. What is included
 -------------------
 
-  Rust crates          329
+  Rust crates          330
   npm packages           4
   Android libraries     10
   Other                  3
@@ -63,7 +63,7 @@ JetBrains and JSpecify annotations, Guava ListenableFuture and Error Prone annot
 are under the Apache License 2.0 as well.
 
 Components by licence:
-  MIT License (MIT)                                                        294
+  MIT License (MIT)                                                        295
   Apache License 2.0 (Apache-2.0)                                           19
   Unicode License v3 (Unicode-3.0)                                          19
   BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)                     6
@@ -1175,6 +1175,34 @@ Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
 
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+Applies to:
+  muda 0.22.3 - https://github.com/tauri-apps/muda
+  tray-icon 0.27.0 - https://github.com/tauri-apps/tray-icon
+--------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2834,33 +2862,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
---------------------------------------------------------------------------------
-Applies to:
-  muda 0.22.3 - https://github.com/tauri-apps/muda
---------------------------------------------------------------------------------
-
-MIT License
-
-Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 --------------------------------------------------------------------------------
 Applies to:
@@ -7140,7 +7141,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==== generation record (read by the project's staleness check) ====
 input: project https://github.com/banb3515/tailpilot
-input: Cargo.lock sha256:59b8fc90b84d95c3264c9f5644e70aa99c3b73403219e0d7683474bafb905064
+input: Cargo.lock sha256:004581dc83308bfcc3835b50ac1ec9f55738c4539b1e71de6caaaf3a90f3f8e7
 input: LICENSE sha256:6a2c71ed16c1ddce8dc6ba36f8ebaa2675ae61c6066b2c4275b3e0e73a60650a
 input: licenses/about.toml sha256:8480d90a90d46f20d9573fa88d47ba14c1e0dc32a0f0c28468a70e6e3f9fb291
 input: licenses/Apache-2.0.txt sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -7151,4 +7152,4 @@ input: npm @tauri-apps/api@2.13.0 react@19.3.1 react-dom@19.3.1 scheduler@0.28.0
 input: android androidx.activity:activity-ktx:1.10.1 androidx.appcompat:appcompat:1.7.1 androidx.lifecycle:lifecycle-process:2.10.0 androidx.webkit:webkit:1.14.0 com.google.android.material:material:1.12.0 org.jetbrains.kotlin:kotlin-stdlib:2.2.10
 input: cargo-about 0.9.3
 input: format 1
-body: sha256:261917928144f7e5f0ae53518e23f8344b2d0b8192f6a06b61bdd6098bba213b
+body: sha256:db2e9ca29b50fcdb40d5831861b95420e35343927283159cabfe3b910c8054d0

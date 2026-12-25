@@ -1,5 +1,6 @@
 package app.tailpilot
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -14,6 +15,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 
 class MainActivity : TauriActivity() {
   /** 지금 WebView 에 보이는 페이지. 시스템 막대 자리의 색을 여기에 맞춘다. */
@@ -24,6 +26,15 @@ class MainActivity : TauriActivity() {
 
   private lateinit var launcherBack: LauncherBack
 
+  /** 이 화면의 WebView. 작은 창(PIP)인 동안 멈추지 않게 하고, 페이지에 작은 창임을 알리는 데 쓴다. */
+  private var webView: WebView? = null
+
+  /** 원격 화면을 보다가 앱을 벗어나면 작은 창으로 남기는 쪽. 처음 쓸 때 만든다. */
+  private val pip by lazy { ViewerPip(this) }
+
+  /** 작은 창에서 나왔을 때 화면 전체로 돌아온 것인지 닫힌 것인지 가린다. */
+  private val pipLifecycle = PipLifecycle()
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -31,6 +42,33 @@ class MainActivity : TauriActivity() {
     launcherBack = LauncherBack(this)
     fitInsideSystemUi(findViewById(android.R.id.content))
     paintSystemBarArea()
+    // 시스템이 화면을 되살린 것이면 처음의 인텐트가 그대로 다시 온다. 그 요청은 이미 처리한 것이다.
+    if (savedInstanceState == null) forwardConnectRequest(intent)
+  }
+
+  /** 화면이 떠 있는 채로 앱 바로 가기를 누르면 그 인텐트가 여기로 온다(매니페스트의 `singleTask`). */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    forwardConnectRequest(intent)
+  }
+
+  /**
+   * 앱 바로 가기의 연결 요청이면 셸에 넘긴다. 셸이 아직 듣고 있지 않으면(앱을 막 켠 참) [events] 가 들고 있는다.
+   * 이 화면은 다른 앱에도 열려 있으므로 인텐트의 내용은 믿지 않는다. 읽을 수 없는 꾸러미는 버린다.
+   * 꾸러미를 풀다 나는 예외는 Android 13 부터 `BadParcelableException` 이고, 그 전에는 모르는 종류의 값을
+   * 만나면 그냥 `RuntimeException` 이다. 떠 있는 화면(보고 있던 원격 화면)이 그것으로 죽지 않게 둘 다 받는다.
+   */
+  private fun forwardConnectRequest(intent: Intent?) {
+    intent ?: return
+    val isFromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+    val extra =
+      try {
+        intent.getStringExtra(QuickShortcuts.EXTRA_DEVICE_ID)
+      } catch (_: RuntimeException) {
+        null
+      }
+    val deviceId = QuickShortcuts.requestedDevice(intent.action, extra, isFromHistory) ?: return
+    events.send(ShellEvent.Connect(deviceId))
   }
 
   override fun onDestroy() {
@@ -40,6 +78,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    this.webView = webView
     refuseLocalAddresses(webView)
     webView.setDownloadListener(ViewerDownloads(this, webView))
   }
@@ -60,7 +99,7 @@ class MainActivity : TauriActivity() {
   /** WebView 의 페이지가 바뀔 때마다 불린다(이동, 뒤로 가기, 주소만 바뀌는 경우 포함). */
   override fun onWebViewHistoryChanged(webView: WebView) {
     page = WebPage.of(webView.url)
-    keepScreenOn(page == WebPage.VIEWER)
+    updateKeepScreenOn()
     // 전체 화면은 호스트의 페이지에서만 쓴다. 목록 화면으로 돌아오면 시스템 막대를 되돌린다.
     if (page != WebPage.VIEWER) hideSystemBars(false)
     paintSystemBarArea()
@@ -70,8 +109,97 @@ class MainActivity : TauriActivity() {
       webView.clearHistory()
     }
     launcherBack.onPageChanged(webView, page)
+    pip.onPageChanged(page)
+    // 작은 창인 채로 호스트의 새 문서가 떴다(인증 뒤 이동 등). 새 문서는 작은 창인 줄 모른다.
+    if (pipLifecycle.isInPip) tellPageAboutPip(isInPip = true)
     // 뒤로 가기 처리(Tauri)가 위에서 정리한 기록을 보고 판단하도록 마지막에 넘긴다.
     super.onWebViewHistoryChanged(webView)
+  }
+
+  /**
+   * 셸이 작은 창(PIP)에 필요한 지금 상태를 알려 왔다(`TailscalePlugin.setPictureInPicture`): 호스트의 문서가
+   * 떴는가, 설정이 켜져 있는가, 원격 화면의 크기(모르면 0).
+   */
+  fun setPictureInPicture(isHostDocumentShown: Boolean, isSettingOn: Boolean, width: Int, height: Int) {
+    pip.onShellState(isHostDocumentShown, isSettingOn, width, height)
+  }
+
+  /** 사용자가 홈이나 최근 앱으로 벗어나려 한다. Android 11 까지는 여기서 작은 창으로 바꾼다([ViewerPip]). */
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    pip.onUserLeaveHint()
+  }
+
+  /**
+   * 작은 창이 되면 액티비티는 「멈춤」 상태가 되고, Tauri 의 화면 틀(`WryActivity`)은 그때 WebView 도 멈춘다.
+   * 멈춘 WebView 는 그리기를 그만두므로 작은 창에 굳은 그림만 남는다. 작은 창인 동안에는 다시 깨워 둔다.
+   * 작은 창 알림이 이보다 늦게 오는 기기에서는 [onPictureInPictureModeChanged] 가 깨운다.
+   */
+  override fun onPause() {
+    super.onPause()
+    if (isInPictureInPictureMode) webView?.onResume()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    pipLifecycle.onResumed()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (pipLifecycle.onStopped()) endViewerSession()
+  }
+
+  /**
+   * 작은 창이 되거나 작은 창에서 나왔다. 나온 것이 화면 전체로 키운 것인지 치운 것인지는 [PipLifecycle] 이 가린다.
+   *
+   * 키웠으면 앞서의 상태(숨긴 시스템 막대, 화면 켜 두기)로 돌아간다. 막대는 창이 바뀌는 사이에
+   * 다시 보일 수 있어 한 번 더 숨기고, 화면 켜 두기는 작은 창인 동안 풀어 두었다가 다시 건다.
+   * 치웠으면 원격 화면을 끝낸다([endViewerSession]).
+   */
+  override fun onPictureInPictureModeChanged(
+    isInPictureInPictureMode: Boolean,
+    newConfig: Configuration,
+  ) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    val state = lifecycle.currentState
+    val isStarted = state.isAtLeast(Lifecycle.State.STARTED)
+    val isResumed = state.isAtLeast(Lifecycle.State.RESUMED)
+    when (pipLifecycle.onModeChanged(isInPictureInPictureMode, isStarted, isResumed)) {
+      PipChange.ENTERED -> {
+        webView?.onResume()
+        tellPageAboutPip(isInPip = true)
+      }
+      PipChange.EXPANDED -> {
+        tellPageAboutPip(isInPip = false)
+        if (isViewerFullscreen) applySystemBarVisibility()
+      }
+      PipChange.CLOSED -> {
+        tellPageAboutPip(isInPip = false)
+        endViewerSession()
+      }
+      PipChange.NONE -> Unit
+    }
+    updateKeepScreenOn()
+  }
+
+  /**
+   * 호스트의 페이지(shim)에 작은 창이 됐는지 알린다. shim 은 그동안 원격 화면 위에 겹쳐 뜨는 것들을 가린다
+   * (`shim/README.md`). shim 이 없는 문서(목록 화면, 오류 화면)에서는 아무 일도 일어나지 않는다.
+   */
+  private fun tellPageAboutPip(isInPip: Boolean) {
+    if (page != WebPage.VIEWER) return
+    webView?.evaluateJavascript(if (isInPip) PIP_ENTERED_SCRIPT else PIP_LEFT_SCRIPT, null)
+  }
+
+  /**
+   * 사용자가 작은 창을 치웠다. 앱은 뒤에 남지만 원격 화면은 끝낸다. 셸이 목록 화면으로 되돌리면
+   * 호스트와의 연결도 끊긴다. 화면을 앞으로 가져오지 않는다.
+   */
+  private fun endViewerSession() {
+    // 작은 창인 동안 깨워 둔 WebView 를, 뒤에 있는 화면답게 다시 멈춘다.
+    webView?.onPause()
+    events.send(ShellEvent.PipClosed)
   }
 
   /**
@@ -185,10 +313,15 @@ class MainActivity : TauriActivity() {
     return night == Configuration.UI_MODE_NIGHT_YES
   }
 
+  /** 지금 페이지와 작은 창 여부에 맞춰 화면 켜 두기를 걸거나 푼다([PipPolicy.keepsScreenOn]). */
+  private fun updateKeepScreenOn() {
+    keepScreenOn(PipPolicy.keepsScreenOn(page, pipLifecycle.isInPip))
+  }
+
   /**
    * 호스트의 페이지를 보는 동안에는 손대지 않아도 화면이 꺼지지 않게 한다. 권한은 필요 없고,
-   * 목록 화면으로 돌아오거나 앱이 뒤로 가면 풀린다.
-   *
+   * 목록 화면으로 돌아오거나 앱이 뒤로 가거나 작은 창(PIP)이 되면 이 표시를 푼다.
+   * 영상이 나오는 작은 창은 그래도 화면을 켜 둔다(실제 기기에서 확인). 아래의 WebView 쪽 값이 남아서로 본다.
    * WebView 가 아니라 창에 건다. WebView(Chromium)는 영상 재생에 맞춰 자기 뷰의 `keepScreenOn` 을
    * 스스로 켜고 끈다. 같은 값을 우리가 켜 두면 재생이 멈출 때 같이 꺼진다(에뮬레이터에서 접속 코드
    * 화면이 뜬 지 10초 안에 풀리는 것을 확인했다). 창에 건 표시는 뷰의 값과 따로 남는다.
@@ -204,6 +337,17 @@ class MainActivity : TauriActivity() {
   internal companion object {
     /** 지금 떠 있는 화면. 플러그인이 창을 건드릴 때 여기서 찾는다([CurrentScreen]). */
     val current = CurrentScreen<MainActivity>()
+
+    /** 화면에서 생긴 일을 셸로 보내는 길. 플러그인이 듣는 쪽을 붙인다(`TailscalePlugin.setEventHandler`). */
+    val events = HeldEvents<ShellEvent>()
+
+    // shim 의 `window.__tailpilot.onPictureInPicture(on)` 을 부른다. 없으면 아무것도 하지 않는다.
+    private const val PIP_SCRIPT_HEAD =
+      "(function(){try{var t=window.__tailpilot;" +
+        "if(t&&typeof t.onPictureInPicture==='function')t.onPictureInPicture("
+    private const val PIP_SCRIPT_TAIL = ")}catch(e){}})()"
+    private const val PIP_ENTERED_SCRIPT = PIP_SCRIPT_HEAD + "true" + PIP_SCRIPT_TAIL
+    private const val PIP_LEFT_SCRIPT = PIP_SCRIPT_HEAD + "false" + PIP_SCRIPT_TAIL
 
     /** 시스템 막대 말고 앱 화면을 가리는 것들. */
     private val OCCUPIED_BESIDES_BARS =

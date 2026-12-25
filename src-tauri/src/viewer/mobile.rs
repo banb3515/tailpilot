@@ -36,6 +36,8 @@ pub fn open(
         state.viewers().end_open(MAIN_LABEL);
         return Err(CommandError::internal(err));
     }
+    // 새로 여는 호스트의 문서는 아직 뜨지 않았다. 떴다는 것은 그 문서의 shim 이 보고할 때 안다.
+    note_host_shown(app, false);
     watch_open(app, serial);
     Ok(())
 }
@@ -96,6 +98,46 @@ fn return_home(app: &AppHandle) -> CommandResult<()> {
 /// 부르는 쪽(`viewer_report`)이 먼저 [`caller_origin`] 으로 보고한 문서가 등록된 호스트의 것인지 확인한다.
 pub fn note_host_document(webview: &Webview) {
     webview.state::<AppState>().viewers().host_document_seen();
+    note_host_shown(webview.app_handle(), true);
+}
+
+/// `main` WebView 에 호스트의 문서가 떠 있는지를 Android 쪽에 맞춘다. 원격 화면을 보다가 앱을 벗어났을 때
+/// 작은 창(PIP)으로 남길지가 여기에 달렸다(8절). 목록 화면은 작은 창으로 남기지 않는다.
+#[cfg(target_os = "android")]
+fn note_host_shown(app: &AppHandle, shown: bool) {
+    if crate::android_bridge::set_host_shown(app, shown) {
+        sync_picture_in_picture(app);
+    }
+}
+
+/// iOS 는 대상 플랫폼이 아니라서 작은 창을 다루지 않는다.
+#[cfg(not(target_os = "android"))]
+fn note_host_shown(_app: &AppHandle, _shown: bool) {}
+
+/// 작은 창(PIP)에 쓰는 지금 상태를 Android 쪽에 알린다. 달라진 것이 없으면 아무것도 보내지 않는다.
+///
+/// 플러그인 호출은 화면(UI) 스레드에 일을 맡기고 답을 기다리므로, 부른 스레드를 붙잡지 않게 따로 돌린다.
+#[cfg(target_os = "android")]
+fn sync_picture_in_picture(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let read = |host_shown| picture_in_picture_state(&app, host_shown);
+        crate::android_bridge::sync_picture_in_picture(&app, read).await;
+    });
+}
+
+/// 설정(12절 `pictureInPicture`)과 `main` 이 맡은 장치의 원격 화면 크기를 읽어 상태를 만든다.
+#[cfg(target_os = "android")]
+fn picture_in_picture_state(app: &AppHandle, host_shown: bool) -> crate::android_bridge::PipState {
+    let state = app.state::<AppState>();
+    let viewer = {
+        let viewers = state.viewers();
+        viewers
+            .origin_of(MAIN_LABEL)
+            .and_then(|origin| viewers.aggregate(origin))
+    };
+    let enabled = state.app_settings().picture_in_picture;
+    crate::android_bridge::PipState::of(host_shown, enabled, viewer.as_ref())
 }
 
 /// 목록 화면의 `close_viewer`. `main` 이 그 장치로 가 있으면(가는 중 포함) 목록 화면으로 되돌린다.
@@ -160,7 +202,12 @@ async fn hide_system_bars(_app: &AppHandle, hide: bool) -> CommandResult<bool> {
 /// 데스크톱은 페이지가 다 떴을 때 알린다(`restore_fullscreen_state`). 모바일은 shim 이 상태를 보고할 때
 /// 알린다. 새 문서의 shim 은 뜨자마자 한 번 보고하고, 이미 아는 상태면 아무것도 하지 않으므로 보고마다
 /// 불러도 된다.
+///
+/// shim 의 보고가 기록에 반영된 바로 뒤에 불리는 자리이므로, Android 에서는 방금 반영된 원격 화면의 크기도
+/// 여기서 작은 창(PIP) 쪽에 맞춘다. 크기가 그대로면 아무것도 보내지 않는다.
 pub fn announce_fullscreen(webview: &Webview) {
+    #[cfg(target_os = "android")]
+    sync_picture_in_picture(webview.app_handle());
     let state = webview.state::<AppState>();
     let is_fullscreen = state.viewers().fullscreen(webview.label()) == Some(true);
     if !is_fullscreen {
@@ -185,6 +232,7 @@ pub fn main_shows_host(app: &AppHandle) -> bool {
 
 /// 목록 화면이 다시 떴을 때 남아 있는 Viewer 기록을 지우고, 진행 중이던 열기의 감시도 끝낸다.
 pub fn forget_viewer(app: &AppHandle) {
+    note_host_shown(app, false);
     let next = app.state::<AppState>().viewers().end_open(MAIN_LABEL);
     if let Some(next) = next {
         emit_state(app, &next);
