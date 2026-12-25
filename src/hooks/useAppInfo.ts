@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { appInfo } from '../lib/api';
-import { toCommandError } from '../lib/errors';
+import { isWithheld, toCommandError } from '../lib/errors';
 import type { AppInfo, CommandError } from '../lib/types';
 
 /** 앱 버전과 플랫폼. 한 번만 묻는다. 받기 전과 실패했을 때는 `null`. */
@@ -19,7 +19,9 @@ export function useAppInfo(onError: (error: CommandError) => void): AppInfo | nu
         if (active) setInfo(value);
       })
       .catch((error: unknown) => {
-        if (active) onErrorRef.current(toCommandError(error));
+        const failure = toCommandError(error);
+        // 화면이 시키지 않은 읽기다. 셸이 답을 싣지 않은 것까지 알림으로 띄우지 않는다.
+        if (active && !isWithheld(failure)) onErrorRef.current(failure);
       });
     return () => {
       active = false;

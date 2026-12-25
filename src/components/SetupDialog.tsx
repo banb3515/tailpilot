@@ -2,12 +2,13 @@ import { useRef } from 'react';
 import type { SetupControls } from '../hooks/useSetup';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
-import { setupFlavor, setupItemCopy } from '../lib/setupContent';
+import { hasViewerWindows, setupFlavor, setupItemCopy } from '../lib/setupContent';
 import type { SetupFlavor } from '../lib/setupContent';
 import type { SetupItem, SetupStatus } from '../lib/types';
 import { Dialog } from './Dialog';
 import { FieldError } from './FieldError';
 import { LanSetupItem, PermissionSetupItem, TailscaleSetupItem } from './SetupItems';
+import { ViewerWindowSetting } from './ViewerWindowSetting';
 import { Spinner } from './icons';
 
 type Props = {
@@ -52,12 +53,15 @@ function SetupItemView({ item, status, flavor, setup, tailscale, onOpenExternal 
 /**
  * 「시작하기 전에」 / 「권한 및 설정」. OS 권한 창이 설명 없이 뜨지 않도록, 무엇을 위해 언제 묻는지를 먼저 보여 준다.
  * (docs/ARCHITECTURE.md 12절) 언제든 닫을 수 있고, 닫아도 앱은 그대로 쓸 수 있다.
+ * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정(원격 화면 창을 여는 방식)도 둔다. 처음 실행 안내에는 넣지 않는다.
+ * 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
  */
 export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExternal, onClose }: Props) {
   const { t } = useI18n();
   const closeRef = useRef<HTMLButtonElement>(null);
   const { status } = setup;
   const flavor = status ? setupFlavor(status.platform) : null;
+  const showsViewerWindow = status !== null && !isFirstRun && hasViewerWindows(status.platform);
 
   return (
     <Dialog
@@ -79,6 +83,14 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
           </p>
         )}
         {!status && !setup.isLoading && <FieldError message={t('setup.loadFailed')} />}
+        {/* 설정은 권한 항목보다 위에 둔다. macOS 는 항목이 넷이라, 아래에 두면 스크롤해야 보인다. */}
+        {status && showsViewerWindow && (
+          <ViewerWindowSetting
+            mode={status.viewerWindow}
+            pending={setup.viewerWindowPending}
+            onChange={setup.changeViewerWindow}
+          />
+        )}
         {status && flavor && (
           <ol className="setup-items">
             {status.items.map((item) => (

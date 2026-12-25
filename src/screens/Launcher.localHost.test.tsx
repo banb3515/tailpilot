@@ -4,7 +4,7 @@ import { COMMANDS } from '../lib/backend';
 import type { LocalHostStatus } from '../lib/types';
 import { createDeferred } from '../test/fakeBackend';
 import type { FakeBackend } from '../test/fakeBackend';
-import { TEST_APP_INFO, makeDevice, makeLocalHostStatus, makeReport } from '../test/factories';
+import { TEST_APP_INFO, makeDevice, makeLocalHostStatus, makeReport, makeTailscaleStatus } from '../test/factories';
 import { renderApp } from '../test/renderApp';
 
 const desk = makeDevice({ name: 'Desk iMac' });
@@ -36,6 +36,11 @@ function renderHost(status: Partial<LocalHostStatus>, configure?: (backend: Fake
 const card = () => within(screen.getByRole('region', { name: '이 기기' }));
 const findCard = async () => within(await screen.findByRole('region', { name: '이 기기' }));
 const onWindows = (backend: FakeBackend) => backend.on(COMMANDS.appInfo, () => ({ ...TEST_APP_INFO, platform: 'windows' }));
+/** Tailscale 이 꺼져 있으면 이 기기의 tailnet 이름을 알 수 없어, 셸이 호스트의 준비 상태를 읽지 못한다. */
+const withTailscaleOff = (backend: FakeBackend) =>
+  backend.on(COMMANDS.tailscaleStatus, () => makeTailscaleStatus({ phase: 'stopped', canConnect: true }));
+/** 화면 읽기 프로그램에 들려주는 보이지 않는 줄. */
+const liveRegion = () => screen.getAllByRole('status').find((region) => region.classList.contains('visually-hidden'));
 
 describe('this device: hidden states', () => {
   it('is not shown where a TailRemote host cannot exist', async () => {
@@ -187,6 +192,23 @@ describe('this device: stopped and starting', () => {
     expect(region.getByRole('button', { name: 'TailRemote 시작' })).toBeInTheDocument();
   });
 
+  it('does not call a start failed, or show the text of the shell, when only the reply was withheld', async () => {
+    const message = '화면이 바뀌어 결과를 전달하지 않습니다';
+    const { backend, user } = renderHost({ phase: 'stopped' }, (fake) =>
+      fake.on(COMMANDS.localHostStart, () => Promise.reject({ code: 'withheld', message })),
+    );
+    const region = await findCard();
+    const readsBefore = backend.callsTo(COMMANDS.localHostStatus).length;
+
+    await user.click(region.getByRole('button', { name: 'TailRemote 시작' }));
+
+    // 답을 받지 못했으므로 상태를 직접 다시 읽는다. 실패했는지는 그 상태가 말한다.
+    await waitFor(() => expect(backend.callsTo(COMMANDS.localHostStatus).length).toBeGreaterThan(readsBefore));
+    expect(await region.findByRole('button', { name: 'TailRemote 시작' })).toBeInTheDocument();
+    expect(region.queryByRole('alert')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(message);
+  });
+
   it('says in Korean that the administrator approval was cancelled', async () => {
     const message = 'Error: Administrator approval was cancelled while starting the TailRemote service.';
     const { user } = renderHost({ phase: 'stopped', needsAdminApproval: true }, (fake) =>
@@ -306,6 +328,81 @@ describe('this device: running and needsAttention', () => {
     await user.click(region.getByRole('button', { name: 'TailRemote 열기' }));
 
     expect(backend.callsTo(COMMANDS.localHostOpen)).toHaveLength(1);
+  });
+
+  it('calls a host whose readiness was not read "running", not "ready", and says why while Tailscale is off', async () => {
+    renderHost({ phase: 'running', version: '2.4.0', readinessChecked: false }, withTailscaleOff);
+    const region = await findCard();
+
+    expect(await region.findByText('실행 중')).toBeInTheDocument();
+    expect(region.queryByText('준비됨')).not.toBeInTheDocument();
+    expect(region.getByText('TailRemote 2.4.0')).toBeInTheDocument();
+    expect(await region.findByText('Tailscale 이 연결되면 준비 상태를 확인합니다.')).toBeInTheDocument();
+    // 호스트 쪽에서 손볼 것은 없다. 연결은 위쪽 Tailscale 줄에서 한다.
+    expect(region.queryByRole('button')).not.toBeInTheDocument();
+    expect(region.queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it('gives no reason for the missing check while Tailscale is connected, because it will be read on the next round', async () => {
+    renderHost({ phase: 'running', version: '2.4.0', readinessChecked: false });
+    const region = await findCard();
+
+    expect(await region.findByText('실행 중')).toBeInTheDocument();
+    expect(region.queryByText('준비됨')).not.toBeInTheDocument();
+    await screen.findByText('Tailscale 연결됨');
+    expect(region.queryByText('Tailscale 이 연결되면 준비 상태를 확인합니다.')).not.toBeInTheDocument();
+  });
+
+  it('turns "running" into "ready" once the readiness was read', async () => {
+    const { user, host } = renderHost({ phase: 'running', readinessChecked: false }, withTailscaleOff);
+    const region = await findCard();
+    expect(await region.findByText('실행 중')).toBeInTheDocument();
+
+    host.become(makeLocalHostStatus({ phase: 'running', readinessChecked: true }));
+    await user.click(screen.getByRole('button', { name: '새로 고침' }));
+
+    expect(await region.findByText('준비됨')).toBeInTheDocument();
+    expect(region.queryByText('Tailscale 이 연결되면 준비 상태를 확인합니다.')).not.toBeInTheDocument();
+  });
+
+  it('says in English that the host is running, with the same reason', async () => {
+    const host = makeLocalHostStatus({ phase: 'running', readinessChecked: false });
+    renderApp({
+      locale: 'en',
+      configure: (backend) => withTailscaleOff(backend).on(COMMANDS.localHostStatus, () => host),
+    });
+    const region = within(await screen.findByRole('region', { name: 'This device' }));
+
+    expect(await region.findByText('Running')).toBeInTheDocument();
+    expect(region.queryByText('Ready')).not.toBeInTheDocument();
+    expect(await region.findByText('Readiness is checked once Tailscale is connected.')).toBeInTheDocument();
+  });
+
+  it('announces a start that ends unchecked as running, never as ready', async () => {
+    const { user } = renderHost({ phase: 'stopped' }, (fake, host) =>
+      withTailscaleOff(fake).on(COMMANDS.localHostStart, () =>
+        host.become(makeLocalHostStatus({ phase: 'running', readinessChecked: false })),
+      ),
+    );
+    const region = await findCard();
+
+    await user.click(region.getByRole('button', { name: 'TailRemote 시작' }));
+
+    expect(await region.findByText('실행 중')).toBeInTheDocument();
+    await waitFor(() => expect(liveRegion()).toHaveTextContent('이 기기의 TailRemote 가 실행 중입니다.'));
+    expect(liveRegion()).not.toHaveTextContent('준비됐습니다');
+    expect(region.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('announces a start that ends checked as ready', async () => {
+    const { user } = renderHost({ phase: 'stopped' }, (fake, host) =>
+      fake.on(COMMANDS.localHostStart, () => host.become(makeLocalHostStatus({ phase: 'running' }))),
+    );
+    const region = await findCard();
+
+    await user.click(region.getByRole('button', { name: 'TailRemote 시작' }));
+
+    await waitFor(() => expect(liveRegion()).toHaveTextContent('이 기기의 TailRemote 가 준비됐습니다.'));
   });
 
   it('forgets an old start failure once the host has been seen running', async () => {

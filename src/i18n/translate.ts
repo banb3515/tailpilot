@@ -42,3 +42,16 @@ export function createTranslator(dictionary: Partial<Messages>, fallback: Partia
 export function translatorFor(locale: Locale): Translate {
   return createTranslator(DICTIONARIES[locale]);
 }
+
+/**
+ * 화면 언어와 그 언어의 문구 찾기.
+ * 문구를 고르는 일만 하는 함수는 `t` 만 받는다. 셸이 준 글을 이 언어의 화면에 내도 되는지까지 가려야 하는 함수가 이것을 받는다.
+ */
+export interface I18n {
+  locale: Locale;
+  t: Translate;
+}
+
+export function i18nFor(locale: Locale): I18n {
+  return { locale, t: translatorFor(locale) };
+}

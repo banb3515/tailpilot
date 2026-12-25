@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import { ko } from '../i18n/ko';
-import { lanNoteKey, lanRequestLabel, permissionNoteKey, setupFlavor, setupItemCopy } from './setupContent';
+import {
+  hasViewerWindows,
+  lanNoteKey,
+  lanRequestLabel,
+  permissionNoteKey,
+  setupFlavor,
+  setupItemCopy,
+} from './setupContent';
 import type { SetupItemCopy } from './setupContent';
 import type { SetupItemId } from './types';
 
@@ -20,6 +27,17 @@ describe('setupFlavor', () => {
     expect(setupFlavor('android')).toBe('android');
     expect(setupFlavor('linux')).toBe('other');
     expect(setupFlavor('ios')).toBe('other');
+  });
+});
+
+describe('hasViewerWindows', () => {
+  it('is true only where each device opens in a window of its own', () => {
+    expect(hasViewerWindows('macos')).toBe(true);
+    expect(hasViewerWindows('windows')).toBe(true);
+    expect(hasViewerWindows('linux')).toBe(true);
+    // 모바일은 WebView 하나가 목록과 원격 화면을 오간다. 창을 여는 방식을 고를 것이 없다.
+    expect(hasViewerWindows('android')).toBe(false);
+    expect(hasViewerWindows('ios')).toBe(false);
   });
 });
 

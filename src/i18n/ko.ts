@@ -76,6 +76,8 @@ export const ko: Messages = {
   'localHost.adminHint': 'Windows 에서 관리자 승인을 요청할 수 있습니다.',
   'localHost.running': '준비됨',
   'localHost.runningWithIssues': '실행 중',
+  'localHost.runningUnchecked': '실행 중',
+  'localHost.uncheckedHint': 'Tailscale 이 연결되면 준비 상태를 확인합니다.',
   'localHost.version': 'TailRemote {version}',
   'localHost.needsAttention': '설정 필요',
   'localHost.open': 'TailRemote 열기',
@@ -125,6 +127,8 @@ export const ko: Messages = {
   'menu.copyAddress': '주소 복사',
   'menu.remove': '목록에서 삭제…',
   'menu.disconnect': '연결 끊기',
+  // 모바일: 창 없이 남은 「연결 실패」 표시를 지운다 (7절 「열기 감시」)
+  'menu.clearFailure': '연결 실패 표시 지우기',
 
   'displays.title': '모니터 선택',
   'displays.loading': '모니터 목록을 불러오는 중…',
@@ -161,6 +165,7 @@ export const ko: Messages = {
   'error.notTailRemote': '응답은 왔지만 TailRemote 호스트가 아닙니다. 그 장치에서 TailRemote 가 실행 중인지 확인하세요.',
   'error.notFound': '장치를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.',
   'error.internal': '문제가 생겼습니다. 잠시 뒤 다시 시도하세요.',
+  'error.withheld': '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다. 잠시 뒤 다시 시도하세요.',
   'error.detail': '자세히: {message}',
 
   'empty.searching.title': '장치를 찾는 중입니다',
@@ -251,6 +256,13 @@ export const ko: Messages = {
   'setup.paste.fix': '붙여넣기가 안 되면 아래 경로에서 TailPilot 을 「허용」으로 바꿉니다.',
   'setup.paste.path': '시스템 설정 > 개인정보 보호 및 보안 > 다른 앱에서 붙여넣기',
 
+  // 원격 화면 창을 여는 방식 (12절, 데스크톱)
+  'setup.viewerWindow.title': '원격 화면 창',
+  'setup.viewerWindow.fullscreen': '전체 화면으로 열기',
+  'setup.viewerWindow.window': '창으로 열기',
+  'setup.viewerWindow.hint': '다음에 여는 창부터 적용됩니다.',
+  'setup.viewerWindow.changeFailed': '원격 화면 창 설정을 바꾸지 못했습니다.',
+
   'setup.android.lanNote':
     'LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다. 권한은 필요 없습니다. 모바일 데이터에서는 열리지 않습니다.',
 
@@ -267,7 +279,9 @@ export const ko: Messages = {
   'live.done': '장치 {count}대를 찾았습니다. 연결 가능 {online}대.',
   'live.failed': '장치를 찾지 못했습니다.',
   'live.added': '{name} 장치를 추가했습니다.',
+  'live.connecting': '{name}에 연결하는 중입니다.',
   'live.localHost.ready': '이 기기의 TailRemote 가 준비됐습니다.',
+  'live.localHost.running': '이 기기의 TailRemote 가 실행 중입니다.',
   'live.localHost.attention': '이 기기의 TailRemote 가 실행 중이지만 확인할 것이 있습니다.',
 
   'toast.copied': '주소를 복사했습니다',

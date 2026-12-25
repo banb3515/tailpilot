@@ -72,7 +72,7 @@ export interface AppInfo {
 }
 
 export interface CommandError {
-  code: 'invalidAddress' | 'invalidToken' | 'unreachable' | 'notTailRemote' | 'notFound' | 'internal';
+  code: 'invalidAddress' | 'invalidToken' | 'unreachable' | 'notTailRemote' | 'notFound' | 'internal' | 'withheld';
   message: string;
 }
 
@@ -129,6 +129,7 @@ export interface LocalHostStatus {
   phase: LocalHostPhase;
   version: string | null;
   issues: LocalHostIssue[];
+  readinessChecked: boolean;    // 거짓이면 `running` 은 「떠 있다」는 뜻일 뿐이다. 준비됐는지는 읽지 못했다
   needsAdminApproval: boolean;  // Windows: 시작할 때 관리자 승인 창이 뜰 수 있다
   downloadUrl: string;          // 설치 안내 주소(https)
 }
@@ -136,6 +137,7 @@ export interface LocalHostStatus {
 // ── 12절: 권한과 설정 안내 ──
 
 export type LanDiscovery = 'ask' | 'on' | 'off';
+export type ViewerWindowMode = 'fullscreen' | 'window';
 export type SetupItemId = 'tailscale' | 'lanDiscovery' | 'downloads' | 'paste';
 export type SetupState = 'ok' | 'needed' | 'optional' | 'denied' | 'unknown';
 export type SettingsTarget = 'localNetwork' | 'filesAndFolders' | 'paste' | 'firewallApps' | 'appDetails' | 'vpn';
@@ -146,5 +148,6 @@ export interface SetupStatus {
   platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
   onboardingSeen: boolean;
   lanDiscovery: LanDiscovery;
+  viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 모바일에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }

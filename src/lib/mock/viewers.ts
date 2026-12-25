@@ -1,4 +1,7 @@
 // 가짜 Viewer 창. 창은 실제로 열지 않고 `viewer://state` 로 나갈 상태만 흉내 낸다.
+//
+// 모바일(창이 하나)에서 `failed` 는 창이 아니라 포기한 열기가 남긴 표시다(docs/ARCHITECTURE.md 7절 「열기 감시」).
+// 그 장치를 다시 열면 새로 연결하고, 어느 장치든 새로 열면 표시는 지워진다.
 
 import { commandError } from '../errors';
 import type { DisplayInfo, ViewerPhase, ViewerState } from '../types';
@@ -18,7 +21,7 @@ function viewerTitle(host: MockHost, display: DisplayInfo | null, named: boolean
   return [...parts, VIEWER_TITLE_SUFFIX].join(' · ');
 }
 
-function baseState(host: MockHost, phase: ViewerPhase, title: string): ViewerState {
+function baseState(host: MockHost, phase: ViewerPhase, title: string | null): ViewerState {
   return { id: host.device.id, phase, title, codec: null, width: null, height: null, fps: null };
 }
 
@@ -40,11 +43,23 @@ export class MockViewers {
   constructor(
     private readonly emit: (state: ViewerState) => void,
     private readonly delay: (ms: number) => Promise<void>,
+    /** 창이 하나뿐인 모바일인가. */
+    private readonly isSingleWindow: boolean,
   ) {}
 
   seedConnected(host: MockHost): void {
     const display = primaryDisplay(host);
     this.states.set(host.device.id, connectedState(host, display, viewerTitle(host, display, false)));
+  }
+
+  /** 포기한 열기가 남긴 「연결 실패」 표시. 셸의 것과 같이 제목이 없다. */
+  seedFailedOpen(host: MockHost): void {
+    this.states.set(host.device.id, baseState(host, 'failed', null));
+  }
+
+  /** 호스트의 페이지가 화면을 차지했거나 차지하려는 중인가. 모바일에 남은 「연결 실패」 표시는 페이지가 아니다. */
+  hasHostPage(): boolean {
+    return [...this.states.values()].some((state) => !this.isFailedMark(state));
   }
 
   list(): ViewerState[] {
@@ -59,9 +74,13 @@ export class MockViewers {
     return ids;
   }
 
-  /** 이미 창이 있고 모니터를 따로 고르지 않았으면 「앞으로 가져오기」라서 상태는 그대로다. */
+  /**
+   * 이미 창이 있고 모니터를 따로 고르지 않았으면 「앞으로 가져오기」라서 상태는 그대로다.
+   * 모바일에 남은 실패 표시는 창이 아니다. 먼저 지우므로 그 장치는 새로 열린다.
+   */
   async open(host: MockHost, displayId: string | null): Promise<void> {
     const id = host.device.id;
+    this.dropFailedMarks();
     if (this.states.has(id) && !displayId) return;
 
     const display = displayId
@@ -87,6 +106,17 @@ export class MockViewers {
   /** 계정을 바꿔 tailnet 이 달라지면 열려 있던 창이 모두 끊긴다. */
   async closeAll(): Promise<void> {
     for (const id of [...this.states.keys()]) await this.close(id);
+  }
+
+  private isFailedMark(state: ViewerState): boolean {
+    return this.isSingleWindow && state.phase === 'failed';
+  }
+
+  /** 셸은 새 열기를 시작하면서 남아 있던 표시를 말없이 지운다. 목록 화면은 다시 뜰 때 그것을 알게 된다. */
+  private dropFailedMarks(): void {
+    for (const state of [...this.states.values()]) {
+      if (this.isFailedMark(state)) this.states.delete(state.id);
+    }
   }
 
   private publish(state: ViewerState): void {

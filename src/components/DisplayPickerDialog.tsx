@@ -61,7 +61,8 @@ function hostSummary(t: Translate, details: HostDetails): string {
 
 /** `host_details` 로 모니터 목록을 받아 고르게 한다. 고르면 그 모니터로 Viewer 를 연다. */
 export function DisplayPickerDialog({ device, onClose, onChoose }: Props) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -103,7 +104,7 @@ export function DisplayPickerDialog({ device, onClose, onChoose }: Props) {
           </p>
         )}
         {state.status === 'failed' && (
-          <FieldError message={errorMessage(t, state.error)} detail={errorDetail(t, state.error)} />
+          <FieldError message={errorMessage(t, state.error)} detail={errorDetail(i18n, state.error)} />
         )}
         {hasNoDisplays && (
           <p className="dialog__text" role="status">

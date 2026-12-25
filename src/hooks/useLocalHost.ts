@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { localHostOpen, localHostStart, localHostStatus } from '../lib/api';
-import { toCommandError } from '../lib/errors';
+import { isWithheld, toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
 import type { LocalHostStatus } from '../lib/types';
 import { usePolledStatus } from './usePolledStatus';
@@ -73,8 +73,10 @@ export function useLocalHost(dependencies: Dependencies): LocalHostControls {
       setStartFailure(failureOf(next));
       latest.current.onStarted(next);
     } catch (caught: unknown) {
-      // 호스트가 준 오류 문구를 그대로 보여 준다. 무엇이 막혔는지 알 수 있는 유일한 단서다.
-      setStartFailure({ detail: toCommandError(caught).message || null });
+      const failure = toCommandError(caught);
+      // 셸이 답을 싣지 않았을 뿐이면 켜지 못한 것이 아니다. 실패라고 하지 않고, 다시 읽은 상태가 말하게 둔다.
+      // 그 밖에는 호스트가 준 오류 문구를 그대로 보여 준다. 무엇이 막혔는지 알 수 있는 유일한 단서다.
+      if (!isWithheld(failure)) setStartFailure({ detail: failure.message || null });
       reload();
     } finally {
       isStartRunning.current = false;

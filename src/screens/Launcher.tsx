@@ -30,6 +30,7 @@ import type { Device, LocalHostStatus, TailscaleAccount, TailscaleStatus } from 
 import { LauncherDialogs } from './LauncherDialogs';
 import { useLauncherCommands } from './useLauncherCommands';
 import { useLauncherDialogs } from './useLauncherDialogs';
+import { useOpenViewer } from './useOpenViewer';
 import { useSetupGuide } from './useSetupGuide';
 
 /** 사용자가 시킨 일이 끝난 뒤의 상태를 말로 옮길 때의 조건. 읽는 중도 아니고, 오래 기다린 것도 아니다. */
@@ -37,17 +38,25 @@ const SETTLED = { isLoading: false, isStartingLong: false };
 
 /** 첫 화면: 이 기기의 Tailscale 상태, 연결할 수 있는 장치 목록, 이 기기의 TailRemote 호스트. */
 export function Launcher() {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const { toast, showToast, dismissToast } = useToast();
   const reportError = useCallback<ReportError>(
-    (error, summaryKey) => showToast(describeFailure(t, error, summaryKey), 'danger'),
-    [showToast, t],
+    (error, summaryKey) => showToast(describeFailure(i18n, error, summaryKey), 'danger'),
+    [showToast, i18n],
   );
 
   const { state, refresh, applyEdit, cycle } = useDiscovery();
-  const viewers = useViewers(reportError);
   const appInfo = useAppInfo(reportError);
   const { message: liveMessage, markManual, announce } = useDiscoveryAnnouncement(state, t);
+  // 모바일은 창이 하나라서, 「연결」을 누른 뒤의 「연결 중」을 목록 화면이 스스로 보이고 말로도 한 번 알린다.
+  const isMobile = appInfo?.mobile ?? false;
+  const announceConnecting = useCallback(
+    (device: Device) => announce(t('live.connecting', { name: device.name })),
+    [announce, t],
+  );
+  const opener = useOpenViewer({ isMobile, reportError, onConnecting: announceConnecting });
+  const viewers = useViewers(reportError, opener.handleViewerState);
   const commands = useLauncherCommands({ t, reportError, showToast });
   const { highlightedId, revealDevice } = useRevealDevice(state.devices);
   // 방금 바꾼 것(연결, 계정, 같은 네트워크 검색)이 결과에 담기도록, 돌고 있는 탐색이 있으면 끝난 뒤 한 번 더 돌린다.
@@ -70,7 +79,7 @@ export function Launcher() {
   const dialogs = useLauncherDialogs({
     applyEdit,
     refresh,
-    connect: commands.connect,
+    connect: opener.connect,
     hasViewer: (id: string) => viewers.has(id),
     onAdded: (device: Device) => {
       revealDevice(device.id);
@@ -133,8 +142,9 @@ export function Launcher() {
     onOpenExternal: commands.openLink,
   };
   const platform = appInfo?.platform ?? null;
+  const tailscalePhase = tailscale.status?.phase ?? null;
   // Tailscale 상태 줄이 실제 상태를 보여 주는 동안에는, 같은 내용의 알림을 목록 쪽에서 되풀이하지 않는다.
-  const status = deriveScreenStatus(state, { tailscalePhase: tailscale.status?.phase ?? null });
+  const status = deriveScreenStatus(state, { tailscalePhase });
 
   return (
     <>
@@ -164,13 +174,20 @@ export function Launcher() {
               <DeviceList
                 groups={groupDevices(state.devices)}
                 viewers={viewers}
+                pendingId={opener.pendingId}
+                isMobile={isMobile}
                 highlightedId={highlightedId}
                 actions={deviceActions}
               />
             )}
           </div>
         </main>
-        <LocalHostCard localHost={localHost} platform={platform} onOpenExternal={commands.openLink} />
+        <LocalHostCard
+          localHost={localHost}
+          platform={platform}
+          tailscalePhase={tailscalePhase}
+          onOpenExternal={commands.openLink}
+        />
         <Footer appInfo={appInfo} onOpenSetup={openSetup} />
       </div>
 

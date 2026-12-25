@@ -469,6 +469,198 @@ describe('local host commands', () => {
 
     expect(unverified.phase).toBe('running');
     expect(unverified.issues).toEqual([{ kind: 'tailscale', detail: null }]);
+    expect(unverified.readinessChecked).toBe(false);
+  });
+
+  it('has a running host whose readiness was never asked for, without any problem attached', async () => {
+    const unchecked = await hostStatus(withHost('unchecked'));
+
+    expect(unchecked).toMatchObject({ phase: 'running', issues: [], readinessChecked: false, version: '2.4.0' });
+  });
+
+  it('says in every state whether the readiness was checked, and leaves nothing to check when the host is down', async () => {
+    for (const preset of ['unsupported', 'notInstalled', 'stopped', 'admin', 'starting', 'needsAttention', 'failing'] as const) {
+      expect((await hostStatus(withHost(preset))).readinessChecked, preset).toBe(true);
+    }
+    expect((await hostStatus(withHost('running'))).readinessChecked).toBe(true);
+  });
+
+  it('cannot check a running host while Tailscale is off, and checks it once Tailscale connects', async () => {
+    // 준비 상태는 이 기기의 tailnet 이름으로 읽는다. Tailscale 이 꺼져 있으면 그 이름을 모른다.
+    const backend = createMockBackend('default', { timeScale: 0, overrides: { tailscale: 'stopped', localHost: 'running' } });
+    expect(await hostStatus(backend)).toMatchObject({ phase: 'running', issues: [], readinessChecked: false });
+
+    await backend.invoke(COMMANDS.tailscaleConnect);
+
+    expect(await hostStatus(backend)).toMatchObject({ phase: 'running', readinessChecked: true });
+  });
+
+  it('ends a start as running but unchecked while Tailscale is off', async () => {
+    const backend = createMockBackend('default', { timeScale: 0, overrides: { tailscale: 'stopped' } });
+
+    const started = await backend.invoke<LocalHostStatus>(COMMANDS.localHostStart);
+
+    expect(started).toMatchObject({ phase: 'running', readinessChecked: false });
+    await expect(instant().invoke<LocalHostStatus>(COMMANDS.localHostStart)).resolves.toMatchObject({
+      phase: 'running',
+      readinessChecked: true,
+    });
+  });
+});
+
+describe('replies withheld while a device is being opened on android', () => {
+  const WITHHELD = { code: 'withheld', message: expect.any(String) };
+  const opening = () => instant('android-opening');
+
+  it('answers normally until a device is opened', async () => {
+    const backend = opening();
+
+    const report = await refresh(backend);
+
+    expect(report.devices.length).toBeGreaterThan(0);
+    await expect(backend.invoke(COMMANDS.getDevices)).resolves.toEqual(report);
+    await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ platform: 'android' });
+  });
+
+  it('withholds the replies that belong to the list screen once a device is opened', async () => {
+    const backend = opening();
+    const report = await refresh(backend);
+    const id = report.devices[0].id;
+
+    await backend.invoke(COMMANDS.openViewer, { id });
+
+    await expect(refresh(backend)).rejects.toEqual(WITHHELD);
+    await expect(backend.invoke(COMMANDS.getDevices)).rejects.toEqual(WITHHELD);
+    await expect(backend.invoke(COMMANDS.hostDetails, { id })).rejects.toEqual(WITHHELD);
+    await expect(backend.invoke(COMMANDS.addHost, { input: 'down.tail1234.ts.net' })).rejects.toEqual(WITHHELD);
+    // 답만 싣지 않을 뿐 명령은 끝까지 돈다. 나머지 명령은 그대로 답한다.
+    await expect(backend.invoke(COMMANDS.addHost, { input: LAN_ID })).rejects.toEqual(WITHHELD);
+    await expect(backend.invoke(COMMANDS.listViewers)).resolves.toHaveLength(1);
+    await expect(backend.invoke<TailscaleStatus>(COMMANDS.tailscaleStatus)).resolves.toHaveProperty('phase');
+  });
+
+  it('sends no discovery updates to the list screen meanwhile, and keeps the result for later', async () => {
+    const backend = opening();
+    const id = (await refresh(backend)).devices[0].id;
+    await backend.invoke(COMMANDS.openViewer, { id });
+    const updates = await collect<DiscoveryReport>(backend, EVENTS.discoveryUpdate);
+
+    await expect(refresh(backend)).rejects.toEqual(WITHHELD);
+    expect(updates).toEqual([]);
+
+    await backend.invoke(COMMANDS.closeViewer, { id });
+
+    await expect(backend.invoke<DiscoveryReport | null>(COMMANDS.getDevices)).resolves.toMatchObject({ complete: true });
+    await expect(refresh(backend)).resolves.toMatchObject({ complete: true });
+    expect(updates.length).toBeGreaterThan(0);
+  });
+
+  it('is the only scenario that withholds: the plain android one keeps answering', async () => {
+    const backend = instant('android');
+    const id = (await refresh(backend)).devices[0].id;
+
+    await backend.invoke(COMMANDS.openViewer, { id });
+
+    await expect(refresh(backend)).resolves.toMatchObject({ complete: true });
+  });
+
+  it('sends no viewer state to the list screen meanwhile either: the row has to show the wait by itself', async () => {
+    const backend = opening();
+    const id = (await refresh(backend)).devices[0].id;
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+
+    await backend.invoke(COMMANDS.openViewer, { id });
+    await vi.waitFor(async () =>
+      expect(await backend.invoke<ViewerState[]>(COMMANDS.listViewers)).toEqual([expect.objectContaining({ id, phase: 'connected' })]),
+    );
+
+    expect(states).toEqual([]);
+
+    await backend.invoke(COMMANDS.closeViewer, { id });
+
+    expect(states).toEqual([expect.objectContaining({ id, phase: 'closed' })]);
+  });
+});
+
+describe('the failure mark a given-up open leaves on android', () => {
+  const WITHHELD = { code: 'withheld', message: expect.any(String) };
+  const failed = () => instant('android-failed');
+  const viewersOf = (backend: Backend) => backend.invoke<ViewerState[]>(COMMANDS.listViewers);
+
+  async function markedDevice(backend: Backend): Promise<Device> {
+    const [mark] = await viewersOf(backend);
+    const device = (await refresh(backend)).devices.find((candidate) => candidate.id === mark.id);
+    if (!device) throw new Error('the marked device is not in the list');
+    return device;
+  }
+
+  it('starts with one failed viewer, on a device whose name is as long as a host name can be', async () => {
+    const backend = failed();
+
+    await expect(viewersOf(backend)).resolves.toEqual([expect.objectContaining({ phase: 'failed', codec: null })]);
+    const device = await markedDevice(backend);
+    expect(device.name).toHaveLength(100);
+    expect(device.status).toBe('online');
+    await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ platform: 'android', mobile: true });
+  });
+
+  it('keeps answering while only the mark is left: no host page is on screen', async () => {
+    const backend = failed();
+    const updates = await collect<DiscoveryReport>(backend, EVENTS.discoveryUpdate);
+
+    await expect(refresh(backend)).resolves.toMatchObject({ complete: true });
+    await expect(backend.invoke(COMMANDS.getDevices)).resolves.toMatchObject({ complete: true });
+    expect(updates.length).toBeGreaterThan(0);
+  });
+
+  it('starts over when the marked device is opened again, and withholds from then on without a word', async () => {
+    const backend = failed();
+    const { id } = await markedDevice(backend);
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+
+    await backend.invoke(COMMANDS.openViewer, { id });
+    await vi.waitFor(async () => expect(await viewersOf(backend)).toEqual([expect.objectContaining({ id, phase: 'connected' })]));
+
+    await expect(refresh(backend)).rejects.toEqual(WITHHELD);
+    expect(states).toEqual([]);
+  });
+
+  it('drops the mark when another device is opened, as the shell does', async () => {
+    const backend = failed();
+    const marked = await markedDevice(backend);
+    const other = (await refresh(backend)).devices.find((device) => device.id !== marked.id && device.status === 'online');
+    if (!other) throw new Error('no other online device');
+
+    await backend.invoke(COMMANDS.openViewer, { id: other.id });
+
+    expect((await viewersOf(backend)).map((state) => state.id)).toEqual([other.id]);
+  });
+
+  it('clears the mark on close_viewer', async () => {
+    const backend = failed();
+    const { id } = await markedDevice(backend);
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+
+    await backend.invoke(COMMANDS.closeViewer, { id });
+
+    expect(states).toEqual([expect.objectContaining({ id, phase: 'closed' })]);
+    await expect(viewersOf(backend)).resolves.toEqual([]);
+  });
+
+  it('is a window on desktop instead: opening a failed viewer again only brings it forward', async () => {
+    const backend = instant();
+    const offline = (await refresh(backend)).devices.find((device) => device.status === 'offline');
+    if (!offline) throw new Error('no offline device');
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+    await backend.invoke(COMMANDS.openViewer, { id: offline.id });
+    await vi.waitFor(() => expect(last(states)?.phase).toBe('failed'));
+    const seen = states.length;
+
+    await backend.invoke(COMMANDS.openViewer, { id: offline.id });
+    await backend.invoke(COMMANDS.tailscaleStatus);
+
+    expect(states).toHaveLength(seen);
+    await expect(viewersOf(backend)).resolves.toContainEqual(expect.objectContaining({ id: offline.id, phase: 'failed' }));
   });
 });
 
@@ -540,6 +732,23 @@ describe('setup commands', () => {
     ]);
   });
 
+  it.each(MOCK_SCENARIOS)('opens remote screen windows in fullscreen until told otherwise in %s', async (scenario) => {
+    expect((await setup(instant(scenario))).viewerWindow).toBe('fullscreen');
+  });
+
+  it('remembers how remote screen windows should open and changes nothing else', async () => {
+    const backend = instant();
+    const before = await setup(backend);
+
+    const changed = await backend.invoke<SetupStatus>(COMMANDS.setViewerWindow, { mode: 'window' });
+
+    expect(changed).toEqual({ ...before, viewerWindow: 'window' });
+    expect(await setup(backend)).toEqual(changed);
+
+    await backend.invoke(COMMANDS.setViewerWindow, { mode: 'fullscreen' });
+    expect(await setup(backend)).toEqual(before);
+  });
+
   it('accepts only the settings targets and modes of the spec', async () => {
     const backend = instant();
 
@@ -548,5 +757,9 @@ describe('setup commands', () => {
       code: 'internal',
     });
     await expect(backend.invoke(COMMANDS.setLanDiscovery, { mode: 'always' })).rejects.toMatchObject({ code: 'internal' });
+    for (const mode of ['maximized', 'Window', '', undefined]) {
+      await expect(backend.invoke(COMMANDS.setViewerWindow, { mode })).rejects.toMatchObject({ code: 'internal' });
+    }
+    expect((await setup(backend)).viewerWindow).toBe('fullscreen');
   });
 });

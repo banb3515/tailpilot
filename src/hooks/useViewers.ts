@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { listViewers, onViewerState } from '../lib/api';
 import type { Unlisten } from '../lib/api';
-import { toCommandError } from '../lib/errors';
+import { isWithheld, toCommandError } from '../lib/errors';
 import type { CommandError, ViewerState } from '../lib/types';
 
 export type ViewerMap = ReadonlyMap<string, ViewerState>;
@@ -16,14 +16,22 @@ export function applyViewerState(viewers: ViewerMap, state: ViewerState): Viewer
   return next;
 }
 
-/** 이 앱이 열어 둔 Viewer 창의 상태. `list_viewers` 로 시작하고 `viewer://state` 로 따라간다. */
-export function useViewers(onError: (error: CommandError) => void): ViewerMap {
+/**
+ * 이 앱이 열어 둔 Viewer 창의 상태. `list_viewers` 로 시작하고 `viewer://state` 로 따라간다.
+ * `onState` 는 셸이 이벤트로 상태를 알려 올 때마다 불린다. 처음에 읽는 목록에는 불리지 않는다.
+ */
+export function useViewers(
+  onError: (error: CommandError) => void,
+  onState?: (state: ViewerState) => void,
+): ViewerMap {
   const [viewers, setViewers] = useState<ViewerMap>(NO_VIEWERS);
   const onErrorRef = useRef(onError);
+  const onStateRef = useRef(onState);
 
   useEffect(() => {
     onErrorRef.current = onError;
-  }, [onError]);
+    onStateRef.current = onState;
+  }, [onError, onState]);
 
   useEffect(() => {
     let active = true;
@@ -31,12 +39,15 @@ export function useViewers(onError: (error: CommandError) => void): ViewerMap {
     // 목록을 받기 전에 이벤트로 먼저 알게 된 장치. 늦게 온 목록이 더 새로운 상태를 덮지 않게 한다.
     const seenByEvent = new Set<string>();
     const fail = (error: unknown) => {
-      if (active) onErrorRef.current(toCommandError(error));
+      const failure = toCommandError(error);
+      // 화면이 시키지 않은 읽기다. 셸이 답을 싣지 않은 것까지 알림으로 띄우지 않는다.
+      if (active && !isWithheld(failure)) onErrorRef.current(failure);
     };
 
     onViewerState((state) => {
       seenByEvent.add(state.id);
       setViewers((current) => applyViewerState(current, state));
+      onStateRef.current?.(state);
     })
       .then((stop) => {
         if (active) unlisten = stop;

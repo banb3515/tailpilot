@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { useKeepFocusInRegion } from '../hooks/useKeepFocusInRegion';
 import type { TailscaleControls } from '../hooks/useTailscale';
 import { useI18n } from '../i18n';
+import { readableShellText } from '../lib/shellText';
 import { canShowAccountMenu, summarizeTailscale, tailscaleActions } from '../lib/tailscaleView';
 import type { TailscaleSummary } from '../lib/tailscaleView';
 import type { AppInfo, TailscaleAccount } from '../lib/types';
@@ -34,7 +35,7 @@ const SWITCHING: TailscaleSummary = {
  * 아무것도 자동으로 하지 않는다. 연결, 계정 전환, 앱 열기는 모두 버튼을 눌렀을 때만 한다.
  */
 export function TailscaleBar({ tailscale, platform, fallbackTailnet, onSwitchAccount, onOpenExternal }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const detailId = useId();
@@ -49,7 +50,8 @@ export function TailscaleBar({ tailscale, platform, fallbackTailnet, onSwitchAcc
   const summary = isSwitching ? SWITCHING : summarizeTailscale(status, context);
   const actions = isSwitching ? [] : tailscaleActions(status, context);
   const tailnetName = status?.phase === 'running' && !isSwitching ? (status.tailnet ?? fallbackTailnet) : null;
-  const detail = status?.detail || null;
+  // 설명은 대개 Tailscale 이 준 영어 문구지만, 읽지 못한 까닭은 셸이 한국어로 쓴다. 읽을 수 있는 것만 「자세히」로 낸다.
+  const detail = readableShellText(locale, status?.detail);
   // Tailscale 앱이 없으면 계정을 바꾸는 방법도 쓸모가 없다. 설치 안내만 남긴다.
   const hasAccountGuide = platform === 'android' && status !== null && status.installed;
 

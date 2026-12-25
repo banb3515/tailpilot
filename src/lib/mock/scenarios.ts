@@ -4,6 +4,7 @@ import type { AppInfo, CommandError, LanDiscovery, ProviderState, TailnetInfo, T
 import {
   MOCK_TAILNET_SUFFIX,
   androidHosts,
+  androidLongestNameHost,
   androidPeerHosts,
   defaultHosts,
   manyHosts,
@@ -32,6 +33,10 @@ export const MOCK_SCENARIOS = [
   'windows',
   'windows-first-run',
   'android-first-run',
+  // Android 에서 장치를 열어 `main` 이 호스트 페이지로 넘어가는 동안. 목록 화면으로 갈 답을 셸이 싣지 않는다.
+  'android-opening',
+  // Android 에서 셸이 열기를 포기한 뒤 다시 뜬 목록 화면. 한 장치에 「연결 실패」 표시가 남아 있다.
+  'android-failed',
 ] as const;
 
 export type MockScenarioName = (typeof MOCK_SCENARIOS)[number];
@@ -54,6 +59,11 @@ export interface MockScenario {
   hosts: MockHost[];
   /** 시작할 때 이미 연결돼 있는 Viewer 의 장치 id. */
   connectedViewerIds: string[];
+  /**
+   * 시작할 때 「연결 실패」 표시가 남아 있는 장치의 id. Android 에서 셸이 열기를 포기하고 목록 화면을 다시 불렀을 때
+   * `list_viewers` 가 이렇게 답한다(docs/ARCHITECTURE.md 7절 「열기 감시」).
+   */
+  failedViewerIds: string[];
   /** 있으면 `refresh_devices` 가 이 오류로 거절한다. */
   refreshError: CommandError | null;
   /** Tailscale 장치를 하나 추가하면 그 장치의 /api/peers 로 나타나는 나머지 장치. */
@@ -65,6 +75,14 @@ export interface MockScenario {
   setup: MockSetupOptions;
   /** Tailscale 이 연결되면 보이게 되는 장치. `null` 이면 목록이 그대로다. */
   hostsWhenConnected: MockHost[] | null;
+  /**
+   * 참이면 장치를 연 뒤로 목록 화면으로 갈 답(`get_devices`, `refresh_devices`, `add_host`, `host_details`)을
+   * `withheld` 로 거절하고 두 이벤트(탐색, Viewer 상태)도 보내지 않는다. (docs/ARCHITECTURE.md 6절)
+   * 실제 Android 에서는 그때 호스트의 페이지가 화면을 차지한다. 여기서는 목록 화면이 그대로 남아 있어서,
+   * 페이지가 늦게 뜨는 동안 첫 화면이 그 거절을 조용히 넘기는지와 그 줄이 스스로 「연결 중」을 보이는지 볼 수 있다.
+   * 페이지가 끝내 뜨지 않는 호스트와 같아서 기다림이 끝나지 않는다. 화면을 새로 고치면 풀린다.
+   */
+  withholdsLauncherReplies: boolean;
 }
 
 const MOCK_VERSION = '0.1.0';
@@ -98,12 +116,14 @@ const BASE: Omit<MockScenario, 'hosts'> = {
   tailnet: MOCK_TAILNET_OK,
   mdns: { state: 'ok' },
   connectedViewerIds: [],
+  failedViewerIds: [],
   refreshError: null,
   peersAfterAdd: [],
   tailscale: 'running',
   localHost: 'running',
   setup: SEEN_SETUP,
   hostsWhenConnected: null,
+  withholdsLauncherReplies: false,
 };
 
 const ANDROID_BASE: Omit<MockScenario, 'hosts'> = {
@@ -119,6 +139,17 @@ function defaultScenario(now: number): MockScenario {
   const hosts = defaultHosts(now);
   // 「시작」 버튼을 바로 볼 수 있게, 기본 시나리오에서는 이 기기의 호스트가 꺼져 있다.
   return { ...BASE, hosts, connectedViewerIds: [hosts[0].device.id], localHost: 'stopped' };
+}
+
+/** 포기한 열기 뒤의 목록 화면. 표시는 이름이 가장 긴 장치에 남겨, 좁은 화면에서 그 줄을 같이 볼 수 있게 한다. */
+function androidFailedScenario(now: number): MockScenario {
+  const marked = androidLongestNameHost(now);
+  return {
+    ...ANDROID_BASE,
+    hosts: [...androidHosts(now), marked],
+    failedViewerIds: [marked.device.id],
+    withholdsLauncherReplies: true,
+  };
 }
 
 function baseScenario(name: MockScenarioName, now: number): MockScenario {
@@ -149,6 +180,10 @@ function baseScenario(name: MockScenarioName, now: number): MockScenario {
       return { ...ANDROID_BASE, hosts: androidHosts(now), setup: FIRST_RUN_SETUP };
     case 'android-empty':
       return { ...ANDROID_BASE, hosts: [], peersAfterAdd: androidPeerHosts(now) };
+    case 'android-opening':
+      return { ...ANDROID_BASE, hosts: androidHosts(now), withholdsLauncherReplies: true };
+    case 'android-failed':
+      return androidFailedScenario(now);
     case 'many':
       return { ...BASE, hosts: manyHosts(now) };
     case 'error':

@@ -5,13 +5,19 @@ import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
 import type { DeviceGroup } from '../lib/deviceList';
 import type { DeviceStatus } from '../lib/types';
+import { rowViewer } from '../lib/viewerRows';
 import { DeviceRow } from './DeviceRow';
 import type { DeviceActions } from './DeviceRow';
 import { DotIcon, LockIcon, RingIcon, Spinner } from './icons';
 
 type Props = {
   groups: DeviceGroup[];
+  /** 셸이 알려 준 Viewer 상태. */
   viewers: ViewerMap;
+  /** 모바일에서 「연결」을 누른 뒤 호스트의 페이지를 기다리는 장치의 id. 없으면 `null`. */
+  pendingId: string | null;
+  /** 창이 하나뿐인 모바일인가. */
+  isMobile: boolean;
   /** 방금 추가해서 잠깐 강조할 장치의 id. */
   highlightedId: string | null;
   actions: DeviceActions;
@@ -35,7 +41,7 @@ type GroupProps = Omit<Props, 'groups'> & {
   group: DeviceGroup;
 };
 
-function DeviceGroupSection({ group, viewers, highlightedId, actions }: GroupProps) {
+function DeviceGroupSection({ group, viewers, pendingId, isMobile, highlightedId, actions }: GroupProps) {
   const { t } = useI18n();
   const headingId = useId();
 
@@ -51,8 +57,10 @@ function DeviceGroupSection({ group, viewers, highlightedId, actions }: GroupPro
           <DeviceRow
             key={device.id}
             device={device}
-            viewer={viewers.get(device.id) ?? null}
+            viewer={rowViewer(viewers, pendingId, device.id)}
             isHighlighted={device.id === highlightedId}
+            isMobile={isMobile}
+            isPending={device.id === pendingId}
             actions={actions}
           />
         ))}
@@ -62,7 +70,7 @@ function DeviceGroupSection({ group, viewers, highlightedId, actions }: GroupPro
 }
 
 /** 상태별 묶음: 연결 가능, 인증 필요, 확인 중, 오프라인. */
-export function DeviceList({ groups, viewers, highlightedId, actions }: Props) {
+export function DeviceList({ groups, viewers, pendingId, isMobile, highlightedId, actions }: Props) {
   return (
     <div className="device-groups">
       {groups.map((group) => (
@@ -70,6 +78,8 @@ export function DeviceList({ groups, viewers, highlightedId, actions }: Props) {
           key={group.status}
           group={group}
           viewers={viewers}
+          pendingId={pendingId}
+          isMobile={isMobile}
           highlightedId={highlightedId}
           actions={actions}
         />

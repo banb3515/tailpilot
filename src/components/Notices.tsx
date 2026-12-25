@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
-import type { Translate } from '../i18n';
+import type { I18n } from '../i18n';
 import type { EmptyContent, Notice } from '../lib/notices';
 import { ExternalLink } from './ExternalLink';
 import { noticeText } from './noticeContent';
@@ -76,8 +76,8 @@ type BannerProps = {
 
 /** 목록 위에 얇게 깔리는 알림. */
 export function NoticeBanner({ notice, handlers, isRefreshing }: BannerProps) {
-  const { t } = useI18n();
-  const text = noticeText(t, notice);
+  const i18n = useI18n();
+  const text = noticeText(i18n, notice);
 
   return (
     <section className={`notice notice--${text.tone}`} data-notice={notice.kind}>
@@ -100,8 +100,9 @@ type EmptyProps = {
 
 const NONE_ACTIONS: NoticeAction[] = [{ type: 'addDevice' }, { type: 'retry', labelKey: 'empty.none.retry' }];
 
-function emptyText(content: EmptyContent, t: Translate): NoticeText {
-  if (content.kind === 'notice') return noticeText(t, content.notice);
+function emptyText(content: EmptyContent, i18n: I18n): NoticeText {
+  const { t } = i18n;
+  if (content.kind === 'notice') return noticeText(i18n, content.notice);
   if (content.kind === 'searching') {
     return {
       tone: 'info',
@@ -128,8 +129,8 @@ function emptyIcon(content: EmptyContent, tone: NoticeTone): ReactNode {
 
 /** 장치가 하나도 없을 때 목록 자리를 채운다. 왜 비었는지와 다음에 할 일을 말한다. */
 export function EmptyState({ content, handlers, isRefreshing }: EmptyProps) {
-  const { t } = useI18n();
-  const text = emptyText(content, t);
+  const i18n = useI18n();
+  const text = emptyText(content, i18n);
 
   return (
     <section className={`empty empty--${text.tone}`} data-empty={content.kind}>

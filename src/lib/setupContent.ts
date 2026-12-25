@@ -12,6 +12,14 @@ export function setupFlavor(platform: SetupStatus['platform']): SetupFlavor {
   return 'other';
 }
 
+/**
+ * 장치마다 창을 따로 여는 플랫폼인가. 원격 화면 창을 여는 방식은 여기서만 고를 수 있다.
+ * 모바일은 WebView 하나가 목록과 원격 화면을 오가므로 고를 것이 없다.
+ */
+export function hasViewerWindows(platform: SetupStatus['platform']): boolean {
+  return platform === 'macos' || platform === 'windows' || platform === 'linux';
+}
+
 export interface SettingsLink {
   target: SettingsTarget;
   labelKey: MessageKey;

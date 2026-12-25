@@ -10,6 +10,10 @@
 // 추가 대화상자에서 실패를 보고 싶을 때 쓰는 입력:
 //   호스트 이름이 `down` 으로 시작    → unreachable
 //   호스트 이름이 `printer` 로 시작  → notTailRemote
+//
+// 셸이 답을 싣지 않는 거절(`withheld`)은 `?mock=android-opening` 에서 장치를 하나 연 뒤에 볼 수 있다.
+// 그때부터는 Viewer 상태도 오지 않아서, 그 줄이 스스로 보이는 「연결 중」이 계속 남는다(화면을 새로 고치면 풀린다).
+// 포기한 열기가 남긴 「연결 실패」 표시는 `?mock=android-failed` 로 시작하면 바로 볼 수 있다.
 
 import { COMMANDS, EVENTS } from './backend';
 import type { Backend, CommandArgs, CommandName, EventName, Unlisten } from './backend';
@@ -56,6 +60,8 @@ const HOST_DETAILS_DELAY_MS = 350;
 const MOCK_HOST_VERSION = '2.4.0';
 const UNREACHABLE_PREFIX = 'down';
 const NOT_TAILREMOTE_PREFIX = 'printer';
+/** 셸이 답을 싣지 않을 때 보내는 문구. 화면에는 나오지 않아야 한다. */
+const REPLY_WITHHELD_MESSAGE = '화면이 바뀌어 결과를 전달하지 않습니다';
 const EXTERNAL_URL_PATTERN = /^https?:\/\//i;
 
 type Listener = (payload: unknown) => void;
@@ -82,13 +88,15 @@ class MockBackend implements Backend {
     this.tailnet = scenario.tailnet;
     const delay = (ms: number) => this.delay(ms);
     this.tailscale = new MockTailscale(scenario.tailscale, delay);
-    this.localHost = new MockLocalHost(scenario.localHost, delay);
+    this.localHost = new MockLocalHost(scenario.localHost, delay, () => this.tailscale.isConnected());
     this.setup = new MockSetup(scenario.appInfo.platform, scenario.setup);
-    this.viewers = new MockViewers((state) => this.emit(EVENTS.viewerState, state), delay);
-    for (const id of scenario.connectedViewerIds) {
-      const host = this.hosts.find((candidate) => candidate.device.id === id);
-      if (host) this.viewers.seedConnected(host);
-    }
+    this.viewers = new MockViewers(
+      (state) => this.emit(EVENTS.viewerState, state),
+      delay,
+      scenario.appInfo.mobile,
+    );
+    for (const host of this.hostsById(scenario.connectedViewerIds)) this.viewers.seedConnected(host);
+    for (const host of this.hostsById(scenario.failedViewerIds)) this.viewers.seedFailedOpen(host);
   }
 
   invoke<T>(command: CommandName, args: CommandArgs = {}): Promise<T> {
@@ -110,17 +118,17 @@ class MockBackend implements Backend {
       case COMMANDS.appInfo:
         return this.scenario.appInfo;
       case COMMANDS.getDevices:
-        return this.lastReport;
+        return this.launcherReply(async () => this.lastReport);
       case COMMANDS.refreshDevices:
-        return this.refresh();
+        return this.launcherReply(() => this.refresh());
       case COMMANDS.addHost:
-        return this.addHost(stringArg(args, 'input'), optionalStringArg(args, 'alias'));
+        return this.launcherReply(() => this.addHost(stringArg(args, 'input'), optionalStringArg(args, 'alias')));
       case COMMANDS.removeHost:
         return this.removeHost(stringArg(args, 'id'));
       case COMMANDS.renameHost:
         return this.renameHost(stringArg(args, 'id'), optionalStringArg(args, 'alias'));
       case COMMANDS.hostDetails:
-        return this.hostDetails(stringArg(args, 'id'));
+        return this.launcherReply(() => this.hostDetails(stringArg(args, 'id')));
       case COMMANDS.openViewer:
         return this.viewers.open(this.findHost(stringArg(args, 'id')), optionalStringArg(args, 'displayId'));
       case COMMANDS.closeViewer:
@@ -148,6 +156,9 @@ class MockBackend implements Backend {
       case COMMANDS.setLanDiscovery:
         this.setup.setLanDiscovery(stringArg(args, 'mode'));
         return this.setup.status(this.tailscale.read());
+      case COMMANDS.setViewerWindow:
+        this.setup.setViewerWindow(stringArg(args, 'mode'));
+        return this.setup.status(this.tailscale.read());
       case COMMANDS.markOnboardingSeen:
         return this.setup.markSeen();
       case COMMANDS.openSettingsTarget:
@@ -159,7 +170,29 @@ class MockBackend implements Backend {
     return new Promise((resolve) => setTimeout(resolve, ms * this.timeScale));
   }
 
+  /** 호스트의 페이지가 `main` 을 차지한(차지하는 중인) Android 를 흉내 내는 중인가. */
+  private isHostPageShown(): boolean {
+    return this.scenario.withholdsLauncherReplies && this.viewers.hasHostPage();
+  }
+
+  /**
+   * 목록 화면으로 갈 답. 명령은 끝까지 돌리되, 끝났을 때 호스트의 페이지가 화면을 차지하고 있으면
+   * 결과도 오류 내용도 싣지 않고 `withheld` 로 거절한다. 셸의 `launcher_reply` 와 같은 규칙이다.
+   */
+  private async launcherReply<T>(run: () => Promise<T>): Promise<T> {
+    const settled = await run().then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    if (this.isHostPageShown()) throw commandError('withheld', REPLY_WITHHELD_MESSAGE);
+    if (settled.ok) return settled.value;
+    throw settled.error;
+  }
+
   private emit(event: EventName, payload: unknown): void {
+    // 목록 화면에 줄 것이 호스트의 페이지로 들어가지 않게, 그 페이지가 떠 있는(뜨는 중인) 동안에는 이벤트를 보내지 않는다.
+    // Viewer 상태도 마찬가지라서, 연 뒤의 일은 목록 화면이 알지 못한다(6절 「Android 의 이벤트」).
+    if (this.isHostPageShown()) return;
     for (const listener of this.listeners.get(event) ?? []) {
       try {
         listener(payload);
@@ -170,6 +203,10 @@ class MockBackend implements Backend {
         });
       }
     }
+  }
+
+  private hostsById(ids: readonly string[]): MockHost[] {
+    return this.hosts.filter((host) => ids.includes(host.device.id));
   }
 
   private findHost(id: string): MockHost {

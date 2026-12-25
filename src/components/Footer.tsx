@@ -5,7 +5,7 @@ import { ShieldIcon } from './icons';
 type Props = {
   /** 아직 받지 못했으면 `null`. 자리는 그대로 두고 글자만 비운다. */
   appInfo: AppInfo | null;
-  /** 「권한 및 설정」 안내를 연다. 처음 실행 때 본 것과 같은 내용이다. */
+  /** 「권한 및 설정」 안내를 연다. 처음 실행 때 본 내용에, 데스크톱에서는 원격 화면 창 설정이 더해진다. */
   onOpenSetup: () => void;
 };
 

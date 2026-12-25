@@ -2,6 +2,7 @@ import type { KeyboardEvent, MouseEvent } from 'react';
 import { useI18n } from '../i18n';
 import type { MessageKey, Translate } from '../i18n';
 import type { Device, ViewerState } from '../lib/types';
+import { isFailedMark, rowAction } from '../lib/viewerRows';
 import { DeviceMeta } from './DeviceMeta';
 import { MenuButton } from './MenuButton';
 import type { MenuItem } from './MenuButton';
@@ -19,12 +20,18 @@ export interface DeviceActions {
 
 type Props = {
   device: Device;
-  /** 이 앱이 이 장치에 열어 둔 Viewer. 없으면 `null`. */
+  /** 이 줄에 보일 Viewer 상태(`rowViewer`). 없으면 `null`. */
   viewer: ViewerState | null;
   /** 방금 추가한 장치라서 잠깐 눈에 띄게 한다. */
   isHighlighted?: boolean;
+  /** 창이 하나뿐인 모바일인가. `failed` 만 남은 줄의 버튼과 메뉴가 달라진다. */
+  isMobile: boolean;
+  /** 「연결」을 누른 뒤 호스트의 페이지를 기다리는 중인가. 모바일에서만 참이 된다. */
+  isPending: boolean;
   actions: DeviceActions;
 };
+
+type MenuContext = Pick<Props, 'device' | 'viewer' | 'isMobile' | 'isPending' | 'actions'>;
 
 export const DEVICE_ROW_SELECTOR = '[data-device-id]';
 const DEVICE_ICON_SIZE = 22;
@@ -35,7 +42,7 @@ const OS_KEYS: Record<NonNullable<Device['os']>, MessageKey> = {
   linux: 'device.os.linux',
 };
 
-function buildMenu(t: Translate, { device, viewer, actions }: Pick<Props, 'device' | 'viewer' | 'actions'>): MenuItem[] {
+function buildMenu(t: Translate, { device, viewer, isMobile, isPending, actions }: MenuContext): MenuItem[] {
   const items: MenuItem[] = [];
   // 모니터 목록은 호스트가 답해야 받을 수 있어서, 닿는 장치에만 낸다.
   if (device.status === 'online') {
@@ -45,8 +52,11 @@ function buildMenu(t: Translate, { device, viewer, actions }: Pick<Props, 'devic
     { id: 'rename', label: t('menu.rename'), onSelect: () => actions.onRename(device) },
     { id: 'copy', label: t('menu.copyAddress'), onSelect: () => actions.onCopyAddress(device) },
   );
-  if (viewer) {
-    items.push({ id: 'disconnect', label: t('menu.disconnect'), onSelect: () => actions.onDisconnect(device) });
+  // 기다리는 동안의 「연결 중」은 목록 화면이 스스로 보이는 것이다. 셸이 알려 준 Viewer 가 없으니 끊을 것도 없다.
+  if (viewer && !isPending) {
+    // 모바일의 `failed` 는 끊을 연결이 아니라 지울 표시다.
+    const label = isFailedMark(viewer, isMobile) ? t('menu.clearFailure') : t('menu.disconnect');
+    items.push({ id: 'disconnect', label, onSelect: () => actions.onDisconnect(device) });
   }
   if (device.saved) {
     items.push({ id: 'remove', label: t('menu.remove'), isDanger: true, onSelect: () => actions.onRemove(device) });
@@ -61,13 +71,13 @@ function focusSiblingRow(current: HTMLElement, step: number): void {
 }
 
 export function DeviceRow(props: Props) {
-  const { device, viewer, actions, isHighlighted = false } = props;
+  const { device, viewer, actions, isMobile, isPending, isHighlighted = false } = props;
   const { t } = useI18n();
-  const hasViewer = viewer !== null;
+  const showsWindow = rowAction(viewer, { isMobile, isPending }) === 'showWindow';
   const isReachable = device.status === 'online' || device.status === 'needsPairing';
-  const actionLabel = hasViewer ? t('device.showWindow') : t('device.connect');
-  const actionName = t(hasViewer ? 'device.showWindowOf' : 'device.connectTo', { name: device.name });
-  const actionClass = isReachable && !hasViewer ? 'button button--tinted' : 'button';
+  const actionLabel = showsWindow ? t('device.showWindow') : t('device.connect');
+  const actionName = t(showsWindow ? 'device.showWindowOf' : 'device.connectTo', { name: device.name });
+  const actionClass = isReachable && !showsWindow ? 'button button--tinted' : 'button';
   const rowClass = `device device--${device.status}${isHighlighted ? ' device--highlighted' : ''}`;
   // 형식으로는 항상 있는 키지만, 셸이 이 빌드가 모르는 OS 값을 보내면 없다. 그때는 OS 표시를 뺀다.
   const osKey: MessageKey | undefined = device.os ? OS_KEYS[device.os] : undefined;
@@ -112,10 +122,16 @@ export function DeviceRow(props: Props) {
       </div>
       <DeviceMeta device={device} viewer={viewer} />
       <div className="device__actions">
+        {/*
+          기다리는 동안에는 눌러도 다시 보내지 않는다. 막는 곳은 `useOpenViewer` 하나다(Enter, 두 번 누르기, 대화상자도 거기를 지난다).
+          진행 중이라는 것은 상태 줄의 「연결 중」과 한 번의 알림(aria-live)이 전한다. aria-busy 는 두지 않는다.
+          줄에 두면 화면 읽기 프로그램이 그 줄을 가릴 수 있고, 버튼에 두면 글자가 「연결」 그대로인데도 흐려지지 않는다(base.css).
+        */}
         <button
           type="button"
           className={actionClass}
           aria-label={actionName}
+          aria-disabled={isPending || undefined}
           onClick={() => actions.onConnect(device)}
         >
           {actionLabel}

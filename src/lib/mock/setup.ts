@@ -10,6 +10,7 @@ import type {
   SetupState,
   SetupStatus,
   TailscaleStatus,
+  ViewerWindowMode,
 } from '../types';
 
 /** 같은 네트워크 검색을 켰을 때 OS 쪽에서 어떻게 끝나는가. `?lanResult=<이름>` 으로 고른다. */
@@ -24,6 +25,14 @@ export function isLanOutcome(value: string | null): value is MockLanOutcome {
 
 export function isLanMode(value: string | null): value is LanDiscovery {
   return value !== null && (MOCK_LAN_MODES as readonly string[]).includes(value);
+}
+
+const VIEWER_WINDOW_MODES: readonly ViewerWindowMode[] = ['fullscreen', 'window'];
+/** 고른 적이 없을 때의 값. 셸의 기본값과 같다. */
+const DEFAULT_VIEWER_WINDOW: ViewerWindowMode = 'fullscreen';
+
+function isViewerWindowMode(value: string): value is ViewerWindowMode {
+  return (VIEWER_WINDOW_MODES as readonly string[]).includes(value);
 }
 
 export interface MockSetupOptions {
@@ -61,6 +70,7 @@ function tailscaleState(tailscale: TailscaleStatus): SetupState {
 export class MockSetup {
   private onboardingSeen: boolean;
   private lanDiscovery: LanDiscovery;
+  private viewerWindow: ViewerWindowMode = DEFAULT_VIEWER_WINDOW;
 
   constructor(
     private readonly platform: AppInfo['platform'],
@@ -75,6 +85,7 @@ export class MockSetup {
       platform: this.platform,
       onboardingSeen: this.onboardingSeen,
       lanDiscovery: this.lanDiscovery,
+      viewerWindow: this.viewerWindow,
       items: ITEMS_BY_PLATFORM[this.platform].map((id) => this.item(id, tailscale)),
     };
   }
@@ -83,6 +94,12 @@ export class MockSetup {
   setLanDiscovery(mode: string): void {
     if (!isLanMode(mode)) throw commandError('internal', `bad argument: mode=${mode}`);
     this.lanDiscovery = mode;
+  }
+
+  /** 값만 적어 둔다. 브라우저에는 원격 화면 창이 없으므로 여는 방식이 달라지는 것은 없다. */
+  setViewerWindow(mode: string): void {
+    if (!isViewerWindowMode(mode)) throw commandError('internal', `bad argument: mode=${mode}`);
+    this.viewerWindow = mode;
   }
 
   markSeen(): void {

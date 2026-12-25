@@ -7,6 +7,7 @@ const KNOWN_CODES: readonly CommandErrorCode[] = [
   'notTailRemote',
   'notFound',
   'internal',
+  'withheld',
 ];
 
 const UNKNOWN_ERROR_MESSAGE = 'Unknown error';
@@ -48,4 +49,16 @@ export function toCommandError(value: unknown): CommandError {
 
 export function commandError(code: CommandErrorCode, message: string): CommandError {
   return { code, message };
+}
+
+/**
+ * 셸이 답을 일부러 싣지 않은 거절인가. (docs/ARCHITECTURE.md 6절의 「Android 의 명령 답」)
+ * Android 에서 `main` WebView 가 호스트 페이지로 넘어가는 동안 끝난 명령이 이렇게 온다. 명령이 실패한 것이 아니라
+ * 답이 이 화면으로 오지 않은 것이다. 뒤에서 도는 읽기(탐색, 상태 읽기)는 알림도 상태 변화도 없이 버리고,
+ * 사용자가 시킨 일은 오류 코드의 일반 문구로만 알린다. 셸이 준 문구는 보여 주지 않는다.
+ * 셸이 포기한 열기를 거두고 목록 화면을 다시 부르는 짧은 동안에 온 `open_viewer` 도 이 코드로 거절된다(7절 「열기 감시」).
+ * 그때는 열지 않은 것이고, 같은 일반 문구(잠시 뒤 다시 시도)로 알린다.
+ */
+export function isWithheld(error: CommandError): boolean {
+  return error.code === 'withheld';
 }

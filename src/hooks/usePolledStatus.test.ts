@@ -64,4 +64,29 @@ describe('usePolledStatus', () => {
     await waitFor(() => expect(result.current.value).toBe('good again'));
     expect(result.current.error).toBeNull();
   });
+
+  it('changes nothing when the shell withheld the reply: neither the value nor the error', async () => {
+    const withheld = { code: 'withheld', message: '화면이 바뀌어 결과를 전달하지 않습니다' };
+    const read = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('good')
+      .mockRejectedValueOnce(withheld)
+      .mockRejectedValueOnce({ code: 'internal', message: 'boom' })
+      .mockRejectedValueOnce(withheld);
+    const { result } = renderHook(() => usePolledStatus(read, 1));
+    await waitFor(() => expect(result.current.value).toBe('good'));
+
+    act(() => result.current.reload());
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => undefined);
+    expect(result.current).toMatchObject({ value: 'good', error: null });
+
+    // 이미 알고 있던 실패도 그대로 둔다.
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.error).toEqual({ code: 'internal', message: 'boom' }));
+    act(() => result.current.reload());
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(4));
+    await act(async () => undefined);
+    expect(result.current).toMatchObject({ value: 'good', error: { code: 'internal', message: 'boom' } });
+  });
 });

@@ -2,6 +2,7 @@
 
 import { mergePartial } from './deviceList';
 import type { DeviceEdit } from './deviceList';
+import { isWithheld } from './errors';
 import type { CommandError, Device, DiscoveryReport, ProviderState, TailnetInfo } from './types';
 
 /** 화면에서 먼저 반영한 수정. 그 뒤에 시작한 탐색 결과가 오면 필요 없어진다. */
@@ -35,6 +36,7 @@ export type DiscoveryAction =
   | { type: 'report'; report: DiscoveryReport; isLatest?: boolean }
   | { type: 'refreshStarted' }
   | { type: 'refreshSettled' }
+  /** 탐색이나 마지막 결과 읽기가 거절됐다. 셸이 답을 싣지 않은 것(`withheld`)은 실패가 아니라서 아무것도 바꾸지 않는다. */
   | { type: 'failed'; error: CommandError }
   | { type: 'edit'; edit: LocalEdit };
 
@@ -92,6 +94,9 @@ export function discoveryReducer(state: DiscoveryState, action: DiscoveryAction)
     case 'refreshSettled':
       return { ...state, refreshing: false };
     case 'failed':
+      // 화면이 호스트 페이지로 넘어가는 동안 끝난 탐색이다. 결과는 셸에 남아 있고, 목록 화면이 돌아오면 다시 읽는다.
+      // 같은 객체를 돌려주므로 화면도 다시 그리지 않는다. 이미 보이던 실패도 그대로다.
+      if (isWithheld(action.error)) return state;
       return { ...state, error: action.error };
     case 'edit':
       return {

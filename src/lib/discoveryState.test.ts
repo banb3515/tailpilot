@@ -114,6 +114,18 @@ describe('discoveryReducer', () => {
     expect(applyReports([makeReport({ startedAt: 1 })], failed).error).toBeNull();
   });
 
+  it('changes nothing when the shell withheld a reply, because that is not a failed discovery', () => {
+    const withheld = { code: 'withheld', message: '화면이 바뀌어 결과를 전달하지 않습니다' } as const;
+    const listed = applyReports([makeReport({ devices: [desk], startedAt: 1 })]);
+    const failed = discoveryReducer(listed, { type: 'failed', error: { code: 'internal', message: 'boom' } });
+
+    // 같은 객체가 돌아오면 화면도 다시 그리지 않는다.
+    expect(discoveryReducer(INITIAL_DISCOVERY_STATE, { type: 'failed', error: withheld })).toBe(INITIAL_DISCOVERY_STATE);
+    expect(discoveryReducer(listed, { type: 'failed', error: withheld })).toBe(listed);
+    // 이미 보여 주던 실패는 지우지도 바꾸지도 않는다.
+    expect(discoveryReducer(failed, { type: 'failed', error: withheld })).toBe(failed);
+  });
+
   it('tracks whether a refresh is running', () => {
     const started = discoveryReducer(INITIAL_DISCOVERY_STATE, { type: 'refreshStarted' });
 

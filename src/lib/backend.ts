@@ -25,6 +25,7 @@ export const COMMANDS = {
   // 12절
   getSetupStatus: 'get_setup_status',
   setLanDiscovery: 'set_lan_discovery',
+  setViewerWindow: 'set_viewer_window',
   markOnboardingSeen: 'mark_onboarding_seen',
   openSettingsTarget: 'open_settings_target',
 } as const;

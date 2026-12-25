@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toCommandError } from '../lib/errors';
+import { isWithheld, toCommandError } from '../lib/errors';
 import type { CommandError } from '../lib/types';
 
 export interface PolledStatus<T> {
@@ -45,7 +45,9 @@ export function usePolledStatus<T>(read: () => Promise<T>, pollKey: number): Pol
         setError(null);
       })
       .catch((caught: unknown) => {
-        if (isCurrent()) setError(toCommandError(caught));
+        const failure = toCommandError(caught);
+        // 셸이 답을 싣지 않은 것은 읽기에 실패한 것이 아니다. 값도 오류도 그대로 두고 다음 읽기를 기다린다.
+        if (isCurrent() && !isWithheld(failure)) setError(failure);
       });
   }, [read]);
 

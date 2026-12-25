@@ -16,6 +16,7 @@ import type {
   SetupStatus,
   TailscaleStatus,
   ViewerState,
+  ViewerWindowMode,
 } from './types';
 
 export type { Backend, Unlisten } from './backend';
@@ -173,6 +174,11 @@ export function getSetupStatus(): Promise<SetupStatus> {
 /** `on` 으로 바꾸면 다음 탐색부터 같은 네트워크 검색을 한다. 그때 OS 가 권한을 묻는다. */
 export function setLanDiscovery(mode: LanDiscovery): Promise<SetupStatus> {
   return call<SetupStatus>(COMMANDS.setLanDiscovery, { mode });
+}
+
+/** 데스크톱에서 새 원격 화면 창을 전체 화면으로 열지 창으로 열지 정한다. 다음에 여는 창부터 쓰인다. */
+export function setViewerWindow(mode: ViewerWindowMode): Promise<SetupStatus> {
+  return call<SetupStatus>(COMMANDS.setViewerWindow, { mode });
 }
 
 export function markOnboardingSeen(): Promise<void> {

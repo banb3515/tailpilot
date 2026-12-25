@@ -189,6 +189,19 @@ export function androidPeerHosts(now: number): MockHost[] {
   ];
 }
 
+/** 호스트가 알려 주는 이름의 상한(글자 수). docs/ARCHITECTURE.md 5절 `probe` 의 100자와 같다. */
+const MAX_HOST_NAME_CHARS = 100;
+
+/**
+ * 이름이 상한까지 꽉 찬 장치. 끊을 자리가 없고 폭이 넓은 글자로 채워, 좁은 화면에서 줄이 넘치는지 볼 때 쓴다.
+ */
+export function androidLongestNameHost(now: number): MockHost {
+  const name = 'RENDER-WORKSTATION-'.padEnd(MAX_HOST_NAME_CHARS, 'W');
+  return tailnetHost('render-workstation', name, now, {
+    os: 'windows', deviceType: 'desktop', latencyMs: 73, networkPath: 'relay:tok', sources: ['peers'],
+  });
+}
+
 const MANY_NAMES: readonly string[] = [
   'Desk iMac', 'Studio Mac', 'OFFICE-PC', 'build-box', 'render-node-01', 'render-node-02',
   'render-node-03', '회의실-3층-프레젠테이션용-윈도우-데스크톱-01', 'QA Windows 11', 'QA Ubuntu 24.04',

@@ -127,6 +127,7 @@ export function makeLocalHostStatus(overrides: Partial<LocalHostStatus> = {}): L
     phase: 'running',
     version: '2.4.0',
     issues: [],
+    readinessChecked: true,
     needsAdminApproval: false,
     downloadUrl: 'https://tailremote.com/download',
     ...overrides,
@@ -139,6 +140,7 @@ export function makeSetupStatus(overrides: Partial<SetupStatus> = {}): SetupStat
     platform: 'macos',
     onboardingSeen: true,
     lanDiscovery: 'on',
+    viewerWindow: 'fullscreen',
     items: [
       { id: 'tailscale', state: 'ok' },
       { id: 'lanDiscovery', state: 'ok' },

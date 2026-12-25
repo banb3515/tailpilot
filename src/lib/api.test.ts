@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from './api';
 import { COMMANDS, EVENTS } from './backend';
-import { toCommandError } from './errors';
+import { isWithheld, toCommandError } from './errors';
 import { FakeBackend } from '../test/fakeBackend';
 import { makeDevice, makeReport, makeViewer } from '../test/factories';
 
@@ -67,6 +67,7 @@ describe('commands', () => {
     await api.localHostOpen();
     await api.getSetupStatus();
     await api.setLanDiscovery('on');
+    await api.setViewerWindow('window');
     await api.markOnboardingSeen();
     await api.openSettingsTarget('localNetwork');
 
@@ -80,14 +81,15 @@ describe('commands', () => {
       { command: 'local_host_open', args: undefined },
       { command: 'get_setup_status', args: undefined },
       { command: 'set_lan_discovery', args: { mode: 'on' } },
+      { command: 'set_viewer_window', args: { mode: 'window' } },
       { command: 'mark_onboarding_seen', args: undefined },
       { command: 'open_settings_target', args: { target: 'localNetwork' } },
     ]);
   });
 
   it('has a wrapper for every command name', () => {
-    expect(Object.values(COMMANDS)).toHaveLength(22);
-    expect(new Set(Object.values(COMMANDS)).size).toBe(22);
+    expect(Object.values(COMMANDS)).toHaveLength(23);
+    expect(new Set(Object.values(COMMANDS)).size).toBe(23);
   });
 
   it('returns what the command resolved with', async () => {
@@ -101,6 +103,13 @@ describe('commands', () => {
     install().on(COMMANDS.addHost, () => Promise.reject({ code: 'unreachable', message: 'no answer' }));
 
     await expect(api.addHost('desk')).rejects.toEqual({ code: 'unreachable', message: 'no answer' });
+  });
+
+  it('keeps the code of a reply the shell withheld, so that callers can tell it from a failure', async () => {
+    const withheld = { code: 'withheld', message: '화면이 바뀌어 결과를 전달하지 않습니다' };
+    install().on(COMMANDS.refreshDevices, () => Promise.reject(withheld));
+
+    await expect(api.refreshDevices()).rejects.toEqual(withheld);
   });
 
   it.each([
@@ -151,6 +160,14 @@ describe('toCommandError', () => {
   it('describes values it cannot read as internal errors', () => {
     expect(toCommandError(42)).toEqual({ code: 'internal', message: '42' });
     expect(toCommandError({ reason: 'x' })).toEqual({ code: 'internal', message: '{"reason":"x"}' });
+  });
+});
+
+describe('isWithheld', () => {
+  it('is true only for the code the shell uses when it does not deliver a reply', () => {
+    expect(isWithheld({ code: 'withheld', message: '' })).toBe(true);
+    expect(isWithheld({ code: 'internal', message: 'withheld' })).toBe(false);
+    expect(isWithheld({ code: 'notFound', message: '' })).toBe(false);
   });
 });
 

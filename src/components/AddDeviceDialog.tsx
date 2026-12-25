@@ -21,7 +21,8 @@ const ALIAS_MAX_LENGTH = 60;
 
 /** 장치 이름·주소·공유 URL 중 하나를 받아 `add_host` 로 넘긴다. 해석은 전부 셸이 한다. */
 export function AddDeviceDialog({ onClose, onAdded }: Props) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [input, setInput] = useState('');
   const [alias, setAlias] = useState('');
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -59,7 +60,7 @@ export function AddDeviceDialog({ onClose, onAdded }: Props) {
       : fieldError
         ? errorMessage(t, fieldError.error)
         : null;
-  const detailText = fieldError?.kind === 'command' ? errorDetail(t, fieldError.error) : null;
+  const detailText = fieldError?.kind === 'command' ? errorDetail(i18n, fieldError.error) : null;
 
   return (
     <Dialog title={t('add.title')} onClose={onClose} isBusy={isBusy} initialFocusRef={inputRef}>

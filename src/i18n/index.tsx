@@ -1,20 +1,11 @@
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { detectLocale, translatorFor } from './translate';
-import type { Locale, Translate } from './translate';
+import { detectLocale, i18nFor } from './translate';
+import type { I18n, Locale } from './translate';
 
 export type { MessageKey } from './en';
-export type { Locale, MessageParams, Translate } from './translate';
+export type { I18n, Locale, MessageParams, Translate } from './translate';
 export { DEFAULT_LOCALE, FALLBACK_LOCALE, createTranslator, detectLocale, pickLocale } from './translate';
-
-export interface I18n {
-  locale: Locale;
-  t: Translate;
-}
-
-function createI18n(locale: Locale): I18n {
-  return { locale, t: translatorFor(locale) };
-}
 
 const I18nContext = createContext<I18n | null>(null);
 
@@ -26,7 +17,7 @@ type Props = {
 
 export function I18nProvider({ locale, children }: Props) {
   const resolved = useMemo(() => locale ?? detectLocale(), [locale]);
-  const value = useMemo(() => createI18n(resolved), [resolved]);
+  const value = useMemo(() => i18nFor(resolved), [resolved]);
 
   useEffect(() => {
     document.documentElement.lang = resolved;

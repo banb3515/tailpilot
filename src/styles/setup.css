@@ -102,6 +102,36 @@
   -webkit-user-select: text;
 }
 
+/* 권한이 아니라 앱의 설정(원격 화면 창을 여는 방식). 항목과 같은 상자에 담고 상태 표시는 두지 않는다. */
+.setup-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setup-option__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+/* 글자까지 눌리는 한 줄. 높이는 버튼과 같게 해서 손가락으로도 맞힐 수 있다. */
+.setup-option__choice {
+  display: inline-flex;
+  align-items: center;
+  /* 포커스 테두리(라디오 바깥 4px)가 글자에 닿지 않을 만큼 띄운다. */
+  gap: 9px;
+  min-height: var(--control-height);
+}
+
+.setup-option__choice > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* 항목의 상태. 색은 덤이고, 뜻은 아이콘 모양과 글자가 전한다. */
 .state-badge {
   flex: none;

@@ -75,6 +75,8 @@ export const en = {
   'localHost.adminHint': 'Windows may ask for administrator approval.',
   'localHost.running': 'Ready',
   'localHost.runningWithIssues': 'Running',
+  'localHost.runningUnchecked': 'Running',
+  'localHost.uncheckedHint': 'Readiness is checked once Tailscale is connected.',
   'localHost.version': 'TailRemote {version}',
   'localHost.needsAttention': 'Setup needed',
   'localHost.open': 'Open TailRemote',
@@ -124,6 +126,8 @@ export const en = {
   'menu.copyAddress': 'Copy address',
   'menu.remove': 'Remove from list…',
   'menu.disconnect': 'Disconnect',
+  // 모바일: 창 없이 남은 「연결 실패」 표시를 지운다 (7절 「열기 감시」)
+  'menu.clearFailure': 'Clear connection failure',
 
   'displays.title': 'Choose display',
   'displays.loading': 'Loading displays…',
@@ -160,6 +164,7 @@ export const en = {
   'error.notTailRemote': 'Something answered, but it is not a TailRemote host. Check that TailRemote is running there.',
   'error.notFound': 'The device was not found. Refresh the list and try again.',
   'error.internal': 'Something went wrong. Try again in a moment.',
+  'error.withheld': 'The app was switching screens, so the result did not arrive. Try again in a moment.',
   'error.detail': 'Details: {message}',
 
   'empty.searching.title': 'Looking for devices',
@@ -253,6 +258,13 @@ export const en = {
   'setup.paste.fix': 'If paste does nothing, set TailPilot to Allow at the path below.',
   'setup.paste.path': 'System Settings > Privacy & Security > Paste from Other Apps',
 
+  // 원격 화면 창을 여는 방식 (12절, 데스크톱)
+  'setup.viewerWindow.title': 'Remote screen window',
+  'setup.viewerWindow.fullscreen': 'Open in fullscreen',
+  'setup.viewerWindow.window': 'Open in a window',
+  'setup.viewerWindow.hint': 'Applies to windows you open from now on.',
+  'setup.viewerWindow.changeFailed': 'Could not change the remote screen window setting.',
+
   'setup.android.lanNote':
     'Add LAN / VPN-mode hosts by address or share URL while on the same Wi-Fi. No permission is needed. They do not load over mobile data.',
 
@@ -269,7 +281,9 @@ export const en = {
   'live.done': 'Devices found: {count}. Available: {online}.',
   'live.failed': 'Device discovery failed.',
   'live.added': 'Added {name}.',
+  'live.connecting': 'Connecting to {name}.',
   'live.localHost.ready': 'TailRemote is ready on this device.',
+  'live.localHost.running': 'TailRemote is running on this device.',
   'live.localHost.attention': 'TailRemote is running on this device, but something needs attention.',
 
   'toast.copied': 'Address copied',

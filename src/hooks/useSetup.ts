@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSetupStatus, markOnboardingSeen, openSettingsTarget, setLanDiscovery } from '../lib/api';
+import {
+  getSetupStatus,
+  markOnboardingSeen,
+  openSettingsTarget,
+  setLanDiscovery,
+  setViewerWindow,
+} from '../lib/api';
 import { toCommandError } from '../lib/errors';
 import type { ReportError } from '../lib/errorText';
-import type { LanDiscovery, SettingsTarget, SetupStatus } from '../lib/types';
+import type { LanDiscovery, SettingsTarget, SetupStatus, ViewerWindowMode } from '../lib/types';
 import { usePolledStatus } from './usePolledStatus';
 
 export interface SetupControls {
@@ -14,6 +20,10 @@ export interface SetupControls {
   lanBusy: LanDiscovery | null;
   /** 같은 네트워크 검색을 켜거나 끄고, 이어서 장치 탐색을 다시 돌린다. 켤 때 OS 가 권한을 묻는다. */
   changeLanDiscovery: (mode: LanDiscovery) => void;
+  /** 원격 화면 창을 여는 방식을 저장하는 중이면 마지막으로 고른 값. 저장이 끝나기 전에도 고른 쪽을 보여 주는 데 쓴다. */
+  viewerWindowPending: ViewerWindowMode | null;
+  /** 원격 화면 창을 여는 방식을 바로 저장한다. 다음에 여는 창부터 쓰인다. */
+  changeViewerWindow: (mode: ViewerWindowMode) => void;
   openSettings: (target: SettingsTarget) => void;
   /** 처음 실행 안내를 봤다고 기록한다. */
   markSeen: () => void;
@@ -45,6 +55,11 @@ export function useSetup(dependencies: Dependencies): SetupControls {
   const { value: status, error, reload, apply } = usePolledStatus(getSetupStatus, firstReadKey);
   const [lanBusy, setLanBusy] = useState<LanDiscovery | null>(null);
   const isLanChanging = useRef(false);
+  const [viewerWindowPending, setViewerWindowPending] = useState<ViewerWindowMode | null>(null);
+  const viewerWindowSaves = useRef<{ isSending: boolean; next: ViewerWindowMode | null }>({
+    isSending: false,
+    next: null,
+  });
   const wasOpen = useRef(false);
   const wasRefreshing = useRef(false);
   const latest = useRef({ ...dependencies, status });
@@ -83,6 +98,34 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     [apply, reload],
   );
 
+  const changeViewerWindow = useCallback(
+    async (mode: ViewerWindowMode) => {
+      const saves = viewerWindowSaves.current;
+      // 라디오는 저장하는 중에도 다시 고를 수 있다(막으면 키보드 포커스를 잃는다). 그때는 마지막으로 고른 값만
+      // 기억해 두고 앞선 저장이 끝난 뒤에 보낸다. 두 저장의 답이 뒤바뀌어 도착하는 일이 없다.
+      saves.next = mode;
+      setViewerWindowPending(mode);
+      if (saves.isSending) return;
+      saves.isSending = true;
+      try {
+        while (saves.next !== null) {
+          const wanted = saves.next;
+          saves.next = null;
+          apply(await setViewerWindow(wanted));
+        }
+      } catch (caught: unknown) {
+        saves.next = null;
+        latest.current.reportError(toCommandError(caught), 'setup.viewerWindow.changeFailed');
+        reload();
+      } finally {
+        saves.isSending = false;
+        // 실패했으면 화면은 저장돼 있는 값으로 돌아간다.
+        setViewerWindowPending(null);
+      }
+    },
+    [apply, reload],
+  );
+
   const openSettings = useCallback((target: SettingsTarget) => {
     openSettingsTarget(target).catch((caught: unknown) => {
       // 설정 화면을 여는 주소는 OS 판에 따라 듣지 않을 수 있다. 그때는 적어 둔 경로로 직접 가게 한다.
@@ -102,6 +145,8 @@ export function useSetup(dependencies: Dependencies): SetupControls {
     isLoading: status === null && error === null,
     lanBusy,
     changeLanDiscovery: (mode) => void changeLanDiscovery(mode),
+    viewerWindowPending,
+    changeViewerWindow: (mode) => void changeViewerWindow(mode),
     openSettings,
     markSeen,
     reload,

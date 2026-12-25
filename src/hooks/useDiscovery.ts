@@ -30,6 +30,9 @@ function isWindowVisible(): boolean {
 /**
  * 장치 목록과 새로 고침 정책.
  * 마지막 결과(`get_devices`)로 바로 그리고, 화면이 붙을 때·창이 다시 보일 때·보이는 동안 10초마다 탐색한다.
+ *
+ * 거절은 전부 `failed` 로 리듀서에 넘긴다. 셸이 답을 싣지 않은 거절(`withheld`)은 리듀서가 버리므로
+ * 알림이 뜨지 않고, 탐색은 평소 박자대로 이어진다.
  */
 export function useDiscovery(): Discovery {
   // 화면이 붙자마자 탐색을 시작하므로 처음부터 「찾는 중」으로 그린다. 첫 프레임이 깜빡이지 않는다.

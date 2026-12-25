@@ -1,9 +1,10 @@
 // 알림 종류마다 무엇을 말하고 어떤 다음 행동을 권할지 정한 표.
 
-import type { MessageKey, Translate } from '../i18n';
+import type { I18n, MessageKey } from '../i18n';
 import { errorDetail, errorMessage } from '../lib/errorText';
 import { TAILSCALE_DNS_ADMIN_URL, TAILSCALE_DOWNLOAD_URL } from '../lib/notices';
 import type { Notice, NoticeKind } from '../lib/notices';
+import { readableShellText } from '../lib/shellText';
 
 export type NoticeTone = 'info' | 'warning' | 'danger';
 
@@ -78,15 +79,18 @@ const SPECS: Record<NoticeKind, NoticeSpec> = {
   },
 };
 
-export function noticeText(t: Translate, notice: Notice): NoticeText {
+export function noticeText(i18n: I18n, notice: Notice): NoticeText {
+  const { locale, t } = i18n;
   const spec = SPECS[notice.kind];
   const base = { tone: spec.tone, title: t(spec.titleKey), actions: spec.actions };
   if (notice.error) {
-    return { ...base, body: errorMessage(t, notice.error), detail: errorDetail(t, notice.error) };
+    return { ...base, body: errorMessage(t, notice.error), detail: errorDetail(i18n, notice.error) };
   }
+  // 상태 설명은 Tailscale 이 준 값(`Stopped`)일 수도, 셸이 한국어로 쓴 문구일 수도 있다. 읽을 수 있는 것만 낸다.
+  const detail = readableShellText(locale, notice.detail);
   return {
     ...base,
     body: spec.bodyKey ? t(spec.bodyKey) : null,
-    detail: notice.detail ? t('notice.state', { detail: notice.detail }) : null,
+    detail: detail ? t('notice.state', { detail }) : null,
   };
 }
