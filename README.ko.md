@@ -29,7 +29,7 @@ tailnet 의 컴퓨터를 한 화면에 모아 보여 주고, 원격 화면을 �
 
 ## 화면
 
-화면 그림은 모두 0.1.0 에서 개발용 가짜 데이터로 찍은 것입니다. 원격 조종 화면은 TailRemote 의 것이므로 싣지 않았습니다.
+화면 그림은 모두 0.1.1 을 데스크톱 브라우저에서 개발용 가짜 데이터로 띄워 찍은 것입니다. 원격 조종 화면은 TailRemote 의 것이므로 싣지 않았습니다.
 
 | 어두운 테마 | 계정 전환 |
 | --- | --- |
@@ -38,6 +38,10 @@ tailnet 의 컴퓨터를 한 화면에 모아 보여 주고, 원격 화면을 �
 | 처음 실행 안내 | Android |
 | --- | --- |
 | <img src="docs/screenshots/setup-guide.png" width="380" alt="처음 실행할 때 보여 주는 권한과 설정 안내" /> | <img src="docs/screenshots/launcher-android.png" width="200" alt="Android 의 첫 화면" /> |
+
+| 설정 (Windows) |
+| --- |
+| <img src="docs/screenshots/settings-windows.png" width="380" alt="Windows 의 권한 및 설정 화면: Ctrl 과 Cmd 맞바꾸기, Caps Lock 으로 Mac 의 한/영 전환 스위치" /> |
 
 ## 기능
 

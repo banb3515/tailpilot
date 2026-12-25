@@ -29,7 +29,7 @@ See the computers on your tailnet in one list and open their remote screen in an
 
 ## Screenshots
 
-All screenshots were taken with the development mock data, in version 0.1.0. The remote-control screen belongs to TailRemote, so it is not shown here.
+All screenshots were taken in a desktop browser with the development mock data, in version 0.1.1. The remote-control screen belongs to TailRemote, so it is not shown here.
 
 | Dark theme | Account switch |
 | --- | --- |
@@ -38,6 +38,10 @@ All screenshots were taken with the development mock data, in version 0.1.0. The
 | First-run guide | Android |
 | --- | --- |
 | <img src="docs/screenshots/setup-guide-en.png" width="380" alt="Permission and setup guide shown on first run" /> | <img src="docs/screenshots/launcher-android-en.png" width="200" alt="Launcher on Android" /> |
+
+| Settings (Windows) |
+| --- |
+| <img src="docs/screenshots/settings-windows-en.png" width="380" alt="Permissions and setup on Windows, with the switches for swapping Ctrl and Cmd and for switching the Mac's input language with Caps Lock" /> |
 
 ## Features
 
