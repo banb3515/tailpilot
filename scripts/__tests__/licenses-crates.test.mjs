@@ -217,7 +217,7 @@ describe("mplSources", () => {
 describe("parseCargoTree", () => {
   it("reads name and version and skips the crates of this workspace", () => {
     const output = [
-      "tailpilot v0.1.0 (/work/tailpilot/src-tauri)",
+      "tailpilot v0.1.1 (/work/tailpilot/src-tauri)",
       "serde v1.0.230",
       "serde_derive v1.0.230 (proc-macro)",
       "serde v1.0.230 (*)",

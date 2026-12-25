@@ -155,7 +155,7 @@ export function makeSetupStatus(overrides: Partial<SetupStatus> = {}): SetupStat
 }
 
 export const TEST_APP_INFO: AppInfo = {
-  version: '0.1.0',
+  version: '0.1.1',
   platform: 'macos',
   mobile: false,
   testedUpstream: 'v2.4.0',

@@ -85,7 +85,7 @@ export interface MockScenario {
   withholdsLauncherReplies: boolean;
 }
 
-const MOCK_VERSION = '0.1.0';
+const MOCK_VERSION = '0.1.1';
 const MOCK_TESTED_UPSTREAM = 'v2.4.0';
 
 function app(platform: AppInfo['platform']): AppInfo {

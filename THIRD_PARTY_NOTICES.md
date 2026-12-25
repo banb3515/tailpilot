@@ -84,7 +84,7 @@ Tauri 가 `src-tauri/tauri.conf.json` 의 `bundle.resources` 를 두는 자리�
 
 라이선스를 고를 수 있는 크레이트(「MIT 또는 Apache-2.0」 등)는 아래 표의 위쪽 라이선스로 쓴다. 받아들이는 라이선스는 이 표가 전부이고 `licenses/about.toml` 의 `accepted` 와 같다. 다른 라이선스만 가진 크레이트가 들어오면 생성이 실패한다.
 
-| 라이선스 | 크레이트 (v0.1.0 기준) |
+| 라이선스 | 크레이트 (v0.1.1 기준) |
 | --- | --- |
 | MIT | Tauri, wry, tokio, serde, reqwest 를 비롯한 대부분 |
 | Apache-2.0 | `tao`, `sync_wrapper`, `dunce`, `ryu`, `moxcms`, `pxfm`, `dpi`(MIT 와 함께), `ring`(ISC 와 함께) |

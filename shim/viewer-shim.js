@@ -16,7 +16,7 @@
 (function tailpilotViewerShim() {
   'use strict';
 
-  const SHIM_VERSION = '0.1.0';
+  const SHIM_VERSION = '0.1.1';
   const API_NAME = '__tailpilot';
   const LOG_PREFIX = '[tailpilot]';
 

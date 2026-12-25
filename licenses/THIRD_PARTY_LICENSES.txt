@@ -7141,7 +7141,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==== generation record (read by the project's staleness check) ====
 input: project https://github.com/banb3515/tailpilot
-input: Cargo.lock sha256:004581dc83308bfcc3835b50ac1ec9f55738c4539b1e71de6caaaf3a90f3f8e7
+input: Cargo.lock sha256:64a38b8ba80cf3506274062215561687150c1b928cd5710317af85e685084c4e
 input: LICENSE sha256:6a2c71ed16c1ddce8dc6ba36f8ebaa2675ae61c6066b2c4275b3e0e73a60650a
 input: licenses/about.toml sha256:8480d90a90d46f20d9573fa88d47ba14c1e0dc32a0f0c28468a70e6e3f9fb291
 input: licenses/Apache-2.0.txt sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30

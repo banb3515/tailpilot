@@ -1,7 +1,7 @@
 {
   "name": "tailpilot",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TailRemote 호스트에 접속하는 데스크톱·모바일 클라이언트",
   "license": "MIT",
   "repository": {

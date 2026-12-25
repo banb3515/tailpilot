@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn app_info_serializes_as_camel_case() {
         let info = AppInfo {
-            version: "0.1.0".into(),
+            version: "0.1.1".into(),
             platform: Platform::Macos,
             mobile: false,
             tested_upstream: TESTED_UPSTREAM,

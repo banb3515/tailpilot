@@ -397,7 +397,7 @@ describe('against the mock shell of ?mock=android-failed', () => {
     if (!row) throw new Error('the mark is not on a row');
     const name = within(row).getByRole('heading', { level: 3 }).textContent ?? '';
     expect(name).toHaveLength(100);
-    await screen.findByText('TailPilot 0.1.0');
+    await screen.findByText('TailPilot 0.1.1');
 
     const button = within(row).getByRole('button', { name: `${name} 연결` });
     expect(button).toHaveTextContent(KO.connect);
