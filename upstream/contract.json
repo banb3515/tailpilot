@@ -766,7 +766,7 @@
     "files": {
       "nativePaste": {
         "value": ["paste", "clipboardData.files", "X-Destination: clipboard"],
-        "purpose": "복사한 파일과 이미지를 원격으로 보내는 길. Viewer 는 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)만 막지 않고 엔진의 paste 이벤트를 80ms 기다려, 그 이벤트에 든 파일을 올린 다음 V 를 보낸다. TailPilot 은 파일을 다루지 않는다. Ctrl 과 Cmd 맞바꾸기로 그 단축키가 원격의 붙여넣기로 도착하게 하고, 그 키와 paste 이벤트를 막지 않을 뿐이다.",
+        "purpose": "복사한 파일과 이미지를 원격으로 보내는 길. Viewer 는 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)만 막지 않고 엔진의 paste 이벤트를 80ms 기다려, 그 이벤트에 든 파일을 올린 다음 V 를 보낸다. 파일은 Viewer 가 올린다(폴더만 folder-paste.js 가 거든다. pastedFolder). TailPilot 은 Ctrl 과 Cmd 맞바꾸기로 그 단축키가 원격의 붙여넣기로 도착하게 하고, 그 키와 paste 이벤트를 막지 않을 뿐이다.",
         "usedBy": ["shim/viewer-shim.js"],
         "where": [
           { "dir": "web", "pattern": "const isNativePaste = isMacClient\\s*\\? \\(event\\.metaKey && !event\\.ctrlKey && !event\\.shiftKey\\)\\s*: \\(event\\.ctrlKey && !event\\.metaKey\\);", "note": "Viewer: 이 컴퓨터의 붙여넣기 단축키인지 가린다" },
@@ -778,6 +778,88 @@
           { "dir": "web", "pattern": "paste\\(\\s*\\(\\) => emitKey\\('down', 'KeyV', mods, false\\),\\s*payloadPromise,", "note": "Viewer: 올린 뒤에 (맞바꾼 수식 키와 함께) V 를 보낸다" },
           { "dir": "web", "literal": "destination: 'clipboard'", "note": "Viewer: 올린 파일을 원격의 클립보드에 둔다" },
           { "dir": "web", "literal": "xhr.setRequestHeader('X-Destination', destination)", "note": "Viewer: 올릴 곳을 헤더로 알린다" }
+        ]
+      },
+      "upload": {
+        "value": { "path": "/api/files/upload", "nameHeaders": ["X-Filename", "X-Relative-Path"], "transferHeaders": ["X-Transfer-Id", "X-Destination"] },
+        "purpose": "Viewer 가 파일 하나를 올리는 요청(XMLHttpRequest POST). 이름은 encodeURIComponent 로 적은 헤더로 간다. file-transfer.js 가 이 요청의 두 이름 헤더를 완성형(NFC)으로 바꾼다. macOS 가 주는 이름은 한글이 자모로 풀려 있고, 호스트는 받은 이름 그대로 저장한다.",
+        "usedBy": ["shim/file-transfer.js", "shim/folder-paste.js"],
+        "where": [
+          { "dir": "web", "literal": "xhr.open('POST', '/api/files/upload')", "note": "Viewer: 올리기 요청(주소와 방식을 이 글자 그대로 견준다)" },
+          { "dir": "web", "pattern": "xhr\\.setRequestHeader\\('X-Filename', encodeURIComponent\\(", "note": "Viewer: 파일 이름" },
+          { "dir": "web", "literal": "if (relPath) xhr.setRequestHeader('X-Relative-Path', encodeURIComponent(relPath))", "note": "Viewer: 끌어 놓은 것의 상대 경로. 없으면 헤더를 붙이지 않는다" },
+          { "dir": "web", "literal": "xhr.setRequestHeader('X-Transfer-Id', transferId)", "note": "Viewer: 한 번에 보내는 파일들이 같이 쓰는 id" },
+          { "dir": "web", "pattern": "xhr\\.open\\([\\s\\S]*xhr\\.setRequestHeader\\('X-Destination'[\\s\\S]*xhr\\.upload\\.onprogress[\\s\\S]*xhr\\.send\\(", "note": "Viewer: 여는 것, 헤더, 진행 듣기, 보내기의 차례" },
+          { "dir": "macos/Sources/TailRemote", "literal": "request.headers[\"x-filename\"]", "note": "macOS: 이름을 헤더에서 읽는다" },
+          { "dir": "macos/Sources/TailRemote", "literal": "request.headers[\"x-relative-path\"]", "note": "macOS: 상대 경로" },
+          { "dir": "windows/host", "literal": "srv.Post(\"/api/files/upload\"", "note": "Windows: 올리기 주소" },
+          { "dir": "windows/host", "literal": "r.get_header_value(\"X-Filename\")", "note": "Windows: 이름을 헤더에서 읽는다" },
+          { "dir": "windows/host", "literal": "r.get_header_value(\"X-Relative-Path\")", "note": "Windows: 상대 경로" },
+          { "dir": "linux/src", "literal": "tailhttp_header(req, \"X-Filename\")", "note": "Linux: 이름을 헤더에서 읽는다" },
+          { "dir": "linux/src", "literal": "tailhttp_header(req, \"X-Relative-Path\")", "note": "Linux: 상대 경로" }
+        ]
+      },
+      "clipboardCommit": {
+        "value": { "path": "/api/clipboard", "field": "files", "entry": "<X-Transfer-Id>/<이름>" },
+        "purpose": "올린 파일을 원격의 클립보드에 두는 요청(fetch POST, JSON 본문). 끌어 놓은 폴더의 자리는 Viewer 가 자기가 가진 이름으로 만들어 넣으므로, file-transfer.js 가 올릴 때와 똑같이 완성형으로 바꾼다. 한쪽만 바뀌면 호스트가 그 폴더를 찾지 못한다. 붙여 넣은 파일을 보냈다는 안내도 이 요청의 답을 보고 띄운다.",
+        "usedBy": ["shim/file-transfer.js", "shim/folder-paste.js"],
+        "where": [
+          { "dir": "web", "literal": "await api('/api/clipboard', 'POST', { files: uploadedPaths }", "note": "Viewer: 붙여 넣은 파일" },
+          { "dir": "web", "pattern": "const payload = \\{ files \\};[\\s\\S]*await api\\('/api/clipboard', 'POST', payload\\)", "note": "Viewer: 끌어 놓은 파일" },
+          { "dir": "web", "literal": "job.clipboardPaths.add(`${job.transferId}/${item.topLevel}`)", "note": "Viewer: 끌어 놓은 폴더의 자리를 자기 이름으로 만든다" },
+          { "dir": "web", "pattern": "response = await fetch\\(path, \\{\\s*method,[\\s\\S]{0,200}?body: body === undefined \\? undefined : JSON\\.stringify\\(body\\)", "note": "Viewer: api() 는 주소를 글자로, 본문을 JSON 글자로 fetch 에 넘긴다" },
+          { "dir": "macos/Sources/TailRemote", "literal": "payload[\"files\"] as? [String]", "note": "macOS: 본문의 files" },
+          { "dir": "macos/Sources/TailRemote", "literal": "dirSegments.insert(transferId, at: 0)", "note": "macOS: 저장한 자리는 전송 id 로 시작한다" },
+          { "dir": "windows/host", "literal": "srv.Post(\"/api/clipboard\"", "note": "Windows: 클립보드 주소" },
+          { "dir": "linux/src", "literal": "strcmp(req->path, \"/api/clipboard\") == 0", "note": "Linux: 클립보드 주소" }
+        ]
+      },
+      "pasteUpload": {
+        "value": { "destination": "clipboard", "relativePath": "없음", "stallMs": 10000, "commitTimeoutMs": 5000 },
+        "purpose": "붙여 넣은 파일과 끌어 놓은 파일을 가르는 것, 그리고 붙여넣기가 끊겼을 때 Viewer 가 말을 하는지. 붙여넣기에는 상대 경로가 없고 끌어 놓은 것에는 늘 있다. 창이 포커스를 잃어 끊기면 Viewer 는 아무 말도 하지 않고, 전송이 멈춰(stallMs) 스스로 끊거나 클립보드 요청이 늦으면(commitTimeoutMs) 오류를 알린다. file-transfer.js 는 앞의 것만 취소라고 알린다.",
+        "usedBy": ["shim/file-transfer.js"],
+        "where": [
+          { "dir": "web", "pattern": "relPath: '',\\s*destination: 'clipboard',\\s*transferId,", "note": "Viewer: 붙여 넣은 파일에는 상대 경로가 없다" },
+          { "dir": "web", "literal": "relPath: item.relPath,", "note": "Viewer: 끌어 놓은 파일에는 있다" },
+          { "dir": "web", "literal": "const relPath = prefix ? `${prefix}/${entry.name}` : (file.name || entry.name || 'file');", "note": "Viewer: 파일 하나를 끌어 놓아도 상대 경로는 비지 않는다" },
+          { "dir": "web", "pattern": "for \\(const file of files\\) \\{[\\s\\S]{0,200}?await sendUploadXhr\\(", "note": "Viewer: 여러 파일을 하나씩 차례로 올린다" },
+          { "dir": "web", "literal": "const PASTE_UPLOAD_STALL_TIMEOUT_MS = 10000;", "note": "Viewer: 이만큼 멈추면 스스로 끊는다" },
+          { "dir": "web", "literal": "setTimeout(() => { timedOut = true; commitCtrl.abort(); }, 5000)", "note": "Viewer: 클립보드 요청이 이만큼 걸리면 스스로 끊는다" },
+          { "dir": "web", "pattern": "const silentCancel = !err\\?\\.timedOut && \\(err\\?\\.aborted", "note": "Viewer: 스스로 끊은 것이 아니면 말없이 끝낸다" },
+          { "dir": "web", "pattern": "window\\.addEventListener\\('blur', \\(\\) => releaseAll\\(\\)\\)", "note": "Viewer: 창이 포커스를 잃으면 붙여넣기를 취소한다" }
+        ]
+      },
+      "folderUpload": {
+        "value": { "entryTypeHeader": "X-Entry-Type", "entryType": "directory", "maxConcurrent": 2 },
+        "purpose": "Viewer 가 끌어 놓은 폴더를 올리는 방법. 안의 파일은 상대 경로(「폴더/하위/파일」)를 붙여 하나씩, 빈 폴더는 본문 없이 X-Entry-Type 으로 올린다. 작은 것부터 한꺼번에 둘까지다. folder-paste.js 가 붙여 넣은 폴더를 이것과 똑같은 요청으로 올린다. 다 올린 폴더의 자리(<X-Transfer-Id>/<이름>)를 호스트가 클립보드에 둘 수 있어야 한다.",
+        "usedBy": ["shim/folder-paste.js"],
+        "where": [
+          { "dir": "web", "literal": "if (isDir) xhr.setRequestHeader('X-Entry-Type', 'directory')", "note": "Viewer: 빈 폴더" },
+          { "dir": "web", "literal": "xhr.send(isDir ? null : file)", "note": "Viewer: 빈 폴더에는 본문이 없다" },
+          { "dir": "web", "literal": "const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;", "note": "Viewer: 상대 경로는 맨 위 폴더의 이름으로 시작한다" },
+          { "dir": "web", "literal": "if (children.length === 0) {", "note": "Viewer: 폴더는 비어 있을 때만 따로 올린다" },
+          { "dir": "web", "literal": "const MAX_CONCURRENT_UPLOADS = 2;", "note": "Viewer: 한꺼번에 올리는 수" },
+          { "dir": "web", "literal": "if (item.size < best.item.size) {", "note": "Viewer: 작은 것부터 올린다" },
+          { "dir": "macos/Sources/TailRemote", "literal": "request.headers[\"x-entry-type\"]", "note": "macOS: 폴더인지 헤더에서 읽는다" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "func resolveClipboardFiles\\([\\s\\S]{0,1400}?if mode == S_IFREG \\{[\\s\\S]{0,80}?\\} else if mode != S_IFDIR \\{", "note": "macOS: 폴더도 클립보드에 둔다" },
+          { "dir": "windows/host", "literal": "r.get_header_value(\"X-Entry-Type\")", "note": "Windows: 폴더인지 헤더에서 읽는다" },
+          { "dir": "windows/host", "pattern": "bool Transfer::setClipboardFiles\\([\\s\\S]{0,2600}?if \\(!isDir && !isReg\\) \\{", "note": "Windows: 폴더도 클립보드에 둔다" },
+          { "dir": "linux/src", "literal": "tailhttp_header(req, \"X-Entry-Type\")", "note": "Linux: 폴더인지 헤더에서 읽는다" }
+        ]
+      },
+      "pastedFolder": {
+        "value": { "list": "clipboardData.files", "signature": ["name", "size", "lastModified"], "answer": ["status", "responseText"], "path": "path" },
+        "purpose": "folder-paste.js 가 끼어드는 자리. Viewer 는 paste 이벤트의 files 목록에서 꺼낸 File 을 그대로 XMLHttpRequest 로 보내고, 답의 status 와 responseText(JSON 의 path)만 읽고, 진행 이벤트의 loaded 가 달라지면 살아 있다고 본다. 그래서 폴더의 자리에 대역 File 을 넣고, 그 요청을 붙들어 두었다가 폴더를 다 올린 뒤에 답할 수 있다. 이름, 크기, 날짜가 지난번과 같으면 Viewer 가 다시 보내지 않으므로 대역의 날짜는 붙여 넣은 때다.",
+        "usedBy": ["shim/folder-paste.js"],
+        "where": [
+          { "dir": "web", "pattern": "const rawFiles = Array\\.from\\(dt\\.files \\|\\| \\[\\]\\);[\\s\\S]{0,500}?if \\(file\\.name && file\\.name\\.trim\\(\\)\\) return file;", "note": "Viewer: 목록의 File 을 그대로 쓴다" },
+          { "dir": "web", "pattern": "window\\.addEventListener\\('paste', \\(event\\) => \\{[\\s\\S]{0,400}?extractClipboardData\\(event\\.clipboardData\\)\\);\\s*\\}\\);", "note": "Viewer: 캡처 단계가 아니라 그 뒤에 듣는다" },
+          { "dir": "web", "literal": "files.map((f) => `${f.name}:${f.size}:${f.lastModified}`)", "note": "Viewer: 지난번과 같은 것인지 견주는 값" },
+          { "dir": "web", "literal": "if (e.loaded !== lastLoaded) {", "note": "Viewer: loaded 가 달라지면 시계를 다시 돌린다" },
+          { "dir": "web", "pattern": "xhr\\.onload = \\(\\) => \\{[\\s\\S]{0,80}?if \\(xhr\\.status >= 200 && xhr\\.status < 300\\) \\{[\\s\\S]{0,60}?JSON\\.parse\\(xhr\\.responseText\\)", "note": "Viewer: 답에서 읽는 것" },
+          { "dir": "web", "literal": "uploadedPaths.push(res?.path ||", "note": "Viewer: 답의 path 를 클립보드 요청에 넣는다" },
+          { "dir": "web", "literal": "const onAbort = () => xhr.abort();", "note": "Viewer: 취소는 그 요청의 abort() 로 온다" },
+          { "dir": "web", "literal": "xhr.onabort = () => {", "note": "Viewer: 끊긴 것은 abort 이벤트로 안다" }
         ]
       },
       "dropHandlers": {

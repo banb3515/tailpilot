@@ -15,8 +15,8 @@
   - 같은 문서에서 이미 실행됐다(`window.__tailpilot` 이 있다).
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 나머지와 Viewer 는 그대로 동작한다. 페이지로 예외를 던지지 않는다.
 - Viewer 에 요소를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다(아래 「작은 창」).
-- 넣는 것도 하나뿐이고 이 파일에는 없다. Windows 와 Linux 에서 셸이 이 파일 뒤에 붙여 넣는 `fullscreen-shortcut.js` 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다. 포인터 입력을 받지 않고 스스로 사라진다(아래 「전체 화면 단축키와 안내」).
-- 셸이 본체 뒤에 붙이는 스크립트는 둘이다. 순서는 설정, `viewer-shim.js`, `key-remap.js`(Windows 에서 설정 `inputSourceKey` 가 켜져 있을 때만), `fullscreen-shortcut.js`(Windows 와 Linux)다. 뒤의 둘은 본체가 만든 `window.__tailpilot` 을 보고 돌고, 본체의 안쪽을 쓰지 않는다. 넣는 플랫폼과 조건은 `src-tauri/src/shim.rs` 가 정한다.
+- 넣는 것은 글 둘뿐이고 이 파일에는 없다. 하나는 Windows 와 Linux 에서 `fullscreen-shortcut.js` 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다(아래 「전체 화면 단축키와 안내」). 다른 하나는 `file-transfer.js` 가 붙여 넣은 파일과 폴더가 가는 동안과 끝났을 때 알리는 글이다(아래 「보내는 파일의 이름과 안내」). 둘 다 포인터 입력을 받지 않고 스스로 사라진다.
+- 셸이 본체 뒤에 붙이는 스크립트는 넷이다. 순서는 설정, `viewer-shim.js`, `file-transfer.js` 와 `folder-paste.js`(데스크톱 어디서나), `key-remap.js`(Windows 에서 설정 `inputSourceKey` 가 켜져 있을 때만), `fullscreen-shortcut.js`(Windows 와 Linux)다. 뒤의 넷은 본체가 만든 `window.__tailpilot` 을 보고 돌고, 본체의 안쪽을 쓰지 않는다. `folder-paste.js` 는 `file-transfer.js` 가 만든 `window.__tailpilotFileTransfer` 도 쓴다. 넣는 플랫폼과 조건은 `src-tauri/src/shim.rs` 가 정한다.
 
 ## 읽는 설정
 
@@ -164,7 +164,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 
 ### Mac 의 입력 소스 전환 키
 
-본체가 아니라 `key-remap.js` 에 있다. 셸이 Windows 에서만, 설정 `inputSourceKey` 가 켜져 있을 때만 본체 바로 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_input_source_key`). 설정이 꺼져 있거나 다른 플랫폼이면 코드가 아예 가지 않는다.
+본체가 아니라 `key-remap.js` 에 있다. 셸이 Windows 에서만, 설정 `inputSourceKey` 가 켜져 있을 때만 본체와 `file-transfer.js` 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_input_source_key`). 설정이 꺼져 있거나 다른 플랫폼이면 코드가 아예 가지 않는다.
 
 Windows 키보드의 Caps Lock 과 한/영 키로는 원격 Mac 의 한/영이 바뀌지 않는다. 그래서 원격이 Mac 인 동안 그 두 키를 원본보다 먼저 삼키고, 대신 Control+Space(macOS 의 「이전 입력 소스 선택」)를 한 번 넣는다.
 
@@ -217,7 +217,7 @@ Windows 키보드의 Caps Lock 과 한/영 키로는 원격 Mac 의 한/영이 �
 
 ### 전체 화면 단축키와 안내
 
-본체가 아니라 `fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 뒤에(Windows 에서 `key-remap.js` 가 들면 그 뒤에) 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_fullscreen_shortcut`). macOS 와 Android 에는 넣지 않는다. 따로 둔 까닭은 둘이다. 넣지 않는 플랫폼에는 코드가 아예 가지 않고, 본체가 800줄을 넘지 않는다.
+본체가 아니라 `fullscreen-shortcut.js` 에 있다. 셸이 Windows 와 Linux 에서만 본체 뒤에, 다른 스크립트가 들면 그 뒤에 붙여 넣는다(`src-tauri/src/shim.rs` 의 `has_fullscreen_shortcut`). macOS 와 Android 에는 넣지 않는다. 따로 둔 까닭은 둘이다. 넣지 않는 플랫폼에는 코드가 아예 가지 않고, 본체가 800줄을 넘지 않는다.
 
 Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. 그래서 호스트의 페이지가 무엇을 보이든 듣는 단축키 하나와, 그 단축키를 알리는 글을 둔다.
 
@@ -240,6 +240,52 @@ Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. �
   - 붙이고 뗄 때 본체의 `MutationObserver` 가 한 번 돌지만 상태가 같으므로 보고는 나가지 않는다.
 - 원본의 DOM id 는 쓰지 않는다. 원본에 기대는 것은 「키를 DOM 의 `keydown`·`keyup` 으로 받는다」 하나이고, 키 주입과 같은 계약 항목(`viewer.pageApis.stageKeyEvents`)이 지켜본다.
 - 페이지가 죽었으면 이 스크립트도 돌지 않는다. 그때는 셸이 창을 전체 화면에서 꺼낸다(계약 문서 7절의 「전체 화면에서 나오기」). 호스트의 문서가 처음부터 뜨지 않은 창은 화면에 나오지 않고, 화면에 나온 창에 호스트의 문서가 아닌 것이 뜨면 셸이 그 창을 닫는다(계약 문서 7절의 「숨긴 채로 만들고, 첫 보고에 보인다」).
+
+### 보내는 파일의 이름과 안내
+
+본체가 아니라 `file-transfer.js` 에 있다. 셸이 데스크톱(macOS, Windows, Linux) 어디서나 본체 바로 뒤에 붙여 넣는다. Android 에는 넣지 않는다(터치 Viewer 에는 파일을 붙여 넣는 길이 없다). 본체가 돌지 않은 문서와 이미 실행된 문서(`window.__tailpilotFileTransfer`)에서는 아무것도 하지 않는다.
+
+파일을 올리는 것은 원본이다. 원본은 파일마다 `XMLHttpRequest` 로 `POST /api/files/upload` 를 보내고, 원격의 클립보드로 보낼 때는 이어서 `fetch` 로 `POST /api/clipboard` 에 `{ "files": [...] }` 를 보낸다. 스크립트는 `XMLHttpRequest.prototype` 의 `open`·`setRequestHeader`·`send` 와 `window.fetch` 를 감싸 그 두 요청만 본다. 다른 요청은 인자, 돌려주는 값, 던지는 오류까지 엔진의 것 그대로다. 파일의 내용은 보지 않는다.
+
+- **이름.** macOS 는 파일 이름의 한글을 자모로 풀어서(NFD) 준다. Windows 호스트는 받은 이름 그대로 저장하고, 탐색기는 풀린 자모를 따로 보여 준다. 그래서 완성형(NFC)으로 바꿔 보낸다.
+  - `X-Filename` 과 `X-Relative-Path` 의 값을 풀고(`decodeURIComponent`) 완성형으로 바꾼 다음 다시 적는다. 이미 완성형이면 다시 적지 않고 받은 값을 그대로 보낸다. 풀리지 않는 값도 그대로 둔다. 붙여넣기와 끌어 놓기 모두, 놓을 곳이 어디든 같다.
+  - `X-Destination-Path` 는 건드리지 않는다. 원격 컴퓨터에 이미 있는 폴더의 경로다.
+  - `/api/clipboard` 본문의 `files` 도 똑같이 바꾼다. 원본은 끌어 놓은 폴더의 자리(`<전송 id>/<폴더 이름>`)를 자기가 가진 풀린 이름으로 만들므로, 올릴 때의 이름만 바꾸면 호스트가 그 폴더를 찾지 못한다. 바꿀 것이 없으면 요청에 손대지 않는다. 둘 중 하나라도 감쌀 수 없는 엔진이면 둘 다 그대로 둔다.
+  - 완성형은 유니코드의 NFC 다. 한글 말고도 풀린 글자(é 등)가 합쳐지고, 호환용으로 따로 있는 한자 몇은 보통 한자로 바뀐다.
+- **안내.** 붙여 넣은 파일에만 띄운다. 끌어 놓은 파일은 원본이 오른쪽 아래에 진행과 결과를 보이지만, 붙여 넣은 파일은 원본이 실패만 알린다. 둘은 헤더로 가른다. 붙여넣기는 `X-Destination: clipboard` 이고 `X-Relative-Path` 가 없다. 끌어 놓은 것에는 파일 하나라도 상대 경로가 붙는다.
+
+  | 언제 | 한국어 | 영어 | 얼마나 |
+  | --- | --- | --- | --- |
+  | 첫 파일을 보낸 지 250ms 가 지나도 가는 중 | 파일을 보내는 중: report.pdf 42% | Sending report.pdf 42% | 끝날 때까지 |
+  | 이어진 `/api/clipboard` 가 성공 | 파일을 보냈습니다: report.pdf / 파일 3개를 보냈습니다 | Sent report.pdf / Sent 3 files | 3초 |
+  | 취소됨(원본은 창이 포커스를 잃으면 말없이 취소한다) | 파일 보내기가 취소됐습니다 | Sending the file was cancelled | 4초 |
+  | 실패 | (치우기만 한다. 원본이 오른쪽 아래에 까닭을 알린다) | | |
+
+  - 퍼센트는 전체 크기를 알 때만 붙고, 지금 가는 파일 하나의 것이다. 여러 파일은 같은 `X-Transfer-Id` 로 하나씩 간다.
+  - 새로 보내는 것이 앞의 글을 밀어낸다. 언어를 고르는 규칙은 전체 화면 안내와 같다.
+  - 이름이 40자를 넘으면 가운데를 `…` 로 줄여 확장자를 남긴다. 이름은 `textContent` 로만 넣는다.
+  - 원본이 스스로 끊은 것은 취소라고 하지 않는다. 원본은 전송이 10초 멈추거나 `/api/clipboard` 가 5초 걸리면 요청을 끊고 네트워크 오류를 알린다. 요청만 보면 취소와 똑같이 끊긴 것이라, 멈춰 있던 시간으로 가른다. 한 번도 움직이지 않은 전송은 원본도 말없이 끊으므로 취소라고 알린다.
+  - 올리기가 끝났는데 1초 안에 다음 요청이 없으면 글을 치운다.
+  - 자리와 모양은 전체 화면 안내와 같은 방식이다(`<html>` 바로 아래의 `<div role="status">` 하나, `!important` 스타일, `pointer-events: none`). 포커스를 받지 않는다. 원격 화면이 포커스를 잃으면 원본이 붙여넣기를 취소하기 때문이다. 위에서 72px 아래, 가운데다. 원본의 도구 막대는 54px(너비 720px 이하이거나 터치 화면이 있으면 62px)에서, 전체 화면 안내는 58px 에서 끝나므로 셋이 같이 떠도 겹치지 않는다.
+- 원본의 DOM id 는 쓰지 않는다. 기대는 것은 `upstream/contract.json` 의 `viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.pasteUpload` 다. 원본이 그 요청을 바꾸면 이름과 안내만 예전으로 돌아가고 파일은 평소대로 간다.
+- **다른 스크립트에 내주는 것.** `window.__tailpilotFileTransfer` 는 이미 돌았다는 표시이자 `folder-paste.js` 가 쓰는 고리다. `headersOf(xhr)` 는 올리기 요청에 붙은 헤더(이름은 소문자)를, `holdFolder(xhr)` 는 붙든 폴더 요청의 안내를 시작하는 것을, `countFolder(xhr, 보낸 수, 모두)` 는 안내의 「 12/120」을 맡는다.
+
+### 폴더 붙여넣기
+
+본체가 아니라 `folder-paste.js` 에 있다. 셸이 데스크톱 어디서나 `file-transfer.js` 바로 뒤에 붙여 넣는다. `window.__tailpilotFileTransfer` 가 없는 문서와 이미 실행된 문서(`window.__tailpilotFolderPaste`)에서는 아무것도 하지 않는다.
+
+원본은 끌어 놓은 폴더는 안의 파일까지 올리지만, 붙여 넣은 폴더는 크기가 0인 파일로 보고 올린다. 스크립트가 붙여 넣은 폴더를 끌어 놓은 것과 똑같은 요청으로 올린다.
+
+1. `paste` 이벤트를 캡처 단계의 `window` 에서 먼저 듣는다. `clipboardData.items` 의 `webkitGetAsEntry()` 가 폴더를 주면, 그 이벤트의 `clipboardData.files` 를 폴더의 자리만 빈 대역 `File` 로 바꾼 배열로 덮는다. 폴더가 없으면 손대지 않는다. 이벤트를 막지 않는다.
+2. 원본이 대역을 `XMLHttpRequest.prototype.send` 로 보내면 보내지 않고 붙들어 둔다. 폴더를 끝까지 읽고, 작은 것부터 한꺼번에 둘까지 올린다. 헤더는 끌어 놓은 것과 같다. 빈 폴더는 `X-Entry-Type: directory` 와 빈 본문으로 간다. `.DS_Store` 는 없는 것으로 친다.
+3. 다 올리면 붙든 요청에 `status` 200 과 `{ "path": "<전송 id>/<폴더 이름>" }` 를 채우고 `load` 를 낸다. 그다음의 `/api/clipboard` 와 V 는 원본이 보낸다.
+
+- **살아 있다는 표시.** 원본은 진행 이벤트의 `loaded` 가 10초 동안 그대로면 끊는다. 우리 요청의 바이트가 가거나, 하나를 다 보내거나, 폴더의 목록이나 파일 하나를 읽을 때마다 붙든 요청의 `upload` 에 `progress` 를 낸다. `loaded` 는 바이트가 아니라 움직인 횟수다.
+- **취소.** 원본이 붙든 요청에 `abort()` 를 부르면 우리 요청을 모두 끊고 그 요청에 `abort` 를 낸다. 보내지 않은 요청이라 엔진은 스스로 내지 않는다.
+- **실패.** 첫 실패에서 나머지를 끊는다. 호스트가 거절했으면 그 답(`status`, `responseText`)을 그대로 돌려주어 원본이 까닭을 알리고, 연결이 끊겼으면 `error` 를 낸다. 파일이나 폴더를 읽지 못했으면 일부만 보내지 않고 원본의 「업로드 실패」로 끝낸다.
+- **다시 붙여 넣기.** 원본은 이름, 크기, 날짜가 지난번과 같으면 다시 보내지 않는다. 폴더의 날짜는 안의 파일이 바뀌어도 그대로일 수 있어, 대역의 날짜를 붙여 넣은 때로 적는다. 그래서 언제나 다시 보낸다.
+- 안내는 `file-transfer.js` 가 띄운다. 「폴더를 보내는 중: 사진 12/120」(`Sending folder 사진 12/120`), 「폴더를 보냈습니다: 사진」(`Sent folder 사진`). 숫자는 파일과 빈 폴더의 수이고, 폴더를 다 읽기 전에는 이름만 보인다. 여럿을 붙여 넣었을 때, 취소와 실패는 파일과 같다.
+- 원본의 DOM id 는 쓰지 않는다. 기대는 것은 `upstream/contract.json` 의 `viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.folderUpload`, `viewer.files.pastedFolder` 다.
 
 ## `window.__tailpilot`
 
@@ -279,6 +325,11 @@ window.__tailpilot = Object.freeze({
 | 페이지 동작 | 키·포인터·휠 이벤트의 `getModifierState('CapsLock')` 을 수식 바이트 16 으로 보낸다 | Mac 의 입력 소스 전환 키 |
 | 호스트 | `GET /api/status` 의 `platform` 이 Mac 에서 `'macos'` 다. Mac 호스트가 키 이름 `ControlLeft`·`Space` 를 알고 수식 비트 2 를 Control 로 넣는다 | Mac 의 입력 소스 전환 키 |
 | 페이지 동작 | 이 컴퓨터의 붙여넣기 단축키를 막지 않고 `paste` 이벤트의 파일을 올린다. 창에 끌어 놓은 파일을 `window` 의 `dragenter`/`dragover`/`drop` 으로 받는다 | (shim 이 하는 일은 없다. 막지 않을 뿐이다) |
+| 요청 | 파일마다 `XMLHttpRequest` 로 `POST /api/files/upload` 를 보내고 이름을 `X-Filename`·`X-Relative-Path` 헤더에 퍼센트로 적는다. 묶음은 `X-Transfer-Id`, 놓을 곳은 `X-Destination` | 보내는 파일의 이름과 안내 |
+| 요청 | 클립보드로 보낼 때는 이어서 `fetch('/api/clipboard', { method: 'POST', body: '{"files":[…]}' })` 를 보낸다. 자리는 `<전송 id>/<이름>` 이다 | 보내는 파일의 이름과 안내 |
+| 페이지 동작 | 붙여 넣은 파일에는 상대 경로를 붙이지 않는다. 창이 포커스를 잃으면 말없이 끊고, 10초 멈추거나 클립보드 요청이 5초 걸리면 오류를 알린다 | 보내는 파일의 이름과 안내 |
+| 요청 | 끌어 놓은 폴더는 안의 파일마다 상대 경로를 붙여 작은 것부터 한꺼번에 둘까지 올리고, 빈 폴더는 `X-Entry-Type: directory` 로 올린다 | 폴더 붙여넣기 |
+| 페이지 동작 | `clipboardData.files` 의 `File` 을 그대로 보낸다. 답의 `status` 와 `responseText` 만 읽고, 진행 이벤트의 `loaded` 로 살아 있는지 본다. 이름, 크기, 날짜가 지난번과 같으면 다시 보내지 않는다 | 폴더 붙여넣기 |
 | 페이지 동작 | `navigator.clipboard.read`/`readText`/`writeText` 로 클립보드를 다룬다 | 클립보드 |
 | 페이지 동작 | `#viewer.requestFullscreen()`, `document.exitFullscreen()`, `document.fullscreenElement`, `document.fullscreenEnabled`, `fullscreenchange` 로 전체 화면을 다룬다 | 전체 화면 |
 | 페이지 동작 | `navigator.mediaCapabilities.decodingInfo({ type: 'webrtc', video })` 로 HEVC 를 판정한다 | HEVC 보정 |
@@ -308,6 +359,8 @@ window.__tailpilot = Object.freeze({
    document.fullscreenEnabled;                      // 전체 화면 연결이 들어왔는지
    localStorage.getItem('tailremote.swapCtrlCmd');  // '1' 이면 Ctrl 과 Cmd 맞바꾸기를 켜 둔 창이다
    window.__tailpilotKeyRemap;                      // true 면 key-remap.js 가 들어왔다(Windows, 설정이 켜진 창)
+   window.__tailpilotFileTransfer;                  // 객체가 있으면 file-transfer.js 가 들어왔다(데스크톱)
+   window.__tailpilotFolderPaste;                   // true 면 folder-paste.js 가 들어왔다(데스크톱)
    ```
 
 4. `window.__tailpilot` 이 없으면 위 「형태」의 여섯 조건을 차례로 본다. 가장 흔한 원인은 출처 불일치다.
@@ -335,8 +388,11 @@ jsdom 은 HTML·XML 이 아닌 종류의 문서를 만들지 못하고(만들 �
 | `shortcut.test.js` | `fullscreen-shortcut.js`: 단축키로 켜고 끄기, 원본에 닿지 않는 것, 단축키가 아닌 키, 셸이 넣은 키, 안내의 글·시간·모양, 본체가 없는 문서, 원문 제약. `key-remap.js` 를 같이 넣은 묶음으로 한 번 더 돈다 |
 | `swap.test.js` | Ctrl 과 Cmd 맞바꾸기: 값을 적는 때와 순서, 덮어쓰기, 값이 없거나 참·거짓이 아닐 때, 다른 출처와 하위 프레임, 저장소를 쓸 수 없을 때 |
 | `key-remap.test.js` | `key-remap.js`: Caps Lock 과 한/영 키가 Control+Space 로 나가는 것(Viewer 가 맞바꾸든 아니든, 패널에서 바꾼 뒤, 터치 Viewer, 오래된 Viewer), 삼키는 범위, 수식 키와 같이 눌렀을 때, Caps Lock 상태 가리기, 호스트를 알기 전과 Mac 이 아닐 때, 다시 묻기, 다른 스크립트와 같이 돌 때, 원문 제약 |
-| `files.test.js` | 파일 보내기를 막지 않는 것: 세 스크립트가 클립보드·끌어 놓기 이벤트를 듣지 않고, 플랫폼마다 넣는 묶음에서 붙여넣기 단축키와 `paste`·`drop` 이벤트가 기본 동작이 막히지 않은 채 원본에 닿는다 |
+| `file-transfer.test.js` | `file-transfer.js`: 풀린 이름이 두 헤더와 클립보드 본문에서 완성형으로 나가는 것, 이미 완성형이거나 풀리지 않는 값과 다른 요청이 그대로인 것, 안내의 글·시간·자리, 여러 파일, 끌어 놓기에는 뜨지 않는 것, 취소와 실패, 본체가 없는 문서, 원문 제약 |
+| `folder-paste.test.js` | `folder-paste.js`: 하위 폴더와 빈 폴더, 헤더와 차례, 한꺼번에 올리는 수, 완성형 이름, `.DS_Store`, 파일과 섞거나 폴더 둘을 붙여 넣은 것, 다시 붙여 넣기, 취소와 실패, 원본의 시계, 안내, 폴더가 없는 붙여넣기가 그대로인 것, 원문 제약 |
+| `files.test.js` | 파일 보내기를 막지 않는 것: 본체와 `key-remap.js`, `fullscreen-shortcut.js` 가 클립보드·끌어 놓기 이벤트를 듣지 않고, 플랫폼마다 넣는 묶음에서 붙여넣기 단축키와 `paste`·`drop` 이벤트가 기본 동작이 막히지 않은 채 원본에 닿는다 |
 | `fake-page.js` | 테스트가 아니다. 원본 v2.4.0 이 키와 포인터를 원격으로 보내는 부분(`web/app.js`, `web/input.js`, `web/input-soft-keyboard.js`)을 줄여 옮긴 것이고, `key-remap.test.js` 가 원격에 나가는 프레임을 보는 데 쓴다 |
+| `fake-paste.js` | 테스트가 아니다. 엔진의 파일과 폴더, 요청의 대역과, 원본 v2.4.0 이 붙여 넣은 파일을 올리는 부분(`web/clipboard-data.js`, `web/transfer-clipboard.js`, `web/transfer-queue.js`)을 줄여 옮긴 것이고, `folder-paste.test.js` 가 쓴다 |
 
 ## 알려진 한계
 
@@ -349,7 +405,13 @@ jsdom 은 HTML·XML 이 아닌 종류의 문서를 만들지 못하고(만들 �
 - 원본이 「Ctrl / Cmd 바꾸기」의 조건이나 저장 방법을 바꾸면 `key-remap.js` 가 Mac 에 Command+Space 를 보낼 수 있다. `upstream/contract.json` 의 `viewer.keys.*` 가 검증한 태그에서 그것을 붙잡지만, 쓰는 사람의 호스트가 그보다 새 버전이면 TailPilot 을 고쳐 내기 전까지 그럴 수 있다. 그때는 설정에서 이 키를 끈다.
 - HTML 이 아닌 문서를 가려내는 것과 읽는 중에 보고하지 않는 것은 jsdom 에서 값을 덮어쓴 테스트와, 데스크톱 Chrome 한 곳에서만 확인했다. Chrome 에서는 원본 v2.4.0 의 `web/` 을 원본 호스트와 같은 종류(`text/html; charset=utf-8`, `nosniff`)로 내려주고 shim 을 문서가 시작될 때 넣었다. Viewer 문서는 `document.contentType` 이 `text/html` 이었고 첫 보고가 `DOMContentLoaded` 때 한 번 나갔다. 본문을 1.5초 늦게 준 문서는 그동안 보고가 없었고, 그 문서를 읽는 중에 떠났을 때도 없었다. 429 와 JSON 본문은 문서로 떴고(`application/json`) shim 은 아무것도 넣지 않았다. 앱이 실제로 쓰는 엔진(WKWebView, WebView2, Android WebView)에서는 해 보지 않았다. 그 엔진들이 JSON 이나 글자뿐인 답을 문서로 띄우는지 내려받기로 넘기는지, 띄울 때 `document.contentType` 이 무엇인지, 그 문서에 스크립트를 넣기는 하는지, 읽는 중인 문서를 떠날 때 `DOMContentLoaded` 가 오지 않는지는 확인하지 않았다. 호스트가 Viewer 를 `text/html` 이나 `application/xhtml+xml` 이 아닌 종류로 내려주면 그 Viewer 는 열리지 않는다(원본 v2.4.0 의 macOS, Windows, Linux 호스트는 `text/html; charset=utf-8` 로 준다).
 - 이른 보고와 보고의 `origin` 은 jsdom 에서만 확인했다. 앱이 쓰는 엔진에서, 문서가 시작될 때 넣은 스크립트가 도는 그 순간에 다리(`window.__TAURI_INTERNALS__.invoke`)가 이미 있는지, 그때 보낸 호출이 셸에 닿는지는 해 보지 않았다. Tauri 는 자기 스크립트를 셸이 넣는 스크립트보다 먼저 넣으므로(tauri 2.13 의 `manager/webview.rs`) 있을 것으로 본다. 다리가 아직 없으면 이른 보고는 조용히 빠지고, 데스크톱의 창은 예전처럼 `DOMContentLoaded` 의 보고에 보인다(그때는 주사율이 60 으로 잡힐 수 있다). 엔진의 오류 화면에서 `location.protocol` 과 `location.origin` 이 무엇인지도 Chromium 의 알려진 값(`chrome-error:`, `"null"`)으로 적었을 뿐 세 엔진에서 읽어 보지 않았다.
-- 파일은 shim 이 다루지 않는다. 붙여넣기와 끌어 놓기는 원본이 하고, 실제 창에서 해 본 적은 없다(계약 문서 7절의 「파일 보내기」).
+- 파일을 올리는 것은 원본이고 shim 은 이름만 고친다. 붙여 넣은 폴더만 shim 이 올린다. 붙여넣기와 끌어 놓기에서 확인한 것은 계약 문서 7절의 「파일 보내기」에 있다.
+- 같은 파일을 바꾸지 않고 다시 붙여 넣으면 안내가 뜨지 않는다. 원본이 앞서 보낸 것과 이름·크기·고친 시각이 같으면 다시 올리지 않고 V 만 보내기 때문이다. 원격의 클립보드에 그 파일이 그대로 있으므로 붙여넣기는 된다.
+- 이름과 안내는 jsdom 과, 데스크톱 Chrome 에서 원본 v2.4.0 의 `web/transfer-queue.js` 를 그대로 불러 가짜 호스트에 올려 본 것(풀린 한글 이름의 파일과 폴더, 여러 파일, 취소, 호스트의 거절, 1920px 과 560px 너비에서의 자리), 그리고 macOS(27)에서 띄운 확인용 빌드의 Viewer 창으로 확인했다(풀린 한글 이름의 파일을 ⌘V 로 붙여 넣기, 2초 걸리는 파일의 퍼센트와 끝났다는 글, 앱을 옮겨 갔을 때의 취소). WebView2 와 실제 호스트에서는 해 보지 않았다.
+- 폴더를 붙여 넣어 보내는 동안 원격으로 가는 키와 마우스 입력이 모두 기다린다. 원본이 붙여넣기가 끝날 때까지 입력을 줄 세우기 때문이고, 큰 폴더면 그만큼 길다. 끌어 놓기에는 이 한계가 없다.
+- WebKit 은 폴더 안의 숨긴 파일(점으로 시작하는 이름)과 심볼릭 링크를 목록에 넣지 않는다. macOS 에서 폴더를 붙여 넣거나 끌어 놓으면 그것들은 말없이 빠진다(WKWebView, macOS 27 에서 쟀다).
+- 폴더 붙여넣기는 jsdom 과 WKWebView(원본 v2.4.0 의 웹 코드와 가짜 호스트)에서 확인했다. WebView2 와 실제 호스트에서는 해 보지 않았다. 엔진이 폴더라고 알려 주지 않으면 원본이 하던 대로 크기가 0인 파일로 간다.
+- 완성형으로 바꾸기 전에 이미 자모로 풀린 채 저장된 원격의 파일은 그대로다. 원격에서 이 기기로 받는 파일의 이름은 고치지 않는다.
 - 실제 TailRemote 호스트에 붙여 본 적은 없다. 창 없는 WKWebView(macOS 27.3)와 헤드리스 Chrome 에서 가짜 페이지로 각 기능이 엔진 위에서 동작하는 것까지만 확인했다.
 
 ## 출처

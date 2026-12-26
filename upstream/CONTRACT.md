@@ -10,8 +10,10 @@ TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote)(이하 원�
 | `crates/tailpilot-core/src/contract.rs` | 계약 값을 쓰는 우리 쪽 상수(주소, 경로, 토큰, mDNS, 이 기기의 호스트) |
 | `shim/viewer-shim.js` | 계약 값을 쓰는 우리 쪽 스크립트(Viewer 페이지의 DOM id 와 브라우저 API) |
 | `shim/key-remap.js` | 계약 값을 쓰는 또 하나의 스크립트(Windows 에서 Mac 의 입력 소스를 바꾸는 키). 본체와 따로 붙으므로 값을 따로 가진다 |
+| `shim/file-transfer.js` | 계약 값을 쓰는 세 번째 스크립트(데스크톱에서 보내는 파일의 이름과 안내). 올리기 요청의 주소와 헤더 이름은 이 파일과 다음 파일만 가진다 |
+| `shim/folder-paste.js` | 계약 값을 쓰는 네 번째 스크립트(데스크톱에서 붙여 넣은 폴더). 끌어 놓은 폴더를 원본이 올리는 방법을 그대로 따른다 |
 
-원본의 값이 바뀌었을 때 고칠 곳은 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js` 세 파일로 한정한다. 값이 아니라 파일 형식이나 동작이 바뀐 경우만 예외다. 지금은 둘이다. 호스트의 `Info.plist` 형식을 읽는 `crates/tailpilot-core/src/local_host/plist.rs` 와, Viewer 가 끌어 놓은 파일을 DOM 이벤트로 받는다는 데 기대어 창의 끌어 놓기 처리기를 끄는 `src-tauri/src/viewer/desktop.rs` 다.
+원본의 값이 바뀌었을 때 고칠 곳은 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js`, `shim/file-transfer.js`, `shim/folder-paste.js` 다섯 파일로 한정한다. 값이 아니라 파일 형식이나 동작이 바뀐 경우만 예외다. 지금은 둘이다. 호스트의 `Info.plist` 형식을 읽는 `crates/tailpilot-core/src/local_host/plist.rs` 와, Viewer 가 끌어 놓은 파일을 DOM 이벤트로 받는다는 데 기대어 창의 끌어 놓기 처리기를 끄는 `src-tauri/src/viewer/desktop.rs` 다.
 
 ## 검사 돌리기
 
@@ -31,7 +33,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 
 ## 항목
 
-값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js`, 키 는 `shim/key-remap.js`, plist 는 `crates/tailpilot-core/src/local_host/plist.rs`, 창 은 `src-tauri/src/viewer/desktop.rs` 다.
+값의 원본은 `contract.json` 이다. 아래 표는 그 값이 TailPilot 에서 무엇에 쓰이는지와, 원본에서 사라지면 무엇이 안 되는지를 적는다. 「쓰는 곳」의 core 는 `crates/tailpilot-core/src/contract.rs`, shim 은 `shim/viewer-shim.js`, 키 는 `shim/key-remap.js`, 파일 은 `shim/file-transfer.js`, 폴더 는 `shim/folder-paste.js`, plist 는 `crates/tailpilot-core/src/local_host/plist.rs`, 창 은 `src-tauri/src/viewer/desktop.rs` 다.
 
 ### 주소와 포트
 
@@ -142,9 +144,14 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 | `viewer.keys.macControlSpace` | Mac 호스트의 키 표에 `ControlLeft`, `Space`. 수식 비트 2 가 Control. 이벤트를 HID 단계에 넣는다 | 키 | Caps Lock 을 눌러도 Mac 의 입력 소스가 바뀌지 않는다 |
 | `viewer.keys.inputSourceUnhandled` | 원본이 Mac 의 입력 소스를 스스로 바꾸지 않는다 | 키 | (원본이 바꾸기 시작하면) Caps Lock 한 번에 두 번 바뀐다. 키 를 걷어 낸다 |
 | `viewer.files.nativePaste` | 이 컴퓨터의 붙여넣기 단축키를 막지 않고 `paste` 이벤트의 `clipboardData.files` 를 올린 뒤 V 를 보낸다 | shim | 복사한 파일과 이미지가 붙여넣기로 넘어가지 않는다(글자는 넘어간다) |
+| `viewer.files.upload` | `POST /api/files/upload`(XMLHttpRequest). 이름은 퍼센트로 적은 `X-Filename`·`X-Relative-Path`, 묶음은 `X-Transfer-Id`, 놓을 곳은 `X-Destination` | 파일, 폴더 | macOS 에서 보낸 한글 이름이 Windows 에서 자모로 풀려 보인다. 붙여 넣은 파일의 안내가 뜨지 않는다. 파일은 평소대로 간다. 붙여 넣은 폴더는 가지 않는다 |
+| `viewer.files.clipboardCommit` | `POST /api/clipboard`(fetch) 의 JSON 본문 `files`. 자리는 `<X-Transfer-Id>/<이름>` | 파일, 폴더 | 한글 이름의 폴더를 클립보드에 끌어 놓으면 호스트가 찾지 못한다. 「파일을 보냈습니다」가 뜨지 않는다 |
+| `viewer.files.pasteUpload` | 붙여넣기는 `X-Destination: clipboard` 이고 `X-Relative-Path` 가 없다. 하나씩 차례로 올린다. 포커스를 잃어 끊기면 말이 없고, 10초 멈추거나 클립보드 요청이 5초 걸리면 오류를 알린다 | 파일 | 끌어 놓은 파일에도 안내가 떠 원본의 진행 표시와 겹치거나, 원본이 오류를 알릴 때 「취소됐습니다」가 같이 뜬다 |
+| `viewer.files.folderUpload` | 끌어 놓은 폴더는 안의 파일마다 `X-Relative-Path`(`폴더/하위/파일`)를 붙이고, 빈 폴더는 `X-Entry-Type: directory` 로 본문 없이 올린다. 작은 것부터 한꺼번에 둘. 세 호스트 모두 폴더의 자리를 클립보드에 둔다 | 폴더 | 붙여 넣은 폴더가 오류로 끝나거나 빈 폴더가 빠진다 |
+| `viewer.files.pastedFolder` | Viewer 는 `clipboardData.files` 의 File 을 그대로 보낸다. 답에서는 `status` 와 `responseText` 의 `path` 만 읽고, 진행 이벤트의 `loaded` 로 살아 있는지 본다. 이름, 크기, 날짜가 지난번과 같으면 다시 보내지 않는다 | 폴더 | 붙여 넣은 폴더가 크기가 0인 파일로 가거나, 10초 뒤에 끊기거나, 안의 파일을 고친 뒤에도 옛것이 붙는다 |
 | `viewer.files.dropHandlers` | `window` 의 `dragenter`·`dragover`·`drop`, 파일일 때만, 연결됐을 때만 | 창 | 창에 끌어 놓은 파일이 넘어가지 않는다 |
 
-`viewer.keys.*` 가운데 「Mac 에 Command+Space 가 갈 수 있다」고 적은 셋은 서둘러 본다. Mac 에서 Command+Space 는 Spotlight 를 연다. 급하면 설정 「Caps Lock 으로 Mac 의 한/영 전환」을 끄면 키 가 붙지 않는다. `viewer.files.*` 는 TailPilot 의 코드가 그 값을 쓰지 않는다. Viewer 가 파일을 그 길로 받는다는 사실에 기댈 뿐이라, 실패하면 README 와 설계 문서의 설명이 여전히 맞는지를 본다.
+`viewer.keys.*` 가운데 「Mac 에 Command+Space 가 갈 수 있다」고 적은 셋은 서둘러 본다. Mac 에서 Command+Space 는 Spotlight 를 연다. 급하면 설정 「Caps Lock 으로 Mac 의 한/영 전환」을 끄면 키 가 붙지 않는다. `viewer.files.nativePaste` 와 `viewer.files.dropHandlers` 는 TailPilot 의 코드가 그 값을 쓰지 않는다. Viewer 가 파일을 그 길로 받는다는 사실에 기댈 뿐이라, 실패하면 README 와 설계 문서의 설명이 여전히 맞는지를 본다. 나머지는 파일 과 폴더 가 그 값을 쓴다. `viewer.files.upload` 와 `viewer.files.clipboardCommit` 은 이름을 똑같이 바꿔야 하므로 언제나 같이 본다.
 
 원본의 나머지(시그널링, 데이터 채널, 입력 프레임의 형식, 패널 UI)는 Viewer 가 알아서 하므로 계약에 넣지 않는다.
 
@@ -180,7 +187,7 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 ## 검사의 한계
 
 - 소스에 문자열이 있는지만 본다. 동작이 같은지는 보지 않으므로 위 3번(실제 접속 확인)을 건너뛰지 않는다.
-- 릴리스 호스트는 Viewer 를 하나로 묶고 줄인 `/app.js` 로 내려준다. 검사는 묶기 전 소스(`web/`)를 본다. shim 은 변수 이름이 아니라 DOM id 와 브라우저 API 에 기대므로 묶여도 영향이 없다. `shim/key-remap.js` 도 같다. 실행 중에 보는 것은 `localStorage` 의 `getItem`·`setItem` 호출과 그 키, `<body>` 의 클래스, `getModifierState` 호출, `/api/status` 의 답이고, `viewer.keys.*` 의 `where` 가 변수 이름으로 찾는 것은 그 동작이 어떤 조건에서 일어나는지를 붙잡기 위해서다.
+- 릴리스 호스트는 Viewer 를 하나로 묶고 줄인 `/app.js` 로 내려준다. 검사는 묶기 전 소스(`web/`)를 본다. shim 은 변수 이름이 아니라 DOM id 와 브라우저 API 에 기대므로 묶여도 영향이 없다. `shim/key-remap.js` 도 같다. 실행 중에 보는 것은 `localStorage` 의 `getItem`·`setItem` 호출과 그 키, `<body>` 의 클래스, `getModifierState` 호출, `/api/status` 의 답이고, `viewer.keys.*` 의 `where` 가 변수 이름으로 찾는 것은 그 동작이 어떤 조건에서 일어나는지를 붙잡기 위해서다. `shim/file-transfer.js` 가 실행 중에 보는 것은 요청의 주소, 헤더, JSON 본문과 그 결과뿐이다. `shim/folder-paste.js` 는 `paste` 이벤트의 파일 목록과, 거기에 넣은 대역을 보내는 요청만 본다.
 - `viewer.keys.*` 와 `viewer.files.*` 는 `testedTag` 의 소스에서만 확인한다. 쓰는 사람의 호스트는 그보다 새 버전일 수 있다. 새 원본이 「Ctrl / Cmd 바꾸기」의 조건을 바꾸면 TailPilot 을 고쳐 내기 전까지 그 호스트에서 Caps Lock 이 Command+Space 를 보낼 수 있다(감시 워크플로의 이슈가 먼저 알려 준다).
 - `name`, `id`, `url` 처럼 흔한 키는 혼자서는 확인할 수 없다. 같은 응답에만 있는 드문 키(`service`, `isVirtual`, `available`) 가까이에 있는지로 본다. 그래서 원본이 그 줄 묶음에 필드를 많이 끼워 넣으면 값이 그대로여도 실패할 수 있다. 그때는 `where` 의 글자 수 범위(`{0,500}` 등)만 늘린다. `/api/status` 최상위의 `name` 은 확인하지 않는다.
 - 찾는 문자열은 통신에 드러나는 값을 우선하지만, 일부는 원본의 변수·함수 이름(`remotePort`, `replyAuthError` 등)이나 오류 문구(`Authentication required.`)에 기댄다. 원본이 이름만 바꿔도 실패하며, 그때는 `where` 만 고친다.
@@ -211,7 +218,9 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 - 항목의 `where` 가 모두 맞아야 그 항목이 통과한다.
 - 원본은 파일을 자주 쪼개고 옮긴다. 그래서 되도록 `dir` 로 범위를 잡고, 변수 이름보다 통신에 드러나는 문자열(경로, JSON 키, 쿠키 이름)을 찾는다. `web/index.html` 처럼 파일 자체가 계약일 때만 `file` 을 쓴다.
 - 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. Viewer 묶음에 있어도 호스트가 정하는 값(`viewer.contentType`)은 같다. `scripts/__tests__/contract-viewer-page.test.mjs` 가 그 항목을 가짜 원본에 대어 보고, 호스트 하나가 종류를 바꾸면 실패하는지 본다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
-- `usedBy` 에는 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js` 만 쓴다. 값이 아니라 형식이나 동작에 기대는 항목(`localHost.macos.infoPlist`, `viewer.files.dropHandlers`)만 그것에 기대는 파일을 함께 적는다. `pnpm test` 가 이 목록을 지킨다.
+- `usedBy` 에는 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js`, `shim/file-transfer.js`, `shim/folder-paste.js` 만 쓴다. 값이 아니라 형식이나 동작에 기대는 항목(`localHost.macos.infoPlist`, `viewer.files.dropHandlers`)만 그것에 기대는 파일을 함께 적는다. `pnpm test` 가 이 목록을 지킨다.
 - `shim/key-remap.js` 가 쓰는 값(`viewer.keys.*`, `viewer.domIds.stage`, `apiPaths.status`)을 고치면 그 파일 맨 위의 상수와, 원본의 키 처리를 줄여 옮긴 `shim/__tests__/fake-page.js` 도 같이 고친다.
+- `shim/file-transfer.js` 가 쓰는 값(`viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.pasteUpload`)을 고치면 그 파일 맨 위의 상수와, 원본이 올리는 차례를 옮긴 `shim/__tests__/file-transfer.test.js` 도 같이 고친다.
+- `shim/folder-paste.js` 가 쓰는 값(`viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.folderUpload`, `viewer.files.pastedFolder`)을 고치면 그 파일 맨 위의 상수와, 원본이 붙여 넣은 파일을 올리는 차례를 줄여 옮긴 `shim/__tests__/fake-paste.js` 도 같이 고친다.
 - `localHost` 묶음이나 `/api/status` 의 준비 상태 필드를 더하거나 고치면 `scripts/__tests__/fixtures/local-host-upstream.mjs`(계약을 만족하는 가짜 원본)와 `scripts/__tests__/contract-local-host.test.mjs` 의 표(사실을 하나씩 지웠을 때 실패해야 하는 항목)도 같이 고친다. `where` 한 줄이라도 표에 빠지면 테스트가 알려 준다.
 - 고친 뒤 `pnpm vitest run scripts` 와 `node scripts/check-upstream-contract.mjs <원본>` 을 돌린다.

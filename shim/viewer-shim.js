@@ -10,8 +10,8 @@
  * 기능마다 따로 감싸서 하나가 실패해도 Viewer 는 평소대로 동작한다.
  * Viewer 안에 UI 를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이
  * 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다.
- * 넣는 것도 하나뿐이고 이 파일에는 없다. Windows 와 Linux 에서 셸이 이 파일 뒤에 붙여 넣는
- * fullscreen-shortcut.js 가, 창이 전체 화면이 될 때 나가는 단축키를 몇 초 동안 알리는 글이다.
+ * 넣는 것은 잠깐 떴다 사라지는 글 둘뿐이고 이 파일에는 없다. 셸이 이 파일 뒤에 붙여 넣는
+ * fullscreen-shortcut.js(전체 화면에서 나가는 단축키)와 file-transfer.js(붙여 넣은 파일과 폴더의 진행)가 띄운다.
  */
 (function tailpilotViewerShim() {
   'use strict';

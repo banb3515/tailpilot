@@ -16,6 +16,12 @@ export const SHORTCUT_SOURCE = readFileSync(SHORTCUT_PATH, 'utf8');
 // 셸이 Windows 에서만, 설정이 켜져 있을 때만 본체 뒤에 붙여 넣는 스크립트(Mac 의 입력 소스 전환 키).
 export const KEY_REMAP_PATH = path.join(TESTS_DIR, '..', 'key-remap.js');
 export const KEY_REMAP_SOURCE = readFileSync(KEY_REMAP_PATH, 'utf8');
+// 셸이 데스크톱 어디서나 본체 뒤에 붙여 넣는 스크립트(보내는 파일의 이름과 안내).
+export const FILE_TRANSFER_PATH = path.join(TESTS_DIR, '..', 'file-transfer.js');
+export const FILE_TRANSFER_SOURCE = readFileSync(FILE_TRANSFER_PATH, 'utf8');
+// 셸이 데스크톱 어디서나 그 바로 뒤에 붙여 넣는 스크립트(폴더 붙여넣기).
+export const FOLDER_PASTE_PATH = path.join(TESTS_DIR, '..', 'folder-paste.js');
+export const FOLDER_PASTE_SOURCE = readFileSync(FOLDER_PASTE_PATH, 'utf8');
 
 // 실제 장치 주소가 아닌 자리 표시용 값이다.
 export const HOST_ORIGIN = 'https://desk.tail1234.ts.net:7443';
@@ -109,6 +115,8 @@ export function createViewer(options = {}) {
     load: () => window.eval(SHIM_SOURCE),
     loadShortcut: () => window.eval(SHORTCUT_SOURCE),
     loadKeyRemap: () => window.eval(KEY_REMAP_SOURCE),
+    loadFileTransfer: () => window.eval(FILE_TRANSFER_SOURCE),
+    loadFolderPaste: () => window.eval(FOLDER_PASTE_SOURCE),
     argsFor: (command) => calls.filter((call) => call.command === command).map((call) => call.args),
     reports: () => calls.filter((call) => call.command === 'viewer_report').map((call) => call.args),
     lastReport: () => calls.filter((call) => call.command === 'viewer_report').at(-1)?.args,

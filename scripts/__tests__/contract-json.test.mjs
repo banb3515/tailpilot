@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 실제 upstream/contract.json 을 지키는 테스트. 검사 스크립트는 where 만 보므로 value 는 여기서 붙잡는다:
-// 설계 문서 4절의 값과 같은지, 그리고 우리 쪽 파일(contract.rs, shim, key-remap.js)이 같은 값을 쓰는지.
+// 설계 문서 4절의 값과 같은지, 그리고 우리 쪽 파일(contract.rs, shim, key-remap.js, file-transfer.js, folder-paste.js)이 같은 값을 쓰는지.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,10 @@ const CONTRACT_RS = "crates/tailpilot-core/src/contract.rs";
 const SHIM = "shim/viewer-shim.js";
 // Windows 에서 본체 뒤에 붙는 스크립트(Mac 의 입력 소스 전환 키). 원본의 값을 본체와 따로 가진다.
 const KEY_REMAP = "shim/key-remap.js";
+// 데스크톱에서 본체 뒤에 붙는 스크립트(보내는 파일의 이름과 안내).
+const FILE_TRANSFER = "shim/file-transfer.js";
+// 그 바로 뒤에 붙는 스크립트(폴더 붙여넣기). 올리기 요청의 값은 이 둘만 가진다.
+const FOLDER_PASTE = "shim/folder-paste.js";
 const PLIST_RS = "crates/tailpilot-core/src/local_host/plist.rs";
 // Viewer 창을 만드는 곳. 값이 아니라 Viewer 의 동작(끌어 놓기 이벤트를 DOM 으로 받는다)에 기댄다.
 const VIEWER_WINDOW_RS = "src-tauri/src/viewer/desktop.rs";
@@ -111,6 +115,43 @@ describe("upstream/contract.json", () => {
     expect(valueOf("viewer.keys.inputSourceUnhandled")).toBeTruthy();
     expect(valueOf("viewer.files.nativePaste")).toContain("clipboardData.files");
     expect(valueOf("viewer.files.dropHandlers")).toEqual(["dragenter", "dragover", "drop"]);
+    expect(valueOf("viewer.files.upload")).toEqual({
+      path: "/api/files/upload",
+      nameHeaders: ["X-Filename", "X-Relative-Path"],
+      transferHeaders: ["X-Transfer-Id", "X-Destination"],
+    });
+    expect(valueOf("viewer.files.clipboardCommit")).toMatchObject({ path: "/api/clipboard", field: "files" });
+    expect(valueOf("viewer.files.pasteUpload")).toMatchObject({ destination: "clipboard", stallMs: 10000, commitTimeoutMs: 5000 });
+    expect(valueOf("viewer.files.folderUpload")).toEqual({
+      entryTypeHeader: "X-Entry-Type",
+      entryType: "directory",
+      maxConcurrent: 2,
+    });
+    expect(valueOf("viewer.files.pastedFolder")).toMatchObject({
+      signature: ["name", "size", "lastModified"],
+      answer: ["status", "responseText"],
+    });
+  });
+
+  it("names the file transfer script for the upload facts, and only for them", () => {
+    const usedByFileTransfer = items.filter((item) => item.usedBy.includes(FILE_TRANSFER)).map((item) => item.id);
+
+    expect(usedByFileTransfer.sort()).toEqual([
+      "viewer.files.clipboardCommit",
+      "viewer.files.pasteUpload",
+      "viewer.files.upload",
+    ]);
+  });
+
+  it("names the folder script for every fact it leans on", () => {
+    const usedByFolderPaste = items.filter((item) => item.usedBy.includes(FOLDER_PASTE)).map((item) => item.id);
+
+    expect(usedByFolderPaste.sort()).toEqual([
+      "viewer.files.clipboardCommit",
+      "viewer.files.folderUpload",
+      "viewer.files.pastedFolder",
+      "viewer.files.upload",
+    ]);
   });
 
   it("names the key script wherever it reads an upstream value of its own", () => {
@@ -138,7 +179,7 @@ describe("upstream/contract.json", () => {
 
   it("explains every item and points only at the files of ours that carry the contract", () => {
     for (const item of items) {
-      const allowed = [CONTRACT_RS, SHIM, KEY_REMAP, ...(EXTRA_USED_BY[item.id] ?? [])];
+      const allowed = [CONTRACT_RS, SHIM, KEY_REMAP, FILE_TRANSFER, FOLDER_PASTE, ...(EXTRA_USED_BY[item.id] ?? [])];
 
       expect(item.purpose, item.id).toBeTruthy();
       for (const file of item.usedBy) expect(allowed, item.id).toContain(file);
@@ -348,6 +389,48 @@ describe("upstream/contract.json and the key scripts", () => {
     // 원본의 canSwapCtrlCmd 와 같은 두 정규식이어야 한다(upstream/contract.json 의 viewer.keys.swapRule).
     expect(keyRemapSource).toContain("/iPhone|iPad|iPod|Android/i");
     expect(keyRemapSource).toContain("/Mac/i");
+  });
+});
+
+describe("upstream/contract.json and the file transfer script", () => {
+  const source = readRepoFile(FILE_TRANSFER);
+  const quoted = (value) => `'${value}'`;
+
+  it("has the script use the addresses, header names and body field the contract names", () => {
+    const upload = valueOf("viewer.files.upload");
+    const commit = valueOf("viewer.files.clipboardCommit");
+
+    // 스크립트는 헤더 이름을 소문자로 견준다.
+    const headers = [...upload.nameHeaders, ...upload.transferHeaders].map((name) => name.toLowerCase());
+    for (const value of [upload.path, commit.path, valueOf("viewer.files.pasteUpload").destination, ...headers]) {
+      expect(source, value).toContain(quoted(value));
+    }
+    expect(source).toContain(quoted(`"${commit.field}"`));
+  });
+
+  it("has the script tell a cancellation from the viewer's own timeouts by the contract's times", () => {
+    const { stallMs, commitTimeoutMs } = valueOf("viewer.files.pasteUpload");
+
+    expect(source).toContain(`const VIEWER_STALL_MS = ${stallMs};`);
+    expect(source).toContain(`const VIEWER_COMMIT_TIMEOUT_MS = ${commitTimeoutMs};`);
+  });
+});
+
+describe("upstream/contract.json and the folder script", () => {
+  const source = readRepoFile(FOLDER_PASTE);
+
+  it("has the script send what the viewer sends for a dropped folder", () => {
+    const upload = valueOf("viewer.files.upload");
+    const { entryTypeHeader, entryType, maxConcurrent } = valueOf("viewer.files.folderUpload");
+
+    for (const value of [upload.path, ...upload.nameHeaders, ...upload.transferHeaders, entryTypeHeader, entryType]) {
+      expect(source, value).toContain(`'${value}'`);
+    }
+    expect(source).toContain(`const MAX_CONCURRENT_UPLOADS = ${maxConcurrent};`);
+  });
+
+  it("has the script fill in only what the viewer reads from an answer", () => {
+    for (const field of valueOf("viewer.files.pastedFolder").answer) expect(source, field).toContain(`${field}:`);
   });
 });
 

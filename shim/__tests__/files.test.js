@@ -4,6 +4,8 @@
 // 스크립트가 그 키나 이벤트를 삼키면 글자는 계속 넘어가는데 파일만 조용히 넘어가지 않는다.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+  FILE_TRANSFER_SOURCE,
+  FOLDER_PASTE_SOURCE,
   KEY_REMAP_SOURCE,
   SHIM_SOURCE,
   SHORTCUT_SOURCE,
@@ -20,16 +22,18 @@ const SCRIPTS = [
 const TRANSFER_EVENTS = ['paste', 'copy', 'cut', 'dragenter', 'dragover', 'dragleave', 'drop'];
 const ALL_FEATURES = { clipboard: true, fullscreen: true, stats: true };
 
+// 데스크톱 어디서나 넣는 셋. 폴더 붙여넣기는 paste 이벤트를 듣지만 막지 않아야 한다.
+const COMMON = [SHIM_SOURCE, FILE_TRANSFER_SOURCE, FOLDER_PASTE_SOURCE];
 // 플랫폼마다 셸이 넣는 스크립트 묶음과, 그 컴퓨터의 붙여넣기 단축키.
 const VIEWERS = [
-  ['a Mac (⌘V)', { platform: 'macos', engine: 'webkit', sources: [SHIM_SOURCE], chord: { metaKey: true } }],
+  ['a Mac (⌘V)', { platform: 'macos', engine: 'webkit', sources: COMMON, chord: { metaKey: true } }],
   [
     'a Windows PC controlling a Mac, with every script (Ctrl+V)',
-    { platform: 'windows', engine: 'chromium', sources: [SHIM_SOURCE, KEY_REMAP_SOURCE, SHORTCUT_SOURCE], chord: { ctrlKey: true } },
+    { platform: 'windows', engine: 'chromium', sources: [...COMMON, KEY_REMAP_SOURCE, SHORTCUT_SOURCE], chord: { ctrlKey: true } },
   ],
   [
     'a Linux PC (Ctrl+V)',
-    { platform: 'linux', engine: 'chromium', sources: [SHIM_SOURCE, SHORTCUT_SOURCE], chord: { ctrlKey: true } },
+    { platform: 'linux', engine: 'chromium', sources: [...COMMON, SHORTCUT_SOURCE], chord: { ctrlKey: true } },
   ],
 ];
 

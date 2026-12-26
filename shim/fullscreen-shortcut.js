@@ -8,8 +8,8 @@
  * Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. 그래서 호스트의 페이지가 무엇을 보이든 듣는
  * 단축키(Ctrl+Alt+Enter)를 하나 두고, 창이 전체 화면이 될 때마다 그 단축키를 몇 초 동안 알린다.
  *
- * 본체는 Viewer 안에 UI 를 넣지 않는다. 이 안내가 그 규칙의 하나뿐인 예외다. 몇 초 뒤 스스로 사라지고,
- * 포인터 입력을 받지 않고, 원본의 요소 안이 아니라 <html> 바로 아래에 둔다.
+ * 본체는 Viewer 안에 UI 를 넣지 않는다. 그 규칙의 예외는 이 안내와 file-transfer.js 의 안내 둘뿐이다.
+ * 몇 초 뒤 스스로 사라지고, 포인터 입력을 받지 않고, 원본의 요소 안이 아니라 <html> 바로 아래에 둔다.
  *
  * 본체와는 공개된 것으로만 이어진다. 본체가 네이티브 창에 이어 둔 Fullscreen API(requestFullscreen,
  * exitFullscreen, fullscreenElement, fullscreenchange)와 window.__tailpilot.injecting 이다.
