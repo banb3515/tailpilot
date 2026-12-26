@@ -1,6 +1,7 @@
 //! 창 없이 앱에 닿는 길 (`docs/ARCHITECTURE.md` 15절).
 //!
-//! - macOS: Dock 아이콘의 메뉴에 바로 연결할 장치를 보인다(`dock.rs`).
+//! - macOS: Dock 아이콘의 메뉴에 목록 창을 여는 항목과 바로 연결할 장치를 보인다. 아이콘을 누르면 쓰던 창으로
+//!   돌아온다(`dock.rs`, 어느 창인지는 `reopen.rs`).
 //! - Windows: 알림 영역(트레이) 아이콘과 그 메뉴(`tray.rs`), 작업 표시줄 단추의 점프 목록(`jump_list.rs`).
 //!
 //! 목록은 `quick_connect::on_report_stored` 가 끝난 탐색마다 넘겨준다. 고른 장치는
@@ -26,8 +27,11 @@ mod locale;
 #[cfg(any(windows, test))]
 mod menu_model;
 
+#[cfg(any(target_os = "macos", test))]
+mod reopen;
+
 #[cfg(target_os = "macos")]
-mod dock;
+pub mod dock;
 
 #[cfg(windows)]
 mod jump_list;
@@ -41,6 +45,9 @@ pub struct MenuState {
     entries: Mutex<Option<Vec<QuickEntry>>>,
     /// 창이 하나도 없을 때 앱으로 돌아올 길(Dock 아이콘, 트레이 아이콘)이 있는가.
     reachable_without_windows: AtomicBool,
+    /// 어느 창을 마지막에 썼는가. Dock 아이콘을 눌렀을 때 돌아갈 창을 고르는 데 쓴다.
+    #[cfg(target_os = "macos")]
+    use_order: Mutex<reopen::UseOrder>,
 }
 
 impl MenuState {
@@ -85,7 +92,7 @@ fn install_native(app: &AppHandle) -> (bool, bool) {
             false
         }
     };
-    // Dock 아이콘은 메뉴가 없어도 남는다. 누르면 목록 창이 다시 열린다.
+    // Dock 아이콘은 메뉴가 없어도 남는다. 창이 하나도 없을 때 누르면 목록 창이 다시 열린다.
     (true, has_menu)
 }
 
@@ -139,12 +146,28 @@ fn current_entries(app: &AppHandle) -> Vec<QuickEntry> {
 }
 
 /// 앱이 다시 실행됐을 때(이미 떠 있는 쪽에서 불린다). `--connect <id>` 가 있으면 그 장치를 열고,
-/// 없으면 목록 창을 앞으로 가져온다. `args` 의 첫 칸은 실행 파일 이름이다.
+/// 없으면 앱으로 돌아온다([`return_after_relaunch`]). `args` 의 첫 칸은 실행 파일 이름이다.
 pub fn handle_relaunch(app: &AppHandle, args: &[String]) {
     match launch_args::connect_request(args.iter().skip(1)) {
         Some(id) => connect(app, id),
-        None => open_launcher(app),
+        None => return_after_relaunch(app),
     }
+}
+
+/// macOS: Dock 아이콘을 눌렀을 때와 같은 창으로 돌아온다. Finder 등에서 다시 열면 macOS 가 새로 실행하지 않고
+/// `Reopen` 을 보내므로, 이리 오는 것은 `open -n` 이나 실행 파일을 직접 실행한 때다. 그때 macOS 는 떠 있는 쪽의
+/// 창을 앞으로 가져오지 않는다.
+#[cfg(target_os = "macos")]
+fn return_after_relaunch(app: &AppHandle) {
+    const OS_BRINGS_WINDOWS: bool = false;
+    dock::come_back(app, OS_BRINGS_WINDOWS);
+}
+
+/// Windows, Linux: 목록 창을 연다. 원격 화면 창은 저마다 작업 표시줄 단추가 있어 그것으로 돌아간다. 앱을 다시
+/// 실행하는 것은 다른 장치를 고르려는 것으로 보고, 트레이 아이콘을 누를 때와 같게 둔다.
+#[cfg(not(target_os = "macos"))]
+fn return_after_relaunch(app: &AppHandle) {
+    open_launcher(app);
 }
 
 /// 목록 창을 앞으로 가져온다. 닫혀 있으면 다시 만든다. 부른 쪽은 기다리지 않고 바로 돌아간다.

@@ -135,16 +135,21 @@ fn main_window_builder(app: &AppHandle) -> WebviewWindowBuilder<'_, tauri::Wry, 
 #[cfg(desktop)]
 pub(crate) fn show_main_window(app: &AppHandle) {
     let result = match app.get_webview_window(MAIN_LABEL) {
-        Some(window) => {
-            // 최소화돼 있지 않으면 실패할 수 있는 호출이라 결과는 보지 않는다.
-            let _ = window.unminimize();
-            window.show().and_then(|()| window.set_focus())
-        }
+        Some(window) => bring_forward(&window),
         None => create_main_window(app),
     };
     if let Err(err) = result {
         log::warn!("목록 창을 열지 못함: {err}");
     }
+}
+
+/// 떠 있는 창을 앞으로 가져와 포커스를 준다. 최소화돼 있으면 되돌린다. 목록 창과 Viewer 창이 같이 쓴다.
+#[cfg(desktop)]
+pub(crate) fn bring_forward(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    // 최소화돼 있지 않으면 실패할 수 있는 호출이라 결과는 보지 않는다.
+    let _ = window.unminimize();
+    window.show()?;
+    window.set_focus()
 }
 
 /// 목록 창을 화면에 나오게만 한다. 닫혀 있으면 만든다. 사용자가 하던 일에서 포커스를 가져오지 않는다.
@@ -238,10 +243,18 @@ fn handle_run_event(app: &AppHandle, event: &tauri::RunEvent) {
             api.prevent_exit();
         }
     }
-    // macOS 에서 Dock 아이콘을 눌렀을 때 목록 창이 닫혀 있으면 다시 연다.
+    // macOS 에서 Dock 아이콘을 누르거나 앱을 다시 열면 쓰던 창으로 돌아간다(15절). 그러려고 어느 창을 마지막에
+    // 썼는지 적어 둔다.
     #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::Reopen { .. } = event {
-        show_main_window(app);
+    match event {
+        tauri::RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } => desktop_menu::dock::come_back(app, *has_visible_windows),
+        tauri::RunEvent::WindowEvent { label, event, .. } => {
+            desktop_menu::dock::note_window_event(app, label, event);
+        }
+        _ => {}
     }
 }
 
@@ -261,6 +274,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let prober = Prober::new(&user_agent)?;
     let local_host = LocalHost::new(&user_agent)?;
     app.manage(AppState::new(store, settings, prober, local_host));
+    // 이 Mac 이 조종받는 동안 Control+Space 로 입력 소스를 바꾼다(7절의 「키 설정」).
+    #[cfg(target_os = "macos")]
+    input_source::start(app.handle());
     #[cfg(desktop)]
     start_desktop(app.handle())?;
     #[cfg(mobile)]
@@ -274,9 +290,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-    // 이 Mac 이 조종받는 동안 Control+Space 로 입력 소스를 바꾼다(7절의 「키 설정」).
-    #[cfg(target_os = "macos")]
-    input_source::start(app.handle());
 pub fn run() {
     // 우리 코드는 개발 빌드에서 자세히, 라이브러리(mDNS, HTTP 등)는 늘 요점만 남긴다.
     let own_level = if cfg!(debug_assertions) {
@@ -291,8 +304,8 @@ pub fn run() {
         .level_for("tauri_runtime_wry", own_level)
         .build();
     let builder = tauri::Builder::default();
-    // 두 번째로 실행된 앱은 이미 떠 있는 쪽의 목록 창을 앞으로 가져오고 끝난다.
-    // `--connect <장치 id>` 로 실행됐으면 떠 있는 쪽이 목록 창 대신 그 장치를 연다(15절).
+    // 두 번째로 실행된 앱은 이미 떠 있는 쪽의 창을 앞으로 가져오고 끝난다(목록 창, macOS 에서는 쓰던 창).
+    // `--connect <장치 id>` 로 실행됐으면 떠 있는 쪽이 그 창 대신 그 장치를 연다(15절).
     // 저장소 파일(hosts.json)을 두 프로세스가 따로 쓰는 일도 막는다.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {

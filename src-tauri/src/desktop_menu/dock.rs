@@ -1,4 +1,7 @@
-//! macOS: Dock 아이콘의 메뉴에 바로 연결할 장치를 보인다.
+//! macOS: Dock 아이콘의 메뉴와, Dock 아이콘을 눌러 앱으로 돌아오는 일.
+//!
+//! 메뉴에는 목록 창을 여는 항목과 바로 연결할 장치를 보인다. 아이콘을 누르면 쓰던 창으로 돌아온다([`come_back`]).
+//! 원격 화면 창만 떠 있을 때는 그 메뉴의 항목이 목록 창으로 가는 길이다.
 //!
 //! AppKit 은 Dock 아이콘을 오른쪽 단추로 누를 때마다 앱 대리자에게 `applicationDockMenu:` 로 메뉴를 묻는다.
 //! tao 0.38 의 대리자(`TaoAppDelegateParent`)에는 이 메서드가 없고, tauri 2.13 과 muda 0.22 도 Dock 메뉴를
@@ -19,11 +22,15 @@ use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use objc2_foundation::{NSObject, NSString};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager, WindowEvent};
 
+use super::MenuState;
 use super::locale::{MenuLocale, MenuTexts};
+use super::reopen::{OpenWindow, ReturnTo, return_to};
 use crate::background::{self, DOCK_MENU_REFRESH_AGE};
 use crate::quick_connect::QuickEntry;
+use crate::state::{AppState, recover};
+use crate::viewer::MAIN_LABEL;
 
 /// `- (NSMenu *)applicationDockMenu:(NSApplication *)sender` 의 형식 표기: 객체를 돌려주고, 자신·셀렉터·객체를 받는다.
 const DOCK_MENU_TYPES: &CStr = c"@@:@";
@@ -76,6 +83,14 @@ define_class!(
             match (APP.get(), id) {
                 (Some(app), Some(id)) => super::connect(app, id),
                 _ => log::warn!("Dock 메뉴 항목에 장치가 없음"),
+            }
+        }
+
+        /// 「TailPilot 열기」가 눌렸다. 원격 화면 창이 떠 있어도 목록 창을 연다.
+        #[unsafe(method(openLauncherFromDock:))]
+        fn open_launcher_from_dock(&self, _sender: Option<&NSMenuItem>) {
+            if let Some(app) = APP.get() {
+                super::open_launcher(app);
             }
         }
     }
@@ -165,7 +180,33 @@ fn current_menu() -> Option<Retained<NSMenu>> {
     Some(menu)
 }
 
-/// 장치마다 한 줄. 바로 연결할 장치가 없으면 누를 수 없는 안내 한 줄을 둔다.
+/// Dock 메뉴의 한 줄.
+#[derive(Debug, PartialEq, Eq)]
+enum DockLine<'a> {
+    /// 목록 창을 연다.
+    OpenLauncher(&'a str),
+    Separator,
+    /// 그 장치를 연다.
+    Device(&'a QuickEntry),
+    /// 누를 수 없는 안내.
+    NoDevices(&'a str),
+}
+
+/// Dock 메뉴의 줄: 「TailPilot 열기」와 장치마다 한 줄. 바로 연결할 장치가 없으면 안내 한 줄을 둔다.
+///
+/// 첫 줄의 글과 자리는 Windows 의 트레이 메뉴(`menu_model::tray_lines`)와 같다. 「종료」는 macOS 가 붙인다.
+fn dock_lines<'a>(entries: &'a [QuickEntry], texts: &MenuTexts) -> Vec<DockLine<'a>> {
+    let mut lines = vec![
+        DockLine::OpenLauncher(texts.open_launcher),
+        DockLine::Separator,
+    ];
+    if entries.is_empty() {
+        lines.push(DockLine::NoDevices(texts.no_devices));
+    }
+    lines.extend(entries.iter().map(DockLine::Device));
+    lines
+}
+
 fn build_menu(
     mtm: MainThreadMarker,
     entries: &[QuickEntry],
@@ -175,25 +216,157 @@ fn build_menu(
     let menu = NSMenu::new(mtm);
     // 켜고 끄기를 AppKit 의 자동 판단에 맡기지 않고 여기서 정한 대로 둔다.
     menu.setAutoenablesItems(false);
-    if entries.is_empty() {
-        let item = NSMenuItem::new(mtm);
-        item.setTitle(&NSString::from_str(texts.no_devices));
-        item.setEnabled(false);
-        menu.addItem(&item);
-        return menu;
-    }
-    for entry in entries {
-        let item = NSMenuItem::new(mtm);
-        item.setTitle(&NSString::from_str(&entry.label));
-        let id = NSString::from_str(&entry.id);
-        // SAFETY: `target` 은 `connectFromDock:` 를 가진 객체이고 앱이 끝날 때까지 살아 있다. 그 메서드는
-        // 보낸 항목 하나를 받는다. 실어 두는 객체는 NSString 이고 꺼낼 때 같은 형식인지 확인한다.
-        unsafe {
-            item.setTarget(Some(target));
-            item.setAction(Some(sel!(connectFromDock:)));
-            item.setRepresentedObject(Some(&id));
-        }
+    for line in dock_lines(entries, texts) {
+        let item = match line {
+            DockLine::OpenLauncher(text) => {
+                action_item(mtm, text, target, sel!(openLauncherFromDock:))
+            }
+            DockLine::Separator => NSMenuItem::separatorItem(mtm),
+            DockLine::Device(entry) => device_item(mtm, entry, target),
+            DockLine::NoDevices(text) => {
+                let item = titled_item(mtm, text);
+                item.setEnabled(false);
+                item
+            }
+        };
         menu.addItem(&item);
     }
     menu
+}
+
+fn titled_item(mtm: MainThreadMarker, title: &str) -> Retained<NSMenuItem> {
+    let item = NSMenuItem::new(mtm);
+    item.setTitle(&NSString::from_str(title));
+    item
+}
+
+/// 누르면 `target` 의 `action` 을 부르는 항목.
+fn action_item(
+    mtm: MainThreadMarker,
+    title: &str,
+    target: &DockTarget,
+    action: Sel,
+) -> Retained<NSMenuItem> {
+    let item = titled_item(mtm, title);
+    // SAFETY: `action` 은 `target` 이 가진 메서드이고(이 파일에서만 부른다) `target` 은 앱이 끝날 때까지 살아 있다.
+    // 그 메서드들은 보낸 항목 하나를 받는다.
+    unsafe {
+        item.setTarget(Some(target));
+        item.setAction(Some(action));
+    }
+    item
+}
+
+fn device_item(
+    mtm: MainThreadMarker,
+    entry: &QuickEntry,
+    target: &DockTarget,
+) -> Retained<NSMenuItem> {
+    let item = action_item(mtm, &entry.label, target, sel!(connectFromDock:));
+    let id = NSString::from_str(&entry.id);
+    // SAFETY: 실어 두는 객체는 NSString 이고 꺼낼 때 같은 형식인지 확인한다.
+    unsafe { item.setRepresentedObject(Some(&id)) };
+    item
+}
+
+/// 창에 일어난 일을 듣고 어느 창을 마지막에 썼는지 적는다. 목록 창과 Viewer 창이 모두 여기로 온다.
+pub fn note_window_event(app: &AppHandle, label: &str, event: &WindowEvent) {
+    let Some(state) = app.try_state::<MenuState>() else {
+        return;
+    };
+    match event {
+        WindowEvent::Focused(true) => recover(state.use_order.lock()).note_used(label),
+        WindowEvent::Destroyed => recover(state.use_order.lock()).forget(label),
+        _ => {}
+    }
+}
+
+/// 떠 있는 앱으로 돌아온다: Dock 아이콘을 눌렀을 때, 앱을 다시 열었을 때(Finder, Spotlight, Launchpad).
+///
+/// `os_brings_windows` 는 화면에 나와 있는 창을 macOS 가 앞으로 가져오는가이다. 그때는 창을 건드리지 않는다.
+/// macOS 가 창들을 모두 앞으로 가져오고 마지막에 쓴 창에 포커스를 준다.
+pub fn come_back(app: &AppHandle, os_brings_windows: bool) {
+    let windows = open_windows(app);
+    let destination = {
+        // 잠금은 고르는 동안만 쥔다. 창을 앞으로 가져오면 포커스 이벤트가 와서 같은 기록을 고친다.
+        let state = app.state::<MenuState>();
+        let order = recover(state.use_order.lock());
+        return_to(&windows, &order)
+    };
+    match destination {
+        ReturnTo::OnScreen(_) if os_brings_windows => {}
+        ReturnTo::OnScreen(label) | ReturnTo::MinimizedViewer(label) => bring_back(app, &label),
+        ReturnTo::List => crate::show_main_window(app),
+    }
+}
+
+fn open_windows(app: &AppHandle) -> Vec<OpenWindow> {
+    let state = app.state::<AppState>();
+    app.webview_windows()
+        .into_iter()
+        .map(|(label, window)| {
+            let is_list = label == MAIN_LABEL;
+            // 목록 창은 숨긴 채로 만드는 일이 없다. 기록의 잠금은 이 줄에서 놓는다. 쥔 채로 창에 묻지 않는다.
+            let is_revealed = is_list || state.viewers().is_revealed(&label);
+            OpenWindow {
+                is_list,
+                is_revealed,
+                is_minimized: window.is_minimized().unwrap_or(false),
+                label,
+            }
+        })
+        .collect()
+}
+
+fn bring_back(app: &AppHandle, label: &str) {
+    // 고른 뒤에 닫혔으면 할 일이 없다.
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    if let Err(err) = crate::bring_forward(&window) {
+        log::warn!("쓰던 창을 앞으로 가져오지 못함: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str, label: &str) -> QuickEntry {
+        QuickEntry {
+            id: id.to_string(),
+            label: label.to_string(),
+            os: None,
+        }
+    }
+
+    #[test]
+    fn dock_menu_opens_the_list_first_and_then_names_the_devices() {
+        // 원격 화면 창이 떠 있으면 Dock 아이콘을 눌러도 목록 창이 열리지 않는다. 이 줄이 그 길이다.
+        let entries = [
+            entry("https://desk.tail1234.ts.net:7443", "Desk"),
+            entry("http://192.168.0.10:7444", "Laptop"),
+        ];
+        assert_eq!(
+            dock_lines(&entries, MenuLocale::Ko.texts()),
+            [
+                DockLine::OpenLauncher("TailPilot 열기"),
+                DockLine::Separator,
+                DockLine::Device(&entries[0]),
+                DockLine::Device(&entries[1]),
+            ]
+        );
+    }
+
+    #[test]
+    fn dock_menu_without_devices_still_opens_the_list() {
+        assert_eq!(
+            dock_lines(&[], MenuLocale::En.texts()),
+            [
+                DockLine::OpenLauncher("Open TailPilot"),
+                DockLine::Separator,
+                DockLine::NoDevices("No devices to connect to"),
+            ]
+        );
+    }
 }

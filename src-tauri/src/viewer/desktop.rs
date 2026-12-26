@@ -213,10 +213,7 @@ pub(super) fn existing_window(
 }
 
 fn focus(window: &WebviewWindow) -> CommandResult<()> {
-    // 최소화돼 있지 않으면 실패할 수 있는 호출이라 결과는 보지 않는다.
-    let _ = window.unminimize();
-    window.show().map_err(CommandError::internal)?;
-    window.set_focus().map_err(CommandError::internal)
+    crate::bring_forward(window).map_err(CommandError::internal)
 }
 
 /// 새로 만드는 Viewer 창을 전체 화면으로 열 것인가. 설정(`viewerWindow`, 12절)만 본다.
