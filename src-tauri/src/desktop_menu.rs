@@ -4,7 +4,8 @@
 //! - Windows: 알림 영역(트레이) 아이콘과 그 메뉴(`tray.rs`), 작업 표시줄 단추의 점프 목록(`jump_list.rs`).
 //!
 //! 목록은 `quick_connect::on_report_stored` 가 끝난 탐색마다 넘겨준다. 고른 장치는
-//! `quick_connect::open_from_outside` 로 열고, 열지 못하면 기록만 남기고 목록 창을 보인다.
+//! `quick_connect::open_from_outside` 로 열고, 열지 못하면 목록 창을 보인다. 장치에 닿지 못한 것이면
+//! 목록 창이 그 까닭을 알린다(6절의 「Viewer 상태」).
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
 use crate::commands;
+use crate::connect::Opened;
 use crate::error::CommandResult;
 use crate::quick_connect::{self, QuickEntry, Refusal};
 use crate::state::{AppState, recover};
@@ -164,12 +166,25 @@ pub fn open_launcher(app: &AppHandle) {
 pub fn connect(app: &AppHandle, id: String) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = open_now_or_after_discovery(&app, &id).await {
-            // 장치의 이름과 주소는 기록에 남기지 않는다.
-            log::warn!("바로 연결하지 못해 목록 창을 엽니다: {:?}", err.code);
-            crate::show_main_window(&app);
+        let outcome = open_now_or_after_discovery(&app, &id).await;
+        if !falls_back_to_launcher(&outcome) {
+            return;
         }
+        // 장치의 이름과 주소는 기록에 남기지 않는다.
+        match outcome {
+            Ok(opened) => log::warn!("바로 연결한 장치에 닿지 못해 목록 창을 엽니다: {opened:?}"),
+            Err(err) => log::warn!("바로 연결하지 못해 목록 창을 엽니다: {:?}", err.code),
+        }
+        crate::show_main_window(&app);
     });
+}
+
+/// 바로 연결이 Viewer 창으로 이어지지 않았는가. 그때는 목록 창을 보인다.
+///
+/// 요청이 거절됐을 때와 장치에 닿지 못했을 때다. 닿지 못한 까닭은 실패 기록에 남아 있다. 창 없이 고른
+/// 연결이라 그것을 보여 줄 곳이 목록 창뿐이고, 목록 창은 뜨면서 `list_viewers` 로 읽어 알린다.
+fn falls_back_to_launcher(outcome: &CommandResult<Opened>) -> bool {
+    !matches!(outcome, Ok(Opened::Started))
 }
 
 /// 아직 아무 탐색도 끝나지 않았는데 모르는 장치를 열라고 하면, 탐색을 한 번 돌린 뒤에 다시 본다.
@@ -180,18 +195,19 @@ fn discovers_first(admission: Result<(), Refusal>, has_finished_discovery: bool)
     admission == Err(Refusal::Unknown) && !has_finished_discovery
 }
 
-async fn open_now_or_after_discovery(app: &AppHandle, id: &str) -> CommandResult<()> {
+async fn open_now_or_after_discovery(app: &AppHandle, id: &str) -> CommandResult<Opened> {
     let state = app.state::<AppState>();
     let admission = quick_connect::admitted_origin(app, id).map(|_| ());
     if discovers_first(admission, state.complete_report().is_some()) {
         commands::run_discovery(app, &state).await?;
     }
-    quick_connect::open_from_outside(app, id)
+    quick_connect::open_from_outside(app, id).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::viewer_registry::FailureReason;
 
     fn entry(id: &str, label: &str) -> QuickEntry {
         QuickEntry {
@@ -221,6 +237,34 @@ mod tests {
                 has_finished
             ));
         }
+    }
+
+    #[test]
+    fn list_window_is_left_closed_only_when_the_viewer_is_on_its_way() {
+        assert!(!falls_back_to_launcher(&Ok(Opened::Started)));
+    }
+
+    #[test]
+    fn list_window_comes_up_to_tell_why_the_device_could_not_be_reached() {
+        // 창 없이 고른 장치다. 까닭은 실패 기록에 남아 있고, 그것을 보여 줄 수 있는 것은 목록 창뿐이다.
+        for reason in [
+            FailureReason::TailscaleOff,
+            FailureReason::NameNotFound,
+            FailureReason::NoAnswer,
+            FailureReason::NotTailRemote,
+            FailureReason::PageFailed,
+        ] {
+            assert!(
+                falls_back_to_launcher(&Ok(Opened::Failed(reason))),
+                "{reason:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn list_window_comes_up_when_the_request_itself_was_refused() {
+        let refused: CommandResult<Opened> = Err(Refusal::Unknown.into());
+        assert!(falls_back_to_launcher(&refused));
     }
 
     #[test]

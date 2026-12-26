@@ -174,6 +174,18 @@ export const en = {
   'error.withheld': 'The app was switching screens, so the result did not arrive.\nTry again in a moment.',
   'error.detail': 'Details: {message}',
 
+  // 연결하지 못했을 때 목록 위에 띄우는 알림 (6절 「Viewer 상태」). 첫 문단이 알림의 제목이고, 둘째 문단은 할 일이다.
+  'connectFailed.tailscaleOff':
+    'Tailscale is not connected, so “{name}” could not be reached.\nConnect Tailscale, then try again.',
+  'connectFailed.nameNotFound':
+    'The address of “{name}” could not be found.\nCheck that Tailscale is connected and that the device is on the same tailnet.',
+  'connectFailed.noAnswer':
+    '“{name}” did not answer.\nCheck that the device is on and that TailRemote is running on it.',
+  'connectFailed.notTailRemote':
+    'Something answered at the address of “{name}”, but it is not TailRemote.\nCheck that TailRemote is running on that device.',
+  'connectFailed.pageFailed':
+    'The screen of “{name}” could not be loaded.\nTry connecting again in a moment. If it keeps failing, restart TailRemote on that device.',
+
   'empty.searching.title': 'Looking for devices',
   'empty.searching.body': 'Searching your tailnet and local network for TailRemote hosts.',
   'empty.none.title': 'No devices to connect to',

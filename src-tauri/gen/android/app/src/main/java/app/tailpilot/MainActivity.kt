@@ -35,6 +35,9 @@ class MainActivity : TauriActivity() {
   /** 작은 창에서 나왔을 때 화면 전체로 돌아온 것인지 닫힌 것인지 가린다. */
   private val pipLifecycle = PipLifecycle()
 
+  /** 연결하는 동안 WebView 를 가리는 화면. 처음 올릴 때 만든다([setOpenCover]). */
+  private var openCover: OpenCover? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -72,6 +75,9 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    // 걸어 둔 타이머가 사라진 화면을 건드리지 않게 거두고, 기다리던 셸에 답한다.
+    openCover?.dispose()
+    openCover = null
     current.detach(this)
     super.onDestroy()
   }
@@ -122,6 +128,41 @@ class MainActivity : TauriActivity() {
    */
   fun setPictureInPicture(isHostDocumentShown: Boolean, isSettingOn: Boolean, width: Int, height: Int) {
     pip.onShellState(isHostDocumentShown, isSettingOn, width, height)
+  }
+
+  /**
+   * 셸이 연결하는 동안 WebView 를 가리라고, 또는 그만 가리라고 알려 왔다(`TailscalePlugin.setOpenCover`).
+   * [name] 은 가림 화면에 보일 장치 이름이다. 올렸으면 가림 화면이 화면에 붙은 뒤에, 내렸으면 실제로
+   * 사라진 뒤에 [onDone] 을 부른다.
+   *
+   * 가림 화면은 처음 올릴 때 만든다. 화면이 만들어질 때([onCreate]) 붙여 두면, 그 뒤에 wry 가 WebView 를
+   * 만들면서 화면의 내용을 통째로 갈아(`setContentView`) 떨어져 나간다.
+   */
+  fun setOpenCover(shown: Boolean, name: String?, onDone: () -> Unit) {
+    val cover = openCover
+    if (cover == null && !shown) {
+      onDone()
+      return
+    }
+    (cover ?: newOpenCover()).request(shown, name, onDone)
+  }
+
+  private fun newOpenCover(): OpenCover =
+    OpenCover(
+      activity = this,
+      webView = { webView },
+      onCancelled = { events.send(ShellEvent.OpenCancelled) },
+      onChanged = ::paintSystemBarArea,
+    ).also { openCover = it }
+
+  /**
+   * 가림 화면을 올리거나 내리다 예외가 났을 때 플러그인이 부른다. 반쯤 올라간 채로 남으면 그 밑의 화면을
+   * 쓸 수 없으므로 통째로 치운다. 다음에 올릴 때 새로 만든다.
+   */
+  fun dropOpenCover() {
+    openCover?.dispose()
+    openCover = null
+    paintSystemBarArea()
   }
 
   /** 사용자가 홈이나 최근 앱으로 벗어나려 한다. Android 11 까지는 여기서 작은 창으로 바꾼다([ViewerPip]). */
@@ -295,10 +336,11 @@ class MainActivity : TauriActivity() {
 
   /**
    * 안으로 들여 생긴 여백(시스템 막대 자리)을 지금 페이지의 바탕색으로 칠하고, 막대 아이콘이 그 위에서
-   * 보이게 밝기를 맞춘다. 호스트의 Viewer 는 시스템 설정과 상관없이 늘 어둡다.
+   * 보이게 밝기를 맞춘다. 호스트의 Viewer 는 시스템 설정과 상관없이 늘 어둡다. 연결하는 동안의 가림 화면도
+   * 같은 색이라, 올라와 있는 동안에는 밑의 페이지와 상관없이 Viewer 처럼 칠한다.
    */
   private fun paintSystemBarArea() {
-    val isViewer = page == WebPage.VIEWER
+    val isViewer = OpenCoverRule.paintsViewerBars(page, isCoverUp = openCover?.isUp == true)
     val background = if (isViewer) R.color.viewer_backdrop else R.color.launcher_background
     window.setBackgroundDrawable(ColorDrawable(ContextCompat.getColor(this, background)))
     val isDark = isViewer || isNightMode()

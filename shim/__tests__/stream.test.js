@@ -1,6 +1,7 @@
 // RTCPeerConnection 감싸기와 스트림 정보(코덱·해상도·fps) 보고.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+  HOST_ORIGIN,
   STATS_INTERVAL_MS,
   createViewer,
   deferred,
@@ -123,6 +124,7 @@ describe('stream info', () => {
       width: 1920,
       height: 1080,
       fps: 60,
+      origin: HOST_ORIGIN,
     });
   });
 
@@ -203,7 +205,7 @@ describe('stream info', () => {
     const pollsAfterLoss = peer.getStatsCalls;
     await settle(STATS_INTERVAL_MS * 3);
 
-    expect(viewer.lastReport()).toEqual({ phase: 'connecting', title: 'TailRemote', ...NO_STREAM });
+    expect(viewer.lastReport()).toEqual({ phase: 'connecting', title: 'TailRemote', ...NO_STREAM, origin: HOST_ORIGIN });
     expect(peer.getStatsCalls).toBe(pollsAfterLoss);
   });
 

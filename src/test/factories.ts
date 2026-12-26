@@ -4,6 +4,7 @@ import type {
   AppInfo,
   Device,
   DiscoveryReport,
+  FailureReason,
   HostDetails,
   LocalHostStatus,
   SetupStatus,
@@ -79,8 +80,27 @@ export function makeViewer(overrides: Partial<ViewerState> = {}): ViewerState {
     width: 2560,
     height: 1440,
     fps: 60,
+    // 셸은 실패 기록이 아닌 상태에도 이 키를 빠뜨리지 않고 `null` 로 보낸다.
+    reason: null,
     ...overrides,
   };
+}
+
+/**
+ * 연결하지 못한 뒤에 남는 창 없는 실패 기록. 까닭(`reason`)이 실려 있고, 제목은 셸이 싣는 것처럼 장치의 표시 이름이다.
+ * 기본값은 `makeDevice` 의 장치(Desk iMac)에 남은 기록이다.
+ */
+export function makeFailedOpen(reason: FailureReason, overrides: Partial<ViewerState> = {}): ViewerState {
+  return makeViewer({
+    phase: 'failed',
+    title: 'Desk iMac',
+    codec: null,
+    width: null,
+    height: null,
+    fps: null,
+    reason,
+    ...overrides,
+  });
 }
 
 export function makeHostDetails(overrides: Partial<HostDetails> = {}): HostDetails {

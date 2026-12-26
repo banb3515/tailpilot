@@ -175,6 +175,17 @@ export const ko: Messages = {
   'error.withheld': '다른 화면으로 넘어가는 중이라 결과를 받지 못했습니다.\n잠시 뒤 다시 시도하세요.',
   'error.detail': '자세히: {message}',
 
+  // 연결하지 못했을 때 목록 위에 띄우는 알림 (6절 「Viewer 상태」). 첫 문단이 알림의 제목이고, 둘째 문단은 할 일이다.
+  'connectFailed.tailscaleOff':
+    'Tailscale 이 연결돼 있지 않아 「{name}」 장치에 연결하지 못했습니다.\nTailscale 을 연결한 뒤 다시 시도하세요.',
+  'connectFailed.nameNotFound':
+    '「{name}」 장치의 주소를 찾지 못했습니다.\nTailscale 이 연결돼 있는지, 그 장치가 같은 tailnet 에 있는지 확인하세요.',
+  'connectFailed.noAnswer': '「{name}」 장치가 응답하지 않습니다.\n장치가 켜져 있고 TailRemote 가 실행 중인지 확인하세요.',
+  'connectFailed.notTailRemote':
+    '「{name}」 장치의 주소에서 응답은 왔지만 TailRemote 가 아닙니다.\n그 장치에서 TailRemote 가 실행 중인지 확인하세요.',
+  'connectFailed.pageFailed':
+    '「{name}」 장치의 화면을 불러오지 못했습니다.\n잠시 뒤 다시 연결하세요. 계속되면 그 장치의 TailRemote 를 다시 시작해 보세요.',
+
   'empty.searching.title': '장치를 찾는 중입니다',
   'empty.searching.body': 'tailnet 과 같은 네트워크에서 TailRemote 호스트를 찾고 있습니다.',
   'empty.none.title': '연결할 수 있는 장치가 없습니다',

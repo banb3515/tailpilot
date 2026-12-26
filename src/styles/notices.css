@@ -99,6 +99,22 @@
   margin-top: 10px;
 }
 
+/*
+ * 연결하지 못했다는 알림은 버튼이 셋까지 나온다(Tailscale 로그인이 필요할 때). 버튼이 한 줄 폭을 다 차지해
+ * 글자 칸이 좁아지므로, 다른 알림보다 넓은 창에서부터 버튼을 글자 아래로 내린다.
+ */
+@media (max-width: 720px) {
+  .notice[data-notice='connectFailed'] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .notice[data-notice='connectFailed'] .notice__actions {
+    grid-column: 2;
+    margin-top: 6px;
+  }
+}
+
+/* 좁은 화면: 모든 알림의 버튼을 글자 아래로 내린다. */
 @media (max-width: 560px) {
   .notice {
     grid-template-columns: auto minmax(0, 1fr);

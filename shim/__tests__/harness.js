@@ -120,6 +120,52 @@ export function disposeViewers() {
   while (openDoms.length > 0) openDoms.pop().window.close();
 }
 
+/**
+ * 문서가 알리는 종류(document.contentType)를 바꾼다. jsdom 은 HTML·XML 이 아닌 종류로는 문서를 만들지 못하므로
+ * (만들 때 던진다) 값만 덮어쓴다. shim 을 실행하기 전에, createViewer 의 setup 에서 부른다.
+ */
+export function setContentType(window, contentType) {
+  Object.defineProperty(window.document, 'contentType', { value: contentType, configurable: true });
+}
+
+/**
+ * 문서를 어디까지 읽었는지(document.readyState)를 테스트가 정한다. jsdom 의 문서는 만들자마자 'interactive' 이고,
+ * 가짜 시계를 처음 돌릴 때 jsdom 이 스스로 DOMContentLoaded 를 낸다. 덮어쓴 값은 그 뒤에도 그대로다.
+ * 'loading' 으로 두면 jsdom 이 스스로 내는 그 이벤트도 문서에 닿지 않게 막는다. 읽는 중인 문서에는 그 이벤트가 오지 않는다.
+ */
+export function setReadyState(window, readyState) {
+  Object.defineProperty(window.document, 'readyState', { value: readyState, configurable: true });
+  if (readyState === 'loading') holdOwnDomContentLoaded(window);
+}
+
+/** jsdom 이 스스로 낸 DOMContentLoaded(isTrusted 가 참)를 듣는 쪽에 닿기 전에 버린다. 테스트가 낸 것은 지나간다. */
+function holdOwnDomContentLoaded(window) {
+  if (window.__ownDomContentLoadedHeld) return;
+  window.__ownDomContentLoadedHeld = true;
+  window.addEventListener(
+    'DOMContentLoaded',
+    (event) => {
+      if (event.isTrusted) event.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+
+/** 엔진이 문서를 다 읽었을 때 하는 일을 흉내 낸다. readyState 를 바꾸고 DOMContentLoaded 를 낸다. */
+export function finishParsing(window) {
+  setReadyState(window, 'interactive');
+  window.document.dispatchEvent(new window.Event('DOMContentLoaded', { bubbles: true }));
+}
+
+/**
+ * 읽는 중인 문서를 떠날 때(다른 주소로 이동, 뒤로 가기) 엔진이 하는 일을 흉내 낸다. 읽기를 그만두면서 readyState 를
+ * 곧바로 'complete' 로 바꾸고 readystatechange 만 낸다. DOMContentLoaded 는 내지 않는다(Chrome 에서 본 순서).
+ */
+export function abandonParsing(window) {
+  setReadyState(window, 'complete');
+  window.document.dispatchEvent(new window.Event('readystatechange'));
+}
+
 /** 디바운스 창이 지나도록 가짜 시계를 돌린다. */
 export async function settle(ms = REPORT_WAIT_MS) {
   await vi.advanceTimersByTimeAsync(ms);

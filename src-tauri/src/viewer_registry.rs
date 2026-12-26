@@ -1,7 +1,8 @@
 //! 열린 Viewer 창과 그 상태의 기록. 창 조작은 하지 않는 순수 로직이다.
 //!
 //! 한 장치에 창이 여러 개(모니터마다) 열릴 수 있으므로, 첫 화면에는 장치별로
-//! 가장 앞선 단계 하나만 알려 준다.
+//! 가장 앞선 단계 하나만 알려 준다. 창이 없는 장치의 상태(확인 중인 열기, 실패 기록)도 같은 표에 든다
+//! ([`records`]).
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -13,14 +14,47 @@ use serde::{Deserialize, Serialize};
 mod open_watch;
 
 #[cfg(mobile)]
-pub use open_watch::{CloseVerdict, HOST_DOCUMENT_TIMEOUT, WatchVerdict};
+pub use open_watch::{CloseVerdict, HOST_DOCUMENT_TIMEOUT, OpenStanding};
 
 /// 데스크톱에서 Viewer 창의 페이지가 살아 있는지 지켜보는 규칙.
 #[cfg(any(desktop, test))]
 mod liveness;
 
 #[cfg(desktop)]
-pub use liveness::{PROBE_INTERVAL, PROBE_SCRIPT, ProbeVerdict, is_alive_answer};
+pub use liveness::{FailedWindow, PROBE_INTERVAL, ProbeVerdict, WindowFault};
+
+/// 창 없는 기록 둘: 확인 중인 열기와 실패 기록.
+mod records;
+
+pub use records::{PendingScope, PendingStart};
+
+/// 창에 묻는 스크립트. 호스트의 문서에 shim 이 들어 있으면 1, 다른 문서(오류 화면 등)면 0 이다.
+/// 페이지를 그리던 프로세스가 죽었거나 아직 문서가 없으면 답이 오지 않는다.
+///
+/// 데스크톱은 창마다 정해 둔 간격으로 묻는다([`liveness`]). 페이지 로드가 끝났을 때 그 문서가 호스트의
+/// 것인지 묻는 데에도 쓴다(`viewer::page_finished`).
+pub const PROBE_SCRIPT: &str = "window.__tailpilot ? 1 : 0";
+
+/// [`PROBE_SCRIPT`] 가 「shim 이 든 문서가 떠 있다」고 할 때의 답(JSON).
+#[cfg(any(desktop, test))]
+const ALIVE_ANSWER: &str = "1";
+
+/// [`PROBE_SCRIPT`] 가 「shim 이 없는 문서가 떠 있다」고 할 때의 답(JSON).
+const SHIMLESS_ANSWER: &str = "0";
+
+/// 물음의 답이 「살아 있다」인가. 빈 답, 0, 그 밖의 글은 모두 아니다.
+#[cfg(any(desktop, test))]
+pub fn is_alive_answer(answer: &str) -> bool {
+    answer.trim() == ALIVE_ANSWER
+}
+
+/// 물음의 답이 「shim 이 없는 문서가 떠 있다」인가. 정확히 0 일 때만 그렇다.
+///
+/// 답이 없는 것(빈 글, 값 없는 답)과는 다르다. 그때는 문서가 아직 없거나 엔진이 답하지 못한 것이라
+/// 아무것도 판단하지 않는다.
+pub fn is_shimless_answer(answer: &str) -> bool {
+    answer.trim() == SHIMLESS_ANSWER
+}
 
 /// 데스크톱의 Viewer 창 이름 앞머리. 모바일은 창이 `main` 하나뿐이다.
 #[cfg(any(desktop, test))]
@@ -59,6 +93,22 @@ impl ViewerPhase {
     }
 }
 
+/// `docs/ARCHITECTURE.md` 6절의 `FailureReason`. 연결하지 못한 까닭이고, 첫 화면이 이 값으로 안내를 고른다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FailureReason {
+    /// tailnet 장치인데 Tailscale 이 연결돼 있지 않다.
+    TailscaleOff,
+    /// tailnet 장치의 이름으로 주소를 찾지 못했다.
+    NameNotFound,
+    /// 장치가 응답하지 않는다.
+    NoAnswer,
+    /// 응답은 왔지만 TailRemote 가 아니다.
+    NotTailRemote,
+    /// 그 밖의 까닭으로 호스트의 페이지를 불러오지 못했다.
+    PageFailed,
+}
+
 /// `docs/ARCHITECTURE.md` 6절의 `ViewerState`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +120,8 @@ pub struct ViewerState {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: Option<u32>,
+    /// 창 없는 실패 기록에만 실린다. 그 밖의 상태에서는 `None` 이고 `null` 로 나간다.
+    pub reason: Option<FailureReason>,
 }
 
 impl ViewerState {
@@ -82,6 +134,7 @@ impl ViewerState {
             width: None,
             height: None,
             fps: None,
+            reason: None,
         }
     }
 
@@ -108,6 +161,12 @@ pub struct ReportOutcome {
     pub state: ViewerState,
     /// 이 창이 이번 보고로 `connected` 에 들어섰는가.
     pub became_connected: bool,
+    /// 이 창의 페이지가 등록된 뒤로 처음 보고했는가. 그 열기에서 호스트의 문서가 처음 떴다는 뜻이다.
+    /// 모바일은 열 때마다 `main` 을 새로 등록하므로 열기마다 새로 센다.
+    ///
+    /// 문서가 시작될 때의 이른 보고([`ViewerRegistry::apply_early_report`])가 처음이었으면, 그 문서를 다 읽은 뒤의
+    /// 첫 보고도 참이다. 두 때에 할 일이 달라서다. 그 뒤로는 문서가 다시 불려 와도 거짓이다.
+    pub first_report: bool,
     /// 이 창이 이번 보고로 실패 상태가 돼서 전체 화면에서 꺼내야 하는가([`liveness`]).
     #[cfg(any(desktop, test))]
     pub leave_fullscreen: bool,
@@ -119,6 +178,14 @@ struct ViewerEntry {
     state: ViewerState,
     /// 네이티브 쪽이 전체 화면이라고 우리가 알고 있는 값(데스크톱은 창, Android 는 시스템 막대 숨김).
     fullscreen: bool,
+    /// 이 창의 페이지(shim)가 등록된 뒤로 한 번이라도 보고했는가. 이른 보고는 치지 않는다.
+    reported: bool,
+    /// 이 창의 페이지가 등록된 뒤로 이른 보고를 보냈는가.
+    reported_early: bool,
+    /// 확인 중인 열기의 번호([`records`]). 창과 실패 기록에는 없다.
+    ticket: Option<u64>,
+    /// 실패 기록을 남긴 차례([`records`]). 나중에 남긴 것일수록 크다. 창과 확인 중인 열기에는 없다.
+    failure_turn: Option<u64>,
     #[cfg(any(desktop, test))]
     fullscreen_check_pending: bool,
     /// 데스크톱에서 이 창의 페이지가 살아 있는지 지켜보는 기록.
@@ -132,11 +199,25 @@ impl ViewerEntry {
             origin: origin.to_string(),
             state: ViewerState::new(origin, phase, title),
             fullscreen: false,
+            reported: false,
+            reported_early: false,
+            ticket: None,
+            failure_turn: None,
             #[cfg(any(desktop, test))]
             fullscreen_check_pending: false,
             #[cfg(any(desktop, test))]
             liveness: liveness::Liveness::default(),
         }
+    }
+
+    /// 보고가 왔다고 적고, 그것이 처음 온 보고인지 돌려준다([`ReportOutcome::first_report`]).
+    fn note_report(&mut self, early: bool) -> bool {
+        if early {
+            let is_first = !self.reported && !self.reported_early;
+            self.reported_early = true;
+            return is_first;
+        }
+        !std::mem::replace(&mut self.reported, true)
     }
 
     /// 첫 화면에 보일 상태. 페이지가 답하지 않는 창([`liveness`])은 마지막 보고가 무엇이든 `failed` 이고,
@@ -152,8 +233,13 @@ impl ViewerEntry {
 
 #[derive(Debug, Default)]
 pub struct ViewerRegistry {
+    /// 창(모바일은 `main`)과 창 없는 기록([`records`]). 기록의 이름은 `#` 으로 시작한다.
     entries: HashMap<String, ViewerEntry>,
     capabilities: HashSet<String>,
+    /// 지금까지 시작한 확인 중인 열기의 수. 확인마다 하나씩 늘어 그 확인의 번호가 된다([`records`]).
+    last_ticket: u64,
+    /// 지금까지 남긴 실패 기록의 수. 기록마다 하나씩 늘어 그 기록을 남긴 차례가 된다([`records`]).
+    last_failure_turn: u64,
     /// 모바일에서 호스트로 보낸 `main` WebView 를 지켜보는 기록([`open_watch`]).
     #[cfg(any(mobile, test))]
     open_watch: open_watch::OpenWatch,
@@ -168,13 +254,16 @@ impl ViewerRegistry {
         self.entries.insert(label.to_string(), entry);
     }
 
-    /// 창을 지우고, 그 장치에 남은 창이 있으면 그 상태를, 없으면 `closed` 를 돌려준다.
+    /// 창을 지우고, 그 장치에 남은 것(다른 창, 창 없는 기록)이 있으면 그 상태를, 없으면 `closed` 를 돌려준다.
     pub fn remove(&mut self, label: &str) -> Option<ViewerState> {
         let entry = self.entries.remove(label)?;
-        Some(
-            self.aggregate(&entry.origin)
-                .unwrap_or_else(|| ViewerState::closed(&entry.origin)),
-        )
+        Some(self.device_state(&entry.origin))
+    }
+
+    /// 장치의 대표 상태. 그 장치에 남은 것이 없으면 `closed` 다.
+    fn device_state(&self, origin: &str) -> ViewerState {
+        self.aggregate(origin)
+            .unwrap_or_else(|| ViewerState::closed(origin))
     }
 
     pub fn origin_of(&self, label: &str) -> Option<&str> {
@@ -183,9 +272,24 @@ impl ViewerRegistry {
 
     /// shim 보고를 반영하고 장치의 대표 상태를 돌려준다. 모르는 창이면 `None`.
     pub fn apply_report(&mut self, label: &str, report: ViewerReport) -> Option<ReportOutcome> {
+        self.apply(label, report, false)
+    }
+
+    /// 이른 보고를 반영한다. shim 이 호스트의 문서가 시작될 때 자리를 잡으며 한 번만 보내는 것이다. 문서는 아직
+    /// 읽히는 중이다. 장치의 상태를 바꾸는 일은 여느 보고와 같고, 처음 온 보고인지를 따로 센다.
+    pub fn apply_early_report(
+        &mut self,
+        label: &str,
+        report: ViewerReport,
+    ) -> Option<ReportOutcome> {
+        self.apply(label, report, true)
+    }
+
+    fn apply(&mut self, label: &str, report: ViewerReport, early: bool) -> Option<ReportOutcome> {
         let entry = self.entries.get_mut(label)?;
         let became_connected =
             report.phase == ViewerPhase::Connected && entry.state.phase != ViewerPhase::Connected;
+        let first_report = entry.note_report(early);
         #[cfg(any(desktop, test))]
         let was_failed = entry.shown_state().phase == ViewerPhase::Failed;
         entry.state = ViewerState {
@@ -196,6 +300,7 @@ impl ViewerRegistry {
             width: report.width,
             height: report.height,
             fps: report.fps,
+            reason: None,
         };
         #[cfg(any(desktop, test))]
         let leave_fullscreen = entry.settle_report(was_failed);
@@ -204,32 +309,44 @@ impl ViewerRegistry {
         Some(ReportOutcome {
             state,
             became_connected,
+            first_report,
             #[cfg(any(desktop, test))]
             leave_fullscreen,
         })
     }
 
-    /// 장치별 대표 상태 하나씩.
+    /// 장치별 대표 상태 하나씩. 창이 없고 기록만 있는 장치도 나온다.
+    ///
+    /// 실패 기록은 남긴 차례대로 맨 뒤에 온다. 가장 나중에 남긴 것이 마지막이다. 첫 화면은 뒤에 온 것을 나중에
+    /// 알려 온 것으로 보고, 실패 기록이 여럿이면 마지막 것의 안내를 띄운다(`src/lib/connectFailure.ts`).
+    /// 그 앞에는 나머지 장치가 id 순서로 온다.
     pub fn list(&self) -> Vec<ViewerState> {
         let origins: HashSet<&str> = self
             .entries
             .values()
             .map(|entry| entry.origin.as_str())
             .collect();
-        let mut states: Vec<ViewerState> = origins
+        let mut states: Vec<(Option<u64>, ViewerState)> = origins
             .into_iter()
             .filter_map(|origin| self.aggregate(origin))
+            .map(|state| (self.failure_turn(&state), state))
             .collect();
-        states.sort_by(|a, b| a.id.cmp(&b.id));
-        states
+        // 차례가 없는 것(`None`)이 차례가 있는 것보다 앞이다.
+        states.sort_by(|(turn, state), (other_turn, other)| {
+            turn.cmp(other_turn).then_with(|| state.id.cmp(&other.id))
+        });
+        states.into_iter().map(|(_, state)| state).collect()
     }
 
+    /// 장치의 대표 상태: 그 장치의 창과 기록 가운데 가장 앞선 단계. 단계가 같으면 기록보다 창을 보인다.
+    /// 실패한 창이 아직 떠 있으면 첫 화면은 그 창을 앞으로 가져오게 해야 하기 때문이다.
     pub fn aggregate(&self, origin: &str) -> Option<ViewerState> {
         self.entries
-            .values()
-            .filter(|entry| entry.origin == origin)
-            .map(ViewerEntry::shown_state)
-            .max_by_key(|state| state.phase.rank())
+            .iter()
+            .filter(|(_, entry)| entry.origin == origin)
+            .map(|(label, entry)| (!records::is_record(label), entry.shown_state()))
+            .max_by_key(|(is_window, state)| (state.phase.rank(), *is_window))
+            .map(|(_, state)| state)
     }
 
     /// 창이 전체 화면이라고 우리가 알고 있는 값. 모르는 창이면 `None`.
@@ -264,6 +381,8 @@ impl ViewerRegistry {
     /// 번호는 지금 열려 있지 않은 것 가운데 가장 작은 것이다. 닫힌 창의 이름을 다시 쓰므로 한 장치의
     /// 이름은 [`MAX_WINDOWS_PER_DEVICE`] 개를 넘지 않는다. 이름마다 실행 중 권한을 하나 만들고 그 권한은
     /// 지울 방법이 없어서, 호스트의 페이지가 창을 열고 닫기를 되풀이해도 권한이 쌓이지 않게 하려는 것이다.
+    ///
+    /// 창 없는 기록의 이름은 `#` 으로 시작하므로 여기서 만드는 이름과 겹치지 않는다.
     pub fn allocate_label(&self, origin: &str) -> String {
         let base = format!("{VIEWER_LABEL_PREFIX}{:016x}", hash_origin(origin));
         if !self.entries.contains_key(&base) {
@@ -280,21 +399,17 @@ impl ViewerRegistry {
         }
     }
 
-    /// 그 장치에 창을 하나 더 열어도 되는가([`MAX_WINDOWS_PER_DEVICE`]).
+    /// 그 장치에 창을 하나 더 열어도 되는가([`MAX_WINDOWS_PER_DEVICE`]). 창 없는 기록은 세지 않는다.
     pub fn has_room(&self, origin: &str) -> bool {
-        let open = self
-            .entries
-            .values()
-            .filter(|entry| entry.origin == origin)
-            .count();
-        open < MAX_WINDOWS_PER_DEVICE
+        self.labels_for(origin).len() < MAX_WINDOWS_PER_DEVICE
     }
 
+    /// 그 장치의 창 이름들. 창 없는 기록은 넣지 않는다.
     pub fn labels_for(&self, origin: &str) -> Vec<String> {
         let mut labels: Vec<String> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.origin == origin)
+            .filter(|(label, entry)| entry.origin == origin && !records::is_record(label))
             .map(|(label, _)| label.clone())
             .collect();
         labels.sort();
@@ -346,342 +461,4 @@ pub fn hash_origin(origin: &str) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const A: &str = "https://desk.tail1234.ts.net:7443";
-    const B: &str = "http://192.168.0.10:7444";
-
-    fn report(phase: ViewerPhase) -> ViewerReport {
-        ViewerReport {
-            phase,
-            title: None,
-            codec: Some("H265".into()),
-            width: Some(2560),
-            height: Some(1440),
-            fps: Some(60),
-        }
-    }
-
-    #[test]
-    fn first_window_gets_stable_label_and_extra_windows_get_serials() {
-        let mut registry = ViewerRegistry::default();
-        let first = registry.allocate_label(A);
-        assert!(first.starts_with(VIEWER_LABEL_PREFIX));
-        assert_eq!(first, registry.allocate_label(A), "등록 전에는 같은 이름");
-        registry.insert(&first, A, None);
-        let second = registry.allocate_label(A);
-        assert_ne!(first, second);
-        assert!(second.starts_with(&first));
-        assert!(
-            first.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
-            "창 이름에 허용되는 문자만 쓴다"
-        );
-    }
-
-    /// 장치의 창을 상한까지 열고, 연 창의 이름을 연 순서대로 돌려준다.
-    fn open_until_full(registry: &mut ViewerRegistry, origin: &str) -> Vec<String> {
-        let mut opened = Vec::new();
-        while registry.has_room(origin) {
-            let label = registry.allocate_label(origin);
-            assert!(
-                registry.origin_of(&label).is_none(),
-                "열려 있는 창의 이름을 다시 주면 안 된다: {label}"
-            );
-            registry.insert(&label, origin, None);
-            opened.push(label);
-        }
-        opened
-    }
-
-    #[test]
-    fn closed_extra_window_gives_its_label_to_the_next_one() {
-        // 호스트의 페이지는 창을 열고 스스로 닫기를 되풀이할 수 있다. 그때마다 새 이름을 주면
-        // 이름마다 만드는 실행 중 권한이 끝없이 쌓인다(권한은 지울 방법이 없다).
-        let mut registry = ViewerRegistry::default();
-        let first = registry.allocate_label(A);
-        registry.insert(&first, A, None);
-        let mut handed_out = HashSet::new();
-        for _ in 0..100 {
-            let label = registry.allocate_label(A);
-            registry.insert(&label, A, None);
-            registry.remove(&label);
-            handed_out.insert(label);
-        }
-        assert_eq!(handed_out.len(), 1, "{handed_out:?}");
-        assert!(!handed_out.contains(&first));
-    }
-
-    #[test]
-    fn labels_of_a_device_never_outnumber_its_window_limit() {
-        let mut registry = ViewerRegistry::default();
-        let mut handed_out: HashSet<String> = HashSet::new();
-        for round in 0..12 {
-            // 꽉 찰 때까지 연다. 앞선 바퀴에서 닫힌 자리만 다시 채워진다.
-            handed_out.extend(open_until_full(&mut registry, A));
-            assert_eq!(registry.labels_for(A).len(), MAX_WINDOWS_PER_DEVICE);
-            // 바퀴마다 다른 창들을 닫는다. 첫 창이 닫히는 바퀴도, 남는 바퀴도 있다.
-            let closing: Vec<String> = registry
-                .labels_for(A)
-                .into_iter()
-                .enumerate()
-                .filter(|(index, _)| (index + round) % 3 != 0)
-                .map(|(_, label)| label)
-                .collect();
-            for label in &closing {
-                registry.remove(label);
-            }
-        }
-        assert_eq!(handed_out.len(), MAX_WINDOWS_PER_DEVICE, "{handed_out:?}");
-    }
-
-    #[test]
-    fn label_freed_in_the_middle_is_reused_before_a_new_one_is_made() {
-        let mut registry = ViewerRegistry::default();
-        let labels: Vec<String> = (0..4)
-            .map(|_| {
-                let label = registry.allocate_label(A);
-                registry.insert(&label, A, None);
-                label
-            })
-            .collect();
-        registry.remove(&labels[2]);
-
-        let reused = registry.allocate_label(A);
-        assert_eq!(reused, labels[2]);
-        registry.insert(&reused, A, None);
-        let fresh = registry.allocate_label(A);
-        assert!(
-            !labels.contains(&fresh),
-            "열려 있는 창의 이름과 달라야 한다"
-        );
-
-        // 첫 창이 닫히면 출처에서 정해지는 이름이 먼저 다시 쓰인다.
-        registry.remove(&labels[0]);
-        assert_eq!(registry.allocate_label(A), labels[0]);
-    }
-
-    #[test]
-    fn labels_of_different_devices_stay_apart() {
-        let mut registry = ViewerRegistry::default();
-        let of_a = open_until_full(&mut registry, A);
-        let of_b = open_until_full(&mut registry, B);
-        assert!(of_a.iter().all(|label| !of_b.contains(label)));
-        assert_eq!(registry.labels_for(A).len(), MAX_WINDOWS_PER_DEVICE);
-        assert_eq!(registry.labels_for(B).len(), MAX_WINDOWS_PER_DEVICE);
-    }
-
-    #[test]
-    fn title_from_the_host_page_is_limited_before_it_is_kept_or_sent_on() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        // 문서 제목은 호스트가 내려준 페이지가 정한다. 길이에 끝이 없으면 첫 화면으로 가는 알림이 그만큼 커진다.
-        let huge = "가".repeat(MAX_TITLE_CHARS * 50);
-
-        let state = registry.set_title("viewer-a", &huge).expect("등록된 창");
-
-        let kept = state.title.expect("제목");
-        assert_eq!(kept.chars().count(), MAX_TITLE_CHARS);
-        assert_eq!(
-            limit_title("DESK · TailRemote").as_deref(),
-            Some("DESK · TailRemote")
-        );
-    }
-
-    #[test]
-    fn title_from_the_host_page_loses_control_and_direction_characters() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-
-        let state = registry
-            .set_title("viewer-a", "DE\u{202E}SK\n\u{200B}· Tail\u{0}Remote")
-            .expect("등록된 창");
-
-        assert_eq!(state.title.as_deref(), Some("DESK · TailRemote"));
-        assert_eq!(
-            limit_title("\u{202E}DESK\t· TailRemote ").as_deref(),
-            Some("DESK · TailRemote")
-        );
-        // 보이는 글자가 없는 제목은 빈 제목과 같다. 둘 다 쓸 제목이 없는 것이다.
-        assert_eq!(limit_title("\u{200B}\u{202E}"), None);
-        assert_eq!(limit_title(""), None);
-    }
-
-    #[test]
-    fn document_title_with_nothing_to_show_keeps_the_title_known_so_far() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, Some("책상".into()));
-        registry
-            .set_title("viewer-a", "DESK · TailRemote")
-            .expect("등록된 창");
-
-        // 페이지가 제목을 비우거나 보이지 않는 글자만 넣어도 창 제목이 빈칸이 되면 안 된다.
-        for blank in ["", "   ", "\u{200B}\u{202E}"] {
-            let state = registry.set_title("viewer-a", blank).expect("등록된 창");
-            assert_eq!(
-                state.title.as_deref(),
-                Some("DESK · TailRemote"),
-                "{blank:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn device_has_room_for_a_limited_number_of_windows() {
-        let mut registry = ViewerRegistry::default();
-        for serial in 0..MAX_WINDOWS_PER_DEVICE {
-            assert!(registry.has_room(A), "{serial}번째 창");
-            registry.insert(&format!("viewer-a-{serial}"), A, None);
-        }
-        // 호스트가 내려준 페이지가 창을 끝없이 열지 못한다.
-        assert!(!registry.has_room(A));
-        // 다른 장치의 창은 따로 센다.
-        assert!(registry.has_room(B));
-
-        registry.remove("viewer-a-0");
-        assert!(registry.has_room(A));
-    }
-
-    #[test]
-    fn report_updates_state_and_keeps_known_title() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, Some("책상".into()));
-        let outcome = registry
-            .apply_report("viewer-a", report(ViewerPhase::Connected))
-            .expect("등록된 창");
-        assert!(outcome.became_connected);
-        let state = outcome.state;
-        assert_eq!(state.id, A);
-        assert_eq!(state.phase, ViewerPhase::Connected);
-        assert_eq!(state.title.as_deref(), Some("책상"));
-        assert_eq!(state.codec.as_deref(), Some("H265"));
-        assert_eq!(state.fps, Some(60));
-    }
-
-    #[test]
-    fn unknown_window_reports_are_ignored() {
-        let mut registry = ViewerRegistry::default();
-        assert!(
-            registry
-                .apply_report("viewer-x", report(ViewerPhase::Connected))
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn device_state_is_the_most_advanced_window() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        registry.insert("viewer-a-1", A, None);
-        registry.apply_report("viewer-a", report(ViewerPhase::Failed));
-        let state = registry
-            .apply_report("viewer-a-1", report(ViewerPhase::Connected))
-            .expect("등록된 창")
-            .state;
-        assert_eq!(state.phase, ViewerPhase::Connected);
-        assert_eq!(registry.list().len(), 1);
-    }
-
-    #[test]
-    fn became_connected_is_reported_once_per_connection() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        let first = registry.apply_report("viewer-a", report(ViewerPhase::Connected));
-        assert!(first.expect("등록된 창").became_connected);
-        let again = registry.apply_report("viewer-a", report(ViewerPhase::Connected));
-        assert!(!again.expect("등록된 창").became_connected);
-        registry.apply_report("viewer-a", report(ViewerPhase::Connecting));
-        let reconnected = registry.apply_report("viewer-a", report(ViewerPhase::Connected));
-        assert!(reconnected.expect("등록된 창").became_connected);
-    }
-
-    #[test]
-    fn removing_last_window_reports_closed() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        registry.insert("viewer-a-1", A, None);
-        let remaining = registry.remove("viewer-a").expect("등록된 창");
-        assert_eq!(remaining.phase, ViewerPhase::Opening);
-        let closed = registry.remove("viewer-a-1").expect("등록된 창");
-        assert_eq!(closed.phase, ViewerPhase::Closed);
-        assert!(registry.labels_for(A).is_empty());
-        assert!(registry.remove("viewer-a").is_none());
-    }
-
-    #[test]
-    fn list_has_one_state_per_device_in_stable_order() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-b", B, None);
-        registry.insert("viewer-a", A, None);
-        let ids: Vec<String> = registry.list().into_iter().map(|state| state.id).collect();
-        assert_eq!(ids, vec![B.to_string(), A.to_string()]);
-        assert_eq!(registry.labels_for(A), vec!["viewer-a".to_string()]);
-        assert_eq!(registry.origin_of("viewer-b"), Some(B));
-    }
-
-    #[test]
-    fn fullscreen_flags_report_changes_once() {
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        assert_eq!(registry.fullscreen("viewer-a"), Some(false));
-        assert!(registry.set_fullscreen("viewer-a", true));
-        assert!(!registry.set_fullscreen("viewer-a", true));
-        assert!(registry.begin_fullscreen_check("viewer-a"));
-        assert!(!registry.begin_fullscreen_check("viewer-a"));
-        registry.end_fullscreen_check("viewer-a");
-        assert!(registry.begin_fullscreen_check("viewer-a"));
-        assert!(!registry.set_fullscreen("viewer-x", true));
-    }
-
-    #[test]
-    fn window_opened_in_fullscreen_is_corrected_only_when_the_system_refused() {
-        // 설정에 따라 새 창을 전체 화면으로 열면 만들자마자 전체 화면으로 적어 둔다.
-        let mut registry = ViewerRegistry::default();
-        registry.insert("viewer-a", A, None);
-        assert!(registry.set_fullscreen("viewer-a", true));
-
-        // 전환이 끝난 뒤 실제 상태를 읽었더니 전체 화면이다. 바뀐 것이 없으니 페이지에 다시 알리지 않는다.
-        assert!(registry.begin_fullscreen_check("viewer-a"));
-        registry.end_fullscreen_check("viewer-a");
-        assert!(!registry.set_fullscreen("viewer-a", true));
-        assert_eq!(registry.fullscreen("viewer-a"), Some(true));
-
-        // OS 가 전환을 받아 주지 않았으면 실제 상태로 고치고, 그때 한 번 알린다.
-        registry.insert("viewer-b", B, None);
-        registry.set_fullscreen("viewer-b", true);
-        assert!(registry.set_fullscreen("viewer-b", false));
-        assert!(!registry.set_fullscreen("viewer-b", false));
-        assert_eq!(registry.fullscreen("viewer-b"), Some(false));
-    }
-
-    #[test]
-    fn reopened_window_starts_out_of_fullscreen() {
-        // 모바일은 `main` 하나를 지웠다가 다시 넣는다. 앞선 Viewer 의 전체 화면이 따라오면 안 된다.
-        let mut registry = ViewerRegistry::default();
-        registry.insert("main", A, None);
-        registry.set_fullscreen("main", true);
-        assert_eq!(registry.fullscreen("main"), Some(true));
-
-        registry.remove("main");
-        assert_eq!(registry.fullscreen("main"), None);
-        registry.insert("main", B, None);
-
-        assert_eq!(registry.fullscreen("main"), Some(false));
-    }
-
-    #[test]
-    fn capability_is_registered_once() {
-        let mut registry = ViewerRegistry::default();
-        assert!(registry.mark_capability("cap-viewer-a"));
-        assert!(!registry.mark_capability("cap-viewer-a"));
-    }
-
-    #[test]
-    fn phase_serializes_as_camel_case() {
-        let state = ViewerState::new(A, ViewerPhase::Connecting, None);
-        let json = serde_json::to_value(&state).expect("직렬화");
-        assert_eq!(json["phase"], "connecting");
-        assert_eq!(json["id"], A);
-        assert!(json["codec"].is_null());
-    }
-}
+mod tests;

@@ -3,8 +3,9 @@
 //! Kotlin 플러그인(`gen/android/app/src/main/java/app/tailpilot/TailscalePlugin.kt`)을 불러 Tailscale 앱과
 //! OS 설정 화면을 다루고, Viewer 의 전체 화면에 맞춰 시스템 막대를 숨긴다. 원격 화면을 작은 창(PIP)으로
 //! 남기는 데 쓰는 상태(8절)와 앱 바로 가기·홈 화면 위젯의 목록(15절)도 여기를 거쳐 Android 쪽으로 간다.
-//! 거꾸로 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘)은 플러그인에 넘겨 둔 통로로 온다
-//! ([`ScreenEvent`]).
+//! 연결하는 동안 `main` 을 가리는 화면(6절의 「Android 의 가림 화면」)도 여기서 올리고 내린다([`OpenCover`]).
+//! 거꾸로 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘, 가림 화면에서 그만두기)은 플러그인에
+//! 넘겨 둔 통로로 온다([`ScreenEvent`]).
 //!
 //! Android 에서는 다른 앱인 Tailscale 의 상태나 계정을 읽을 수 없다. 알 수 있는 것은
 //! Tailscale 앱이 설치돼 있는지와, 켜져 있는 VPN 이 Tailscale 것으로 보이는지뿐이다. 그 사실로 상태를
@@ -16,10 +17,13 @@
 //! 플러그인 호출은 화면(UI) 스레드에 일을 맡기고 답을 기다린다. 여기 함수들은 명령에서만 부른다.
 //! 탐색·페이지 로드 핸들러처럼 UI 스레드에서 도는 곳에서 부르면 서로 기다리다 멈춘다.
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tailpilot_core::Platform;
 use tailpilot_core::setup::SettingsTarget;
 use tailpilot_core::tailscale::{
@@ -129,6 +133,40 @@ impl PipState {
     }
 }
 
+/// 연결하는 동안 `main` WebView 를 가리는 화면을 어떻게 해 두어야 하는가(6절의 「Android 의 가림 화면」).
+/// 언제 올리고 내릴지는 Viewer 의 기록(`viewer_registry/open_watch.rs`)이 정하고, 여기서는 그 상태를 화면에
+/// 그대로 맞춘다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenCover {
+    /// 이 상태의 번호. 화면이 할 일이 생길 때마다(올린다, 내린다) 는다.
+    pub turn: u64,
+    /// 올려 두는가.
+    pub shown: bool,
+    /// 가림 화면에 보일 장치 이름.
+    pub name: Option<String>,
+}
+
+impl OpenCover {
+    /// 화면에 보내야 하는 상태인가. `sent` 는 마지막으로 보낸 상태의 번호이고, 보낸 적이 없거나 마지막에
+    /// 보내지 못했으면 `None` 이다.
+    ///
+    /// 이미 보낸 상태는 다시 보내지 않는다. 올리라는 요청을 또 받으면 화면 쪽은 새 열기로 보고, 올린 때부터 재는
+    /// 시간을 처음부터 다시 잰다.
+    fn is_unsent(&self, sent: Option<u64>) -> bool {
+        sent != Some(self.turn)
+    }
+}
+
+/// 플러그인의 `setOpenCover` 인자: `{ shown, name }`. 내릴 때는 이름을 싣지 않는다.
+fn open_cover_args(shown: bool, name: Option<&str>) -> Value {
+    json!({ "shown": shown, "name": name.filter(|_| shown) })
+}
+
+/// 플러그인의 `notifyOpenFailed` 인자: `{ name }`. 닿지 못한 장치의 이름이다.
+fn open_failed_args(name: &str) -> Value {
+    json!({ "name": name })
+}
+
 /// 화면(액티비티)에서 생겨 이쪽으로 온 일. 플러그인이 `setEventHandler` 로 받은 통로에 JSON 으로 보낸다.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -139,6 +177,10 @@ pub enum ScreenEvent {
     Connect { device_id: String },
     /// 원격 화면을 담은 작은 창(PIP)을 사용자가 치웠다.
     PipClosed,
+    /// 연결하는 동안의 가림 화면에서 사용자가 그만뒀다(뒤로 가기, 「취소」). 가림 화면이 너무 오래 올라와
+    /// 있으면 화면이 스스로 보내기도 한다. 한 열기에 두 번 올 수 있고, 호스트의 문서가 이미 뜬 뒤나 `main` 이
+    /// 목록 화면일 때도 올 수 있다.
+    OpenCancelled,
 }
 
 /// 통로로 온 글을 읽는다. 이 빌드가 모르는 모양이면 `None` 이고, 부르는 쪽은 버린다.
@@ -151,6 +193,16 @@ trait Device: Sync {
     fn vpn_report(&self) -> impl Future<Output = Result<VpnReport, String>> + Send;
     fn request_connect(&self) -> impl Future<Output = Result<ConnectRoute, String>> + Send;
     fn open_tailscale(&self) -> impl Future<Output = Result<Opened, String>> + Send;
+
+    /// 가림 화면을 올리거나(`shown`) 내린다. `name` 은 가림 화면에 보일 장치 이름이다.
+    ///
+    /// 올리는 요청의 답은 가림 화면이 화면에 붙은 뒤에, 내리는 요청의 답은 밑의 페이지가 그려져 가림 화면이
+    /// 실제로 사라진 뒤에(길면 1초) 온다. 화면이 없으면 거절이 온다.
+    fn set_open_cover(
+        &self,
+        shown: bool,
+        name: Option<&str>,
+    ) -> impl Future<Output = Result<(), String>> + Send;
 }
 
 async fn read_report(device: &impl Device) -> Option<VpnReport> {
@@ -241,6 +293,68 @@ async fn open_tailscale(device: &impl Device) -> Result<(), TailscaleControlErro
     }
 }
 
+/// 가림 화면을 Android 쪽과 맞춰 두는 기록.
+#[derive(Default)]
+struct CoverSync {
+    /// 마지막으로 보낸 상태의 번호. 보낸 적이 없거나 마지막에 보내지 못했으면 `None` 이다.
+    /// 보내는 일은 이 잠금을 쥔 채로 하나씩 시작한다([`sync_cover`]).
+    sent: tokio::sync::Mutex<Option<u64>>,
+}
+
+/// 가림 화면에 바라는 지금 상태를 읽어, 마지막으로 보낸 것과 다르면 Android 쪽에 맞춘다.
+///
+/// `read` 는 잠금을 쥔 뒤에 부른다. 그래서 여러 곳에서 잇달아 불러도 요청이 화면에 닿는 순서가 상태가 바뀐
+/// 순서와 같다. 늦게 돈 쪽이 옛 상태를 보내, 새 열기의 가림 화면을 내려 버리는 일이 없다.
+///
+/// 올리는 요청은 답을 받을 때까지 차례를 쥔다. 뒤따라 부른 쪽이 가림 화면이 붙기 전에 지나가 WebView 를
+/// 호스트로 보내지 못한다. 내리는 요청은 보내 놓기만 하고 차례를 넘긴다([`send_lower`]).
+async fn sync_cover(
+    device: &impl Device,
+    sync: &CoverSync,
+    read: impl Fn() -> OpenCover,
+) -> Result<(), String> {
+    let mut sent = sync.sent.lock().await;
+    let wanted = read();
+    if !wanted.is_unsent(*sent) {
+        return Ok(());
+    }
+    if !wanted.shown {
+        return send_lower(device, sync, sent, wanted.turn).await;
+    }
+    let raised = device.set_open_cover(true, wanted.name.as_deref()).await;
+    *sent = raised.is_ok().then_some(wanted.turn);
+    raised
+}
+
+/// `turn` 번 상태(내려 둔다)를 보낸다. 요청이 화면에 닿으면 차례(`sent`)를 놓고, 답은 그 뒤에 기다린다.
+///
+/// 내리는 요청의 답은 가림 화면이 실제로 사라진 뒤에 온다. 그동안 차례를 쥐고 있으면, 그 사이에 시작한 열기가
+/// 가림 화면을 올리지 못하고 기다린다. 화면 쪽은 내려가는 중에 온 올리기를 받아 그대로 가려 둔다.
+async fn send_lower(
+    device: &impl Device,
+    sync: &CoverSync,
+    mut sent: tokio::sync::MutexGuard<'_, Option<u64>>,
+    turn: u64,
+) -> Result<(), String> {
+    let mut lowering = pin!(device.set_open_cover(false, None));
+    // 한 번만 돌린다. 플러그인 호출은 처음 돌 때 요청을 화면(UI) 스레드에 맡기고, 그 뒤로는 답만 기다린다.
+    let first = poll_fn(|cx| Poll::Ready(lowering.as_mut().poll(cx))).await;
+    *sent = Some(turn);
+    drop(sent);
+    let lowered = match first {
+        Poll::Ready(lowered) => lowered,
+        Poll::Pending => lowering.await,
+    };
+    if lowered.is_err() {
+        // 보내지 못했다. 그 뒤로 보낸 것이 없으면 보낸 적 없는 것으로 적어, 다음에 같은 상태여도 다시 보내게 한다.
+        let mut sent = sync.sent.lock().await;
+        if *sent == Some(turn) {
+            *sent = None;
+        }
+    }
+    lowered
+}
+
 /// Android 에서 여는 설정 화면인가. 나머지는 다른 OS 의 화면이다.
 pub fn opens(target: SettingsTarget) -> bool {
     matches!(target, SettingsTarget::AppDetails | SettingsTarget::Vpn)
@@ -252,7 +366,6 @@ mod plugin {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use serde::de::DeserializeOwned;
-    use serde_json::{Value, json};
     use tauri::ipc::{Channel, InvokeResponseBody};
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Manager, Wry};
@@ -275,6 +388,8 @@ mod plugin {
     const OPEN_SETTINGS: &str = "openSettingsTarget";
     const SET_FULLSCREEN: &str = "setViewerFullscreen";
     const SET_PICTURE_IN_PICTURE: &str = "setPictureInPicture";
+    const SET_OPEN_COVER: &str = "setOpenCover";
+    const NOTIFY_OPEN_FAILED: &str = "notifyOpenFailed";
     const SET_SHORTCUTS: &str = "setShortcuts";
     const SET_WIDGET_ENTRIES: &str = "setWidgetEntries";
     const WIDGET_PIN_SUPPORT: &str = "widgetPinSupport";
@@ -311,6 +426,7 @@ mod plugin {
                 let handle = api.register_android_plugin(PLUGIN_PACKAGE, PLUGIN_CLASS)?;
                 app.manage(Bridge(handle));
                 app.manage(PipSync::default());
+                app.manage(CoverSync::default());
                 app.manage(android_shortcuts::ShortcutState::default());
                 app.manage(android_widget::WidgetState::default());
                 Ok(())
@@ -365,6 +481,13 @@ mod plugin {
                     log::warn!("목록 화면으로 돌아가지 못함: {:?}", err.code);
                 }
             }
+            ScreenEvent::OpenCancelled => {
+                // 가려 둔 열기를 닫고 목록 화면으로 되돌린다. 사용자가 그만둔 것이라 실패 기록은 남기지 않는다.
+                log::info!("가림 화면에서 연결을 그만둠");
+                if let Err(err) = viewer::cancel_open(app) {
+                    log::warn!("목록 화면으로 돌아가지 못함: {:?}", err.code);
+                }
+            }
         }
     }
 
@@ -414,6 +537,11 @@ mod plugin {
         async fn open_tailscale(&self) -> Result<Opened, String> {
             let reply: OpenReply = self.call(OPEN_APP, Value::Null).await?;
             Ok(reply.opened)
+        }
+
+        async fn set_open_cover(&self, shown: bool, name: Option<&str>) -> Result<(), String> {
+            self.call(SET_OPEN_COVER, open_cover_args(shown, name))
+                .await
         }
     }
 
@@ -483,6 +611,28 @@ mod plugin {
         }
     }
 
+    /// 가림 화면을 기록이 바라는 지금 상태로 맞춘다([`sync_cover`]). `read` 는 그 상태를 읽어 준다.
+    ///
+    /// 올려야 하면 가림 화면이 화면에 붙은 뒤에 돌아온다. 올리지 못했으면 그 까닭을 돌려준다.
+    /// 부른 쪽은 그때 WebView 를 호스트로 보내지 않는다.
+    pub async fn sync_open_cover(
+        app: &AppHandle,
+        read: impl Fn() -> OpenCover,
+    ) -> Result<(), String> {
+        let Some(sync) = app.try_state::<CoverSync>() else {
+            return Err("Android 플러그인이 등록되지 않았습니다".to_string());
+        };
+        sync_cover(&AppDevice(app), &sync, read).await
+    }
+
+    /// 보던 화면을 그대로 둔 채, `name` 장치에 연결하지 못했다고 잠깐 알린다(토스트 하나).
+    /// 다른 장치의 화면을 보는 중에 위젯이나 앱 바로 가기로 고른 장치에 닿지 못했을 때 쓴다.
+    pub async fn notify_open_failed(app: &AppHandle, name: &str) -> Result<(), String> {
+        AppDevice(app)
+            .call(NOTIFY_OPEN_FAILED, open_failed_args(name))
+            .await
+    }
+
     /// 런처의 앱 바로 가기를 `payload` 의 장치들로 바꾸고, 올린 수를 돌려준다.
     pub async fn set_shortcuts(app: &AppHandle, payload: Value) -> Result<u32, String> {
         let reply: ShortcutsReply = AppDevice(app).call(SET_SHORTCUTS, payload).await?;
@@ -509,9 +659,9 @@ mod plugin {
 
 #[cfg(target_os = "android")]
 pub use plugin::{
-    connect, init, leave_host, listen_to_screen, open_app, open_settings, request_pin_widget,
-    set_host_shown, set_shortcuts, set_viewer_fullscreen, set_widget_entries, status,
-    sync_picture_in_picture, widget_pin_supported,
+    connect, init, leave_host, listen_to_screen, notify_open_failed, open_app, open_settings,
+    request_pin_widget, set_host_shown, set_shortcuts, set_viewer_fullscreen, set_widget_entries,
+    status, sync_open_cover, sync_picture_in_picture, widget_pin_supported,
 };
 
 #[cfg(test)]

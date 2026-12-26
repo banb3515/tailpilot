@@ -84,6 +84,8 @@
   };
 
   const PLAYOUT_DELAY_LINE = /^a=extmap:[^\r\n]*\/playout-delay[^\r\n]*(?:\r\n|\n|$)/gm;
+  const HTTP_PROTOCOL = /^https?:$/;
+  const HTML_CONTENT_TYPE = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i;
   const HEVC_CONTENT_TYPE = /^\s*video\/(?:h265|hevc)\s*(?:;|$)/i;
   const VIDEO_MIME_TYPE = /^video\/([\w.+-]+)/i;
 
@@ -98,6 +100,7 @@
   let reportTimer = 0;
   let statsTimer = 0;
   let lastReportKey = null;
+  let parsed = doc.readyState !== 'loading'; // DOMContentLoaded 를 지났는가. 읽다 말고 떠나는 문서도 readyState 는 'complete' 가 된다.
   // active: 네이티브 창이 전체 화면이다. element: 페이지가 요청한 요소. pending: 다리 응답을 기다리는 요소.
   const fullscreen = { installed: false, active: false, element: null, pending: null };
   // 작은 창(PIP)용 규칙을 담은 스타일시트. 처음 작은 창이 될 때 만든다.
@@ -116,9 +119,13 @@
 
   function shouldRun() {
     if (!config || typeof config !== 'object') return false;
+    // 엔진이 스스로 그린 문서(오류 화면 등)는 http(s) 가 아니다. 설정의 출처가 무엇이든 그런 문서에서는 돌지 않는다.
+    if (!HTTP_PROTOCOL.test(win.location.protocol)) return false;
     if (!isSameOrigin(win.location.origin, config.origin)) return false;
     // Windows 는 하위 프레임에도 주입한다. 상태 보고가 겹치지 않게 최상위 문서에서만 돈다.
     if (win.top !== win) return false;
+    // HTML 이 아닌 문서(호스트가 페이지 대신 준 JSON 오류 등)는 Viewer 가 아니다. 종류를 알 수 없으면 HTML 로 본다.
+    if (doc.contentType && !HTML_CONTENT_TYPE.test(doc.contentType)) return false;
     // 같은 문서에서 두 번째로 실행되면 아무것도 하지 않는다.
     return !win[API_NAME];
   }
@@ -284,6 +291,7 @@
   // ---------------------------------------------------------------- 상태 보고
 
   function installStateReporting() {
+    if (!parsed) sendEarlyReport();
     win.addEventListener('pagehide', flushReport);
     win.addEventListener('pageshow', (event) => {
       if (!event || !event.persisted) return;
@@ -292,7 +300,7 @@
       lastReportKey = null;
       scheduleReport();
     });
-    doc.addEventListener('DOMContentLoaded', scheduleReport);
+    doc.addEventListener('DOMContentLoaded', () => ((parsed = true), sendReport(false))); // 디바운스를 기다리지 않는다.
     // 미디어 이벤트는 버블링하지 않으므로 캡처 단계에서 듣는다. video#screen 이 아직 없어도 된다.
     for (const type of MEDIA_EVENTS) doc.addEventListener(type, scheduleReport, true);
     if (typeof win.MutationObserver === 'function') {
@@ -306,6 +314,14 @@
       });
     }
     scheduleReport();
+  }
+
+  // 문서가 시작될 때 들어왔으면 그 사실만 곧바로 한 번 알린다(early). 데스크톱의 셸은 이때 창을 보여, 원본이 처음
+  // 0.4초 동안 애니메이션 프레임으로 화면 주사율을 잴 수 있게 한다. 페이지의 상태는 싣지 않고, 다시 보내지도 않는다.
+  function sendEarlyReport() {
+    const report = { phase: 'connecting', title: null, ...EMPTY_STREAM, origin: win.location.origin, early: true };
+    debug('early report', report);
+    bridge('viewer_report', report).catch((error) => debug('early viewer_report failed', error));
   }
 
   // 요소 자신과 조상 어디에도 hidden 이 없으면 보이는 것으로 친다(원본 CSS 는 [hidden] 을 display:none 으로 둔다).
@@ -347,18 +363,13 @@
 
   function sendReport(force) {
     try {
+      if (!parsed) return; // 셸이 첫 보고를 받고 페이지를 보이므로 다 읽은 문서만 알린다. pagehide 때도 같다.
       const phase = computePhase();
       const connected = phase === 'connected';
       syncStatsPolling(connected);
-      const info = connected ? streamInfo : EMPTY_STREAM;
-      const report = {
-        phase,
-        title: doc.title || null,
-        codec: info.codec,
-        width: info.width,
-        height: info.height,
-        fps: info.fps,
-      };
+      // origin 은 이 문서 자신의 출처다. 셸이 그 창의 열기에 등록한 출처와 견주어, 떠나는 문서의 보고를 가려낸다.
+      const { codec, width, height, fps } = connected ? streamInfo : EMPTY_STREAM;
+      const report = { phase, title: doc.title || null, codec, width, height, fps, origin: win.location.origin };
       const key = JSON.stringify(report);
       if (!force && key === lastReportKey) return;
       lastReportKey = key;
@@ -449,12 +460,8 @@
 
   // reported 는 마지막으로 보고한 값이다. 같다고 판단하면 그 값을 그대로 두므로 조금씩 변해도 놓치지 않는다.
   function isSameStream(next, reported) {
-    return (
-      next.codec === reported.codec &&
-      next.width === reported.width &&
-      next.height === reported.height &&
-      isSameFps(next.fps, reported.fps)
-    );
+    const sameSize = next.width === reported.width && next.height === reported.height;
+    return next.codec === reported.codec && sameSize && isSameFps(next.fps, reported.fps);
   }
 
   function isSameFps(next, reported) {
@@ -718,11 +725,8 @@
   }
 
   function needsSmoothFix(query, info) {
-    const isWebrtcHevc =
-      Boolean(query) &&
-      query.type === 'webrtc' &&
-      Boolean(query.video) &&
-      HEVC_CONTENT_TYPE.test(String(query.video.contentType || ''));
+    const video = Boolean(query) && query.type === 'webrtc' && query.video;
+    const isWebrtcHevc = Boolean(video) && HEVC_CONTENT_TYPE.test(String(video.contentType || ''));
     if (!isWebrtcHevc || !info) return false;
     return info.supported === true && info.powerEfficient === true && info.smooth === false;
   }

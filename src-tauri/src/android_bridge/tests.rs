@@ -1,16 +1,25 @@
-//! `android_bridge` 의 테스트: 플러그인과 주고받는 JSON 의 모양, 연결 요청의 흐름, 작은 창에 쓰는 상태.
+//! `android_bridge` 의 테스트: 플러그인과 주고받는 JSON 의 모양, 연결 요청의 흐름, 작은 창에 쓰는 상태,
+//! 가림 화면에 보내는 상태.
 
 use std::collections::VecDeque;
+use std::future::poll_fn;
+use std::pin::{Pin, pin};
 use std::sync::Mutex;
+use std::task::Poll;
 
 use serde_json::json;
 use tailpilot_core::tailscale::TailscalePhase;
+use tokio::sync::Notify;
 
 use super::*;
 use crate::viewer_registry::ViewerPhase;
 
 const NO_WAIT: Duration = Duration::ZERO;
 const ATTEMPTS: u32 = 5;
+/// 서로 얽힌 요청들이 끝나기를 기다리는 시간. 평소에는 곧바로 끝난다.
+const LONG_WAIT: Duration = Duration::from_secs(5);
+/// 가림 화면에 보일 장치 이름.
+const DEVICE_NAME: &str = "책상 Mac";
 
 fn report(installed: bool, vpn_active: bool, looks_like_tailscale: bool) -> VpnReport {
     VpnReport {
@@ -27,12 +36,23 @@ const fn vpn_off() -> (bool, bool, bool) {
     (true, false, false)
 }
 
+/// 가림 화면에 보낸 요청 하나: 올리는가, 실린 이름.
+type CoverCall = (bool, Option<String>);
+
 /// 정해 둔 답을 차례로 돌려주고(마지막 답은 되풀이한다), 불린 일을 적어 두는 가짜 기기.
 struct FakeDevice {
     reports: Mutex<VecDeque<Result<VpnReport, String>>>,
     connect: Result<ConnectRoute, String>,
     open: Result<Opened, String>,
     calls: Mutex<Vec<&'static str>>,
+    /// 가림 화면에 보낸 요청들. 화면에 닿은 순서다.
+    covers: Mutex<Vec<CoverCall>>,
+    /// 올리는 요청과 내리는 요청에 돌려줄 답.
+    raise_reply: Result<(), String>,
+    lower_reply: Result<(), String>,
+    /// 있으면 그 요청은 화면에 닿은 뒤 풀어 줄 때까지 답하지 않는다.
+    raise_held: Option<Notify>,
+    lower_held: Option<Notify>,
 }
 
 impl FakeDevice {
@@ -42,7 +62,26 @@ impl FakeDevice {
             connect: Ok(ConnectRoute::Activity),
             open: Ok(Opened::App),
             calls: Mutex::new(Vec::new()),
+            covers: Mutex::new(Vec::new()),
+            raise_reply: Ok(()),
+            lower_reply: Ok(()),
+            raise_held: None,
+            lower_held: None,
         }
+    }
+
+    /// 가림 화면만 다루는 가짜 기기.
+    fn screen() -> Self {
+        Self::new(Vec::new())
+    }
+
+    fn covers(&self) -> Vec<CoverCall> {
+        self.covers.lock().expect("기록").clone()
+    }
+
+    /// 붙잡아 둔 요청에 답한다.
+    fn answer(held: &Option<Notify>) {
+        held.as_ref().expect("붙잡아 둔 요청").notify_one();
     }
 
     fn count(&self, call: &str) -> usize {
@@ -75,6 +114,66 @@ impl Device for FakeDevice {
         self.note("open");
         self.open.clone()
     }
+
+    /// 진짜 플러그인 호출처럼, 처음 돌 때 요청이 화면에 닿고 그 뒤로는 답만 기다린다.
+    async fn set_open_cover(&self, shown: bool, name: Option<&str>) -> Result<(), String> {
+        let call = (shown, name.map(str::to_string));
+        self.covers.lock().expect("기록").push(call);
+        let (held, reply) = if shown {
+            (&self.raise_held, &self.raise_reply)
+        } else {
+            (&self.lower_held, &self.lower_reply)
+        };
+        if let Some(held) = held {
+            held.notified().await;
+        }
+        reply.clone()
+    }
+}
+
+/// 기록이 가림 화면에 바라는 상태를 흉내 낸다. 테스트가 중간에 바꾼다.
+struct Wish(Mutex<OpenCover>);
+
+impl Wish {
+    fn new(turn: u64, shown: bool) -> Self {
+        Self(Mutex::new(Self::cover(turn, shown)))
+    }
+
+    fn cover(turn: u64, shown: bool) -> OpenCover {
+        OpenCover {
+            turn,
+            shown,
+            name: Some(DEVICE_NAME.to_string()),
+        }
+    }
+
+    fn set(&self, turn: u64, shown: bool) {
+        *self.0.lock().expect("바라는 상태") = Self::cover(turn, shown);
+    }
+
+    fn read(&self) -> OpenCover {
+        self.0.lock().expect("바라는 상태").clone()
+    }
+}
+
+fn raised() -> CoverCall {
+    (true, Some(DEVICE_NAME.to_string()))
+}
+
+fn lowered() -> CoverCall {
+    (false, None)
+}
+
+/// 한 번만 돌려 본다. 그 사이에 끝났으면 그 값이 온다.
+async fn poll_once<F: Future + Unpin>(work: &mut F) -> Poll<F::Output> {
+    poll_fn(|cx| Poll::Ready(Pin::new(&mut *work).poll(cx))).await
+}
+
+/// 얽힌 요청들이 끝나기를 기다린다. 기다리면 안 되는 것을 기다리는 잘못이 있으면 멈춰 서지 않고 실패한다.
+async fn settled<T>(work: impl Future<Output = T>) -> T {
+    tokio::time::timeout(LONG_WAIT, work)
+        .await
+        .expect("요청이 제때 끝나야 한다")
 }
 
 fn device(reports: &[(bool, bool, bool)]) -> FakeDevice {
@@ -183,6 +282,62 @@ fn screen_events_parse_from_the_agreed_json() {
         parse_screen_event(r#"{"type":"pipClosed"}"#),
         Some(ScreenEvent::PipClosed)
     );
+}
+
+#[test]
+fn giving_up_on_the_open_cover_arrives_as_a_screen_event_of_its_own() {
+    // 가림 화면에서 뒤로 가기나 「취소」를 눌렀을 때, 그리고 가림 화면이 너무 오래 올라와 있을 때 온다.
+    assert_eq!(
+        parse_screen_event(r#"{"type":"openCancelled"}"#),
+        Some(ScreenEvent::OpenCancelled)
+    );
+    // 더 실린 것이 있어도 같은 알림이다.
+    assert_eq!(
+        parse_screen_event(&json!({ "type": "openCancelled", "serial": 3 }).to_string()),
+        Some(ScreenEvent::OpenCancelled)
+    );
+    // 이름의 대소문자가 다르면 모르는 알림이다.
+    assert_eq!(parse_screen_event(r#"{"type":"OpenCancelled"}"#), None);
+    assert_eq!(parse_screen_event(r#"{"type":"open_cancelled"}"#), None);
+}
+
+#[test]
+fn open_cover_goes_to_the_plugin_as_the_agreed_json() {
+    assert_eq!(
+        open_cover_args(true, Some("책상 Mac")),
+        json!({ "shown": true, "name": "책상 Mac" })
+    );
+    // 이름을 모르면 비워 보낸다. 화면 쪽은 그때 글 없이 가린다.
+    assert_eq!(
+        open_cover_args(true, None),
+        json!({ "shown": true, "name": null })
+    );
+    // 내릴 때는 이름을 싣지 않는다. 마지막으로 연 장치의 이름을 알고 있어도 그렇다.
+    assert_eq!(
+        open_cover_args(false, Some("책상 Mac")),
+        json!({ "shown": false, "name": null })
+    );
+}
+
+#[test]
+fn open_cover_state_is_sent_once_and_again_only_after_a_send_that_failed() {
+    let cover = OpenCover {
+        turn: 4,
+        shown: true,
+        name: Some("책상".into()),
+    };
+
+    // 보낸 적이 없거나 마지막에 보내지 못했으면 보낸다.
+    assert!(cover.is_unsent(None));
+    // 앞선 상태를 보낸 뒤로 바뀌었다.
+    assert!(cover.is_unsent(Some(3)));
+    // 이미 보낸 상태다. 다시 보내면 화면 쪽이 새 열기로 보고 올린 때부터 재는 시간을 다시 잰다.
+    assert!(!cover.is_unsent(Some(4)));
+}
+
+#[test]
+fn failed_open_notice_carries_the_name_of_the_device_that_was_not_reached() {
+    assert_eq!(open_failed_args("책상 Mac"), json!({ "name": "책상 Mac" }));
 }
 
 #[test]
@@ -346,4 +501,167 @@ async fn opening_tailscale_reports_a_failure_as_open_failed() {
         Err(TailscaleControlError::OpenFailed("열 수 없음".into()))
     );
     assert_eq!(store.count("open") + broken.count("open"), 2);
+}
+
+#[tokio::test]
+async fn cover_is_brought_to_the_wanted_state_once() {
+    let device = FakeDevice::screen();
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, true);
+
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+    // 같은 상태를 다시 맞추라고 해도 보내지 않는다. 화면 쪽은 올리라는 요청을 새 열기로 본다.
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+    assert_eq!(device.covers(), [raised()]);
+
+    wish.set(2, false);
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+
+    assert_eq!(device.covers(), [raised(), lowered()]);
+}
+
+#[tokio::test]
+async fn request_waiting_for_its_turn_sends_the_state_wanted_when_the_turn_comes() {
+    let device = FakeDevice {
+        raise_held: Some(Notify::new()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, true);
+    // 열기가 가림 화면을 올리는 중이다.
+    let mut raising = pin!(sync_cover(&device, &sync, || wish.read()));
+    assert!(poll_once(&mut raising).await.is_pending());
+    // 그 답을 기다리는 사이에 다른 쪽이 맞추려고 줄을 섰고, 그 뒤에 기록이 내려 두라고 바뀌었다.
+    let mut queued = pin!(sync_cover(&device, &sync, || wish.read()));
+    assert!(poll_once(&mut queued).await.is_pending());
+    wish.set(2, false);
+
+    FakeDevice::answer(&device.raise_held);
+    assert_eq!(settled(raising).await, Ok(()));
+    assert_eq!(settled(queued).await, Ok(()));
+
+    // 줄을 설 때가 아니라 차례가 왔을 때의 상태를 보낸다. 옛 상태를 들고 있으면 「이미 보냈다」고 넘어가서
+    // 내리라는 것이 화면에 닿지 않는다.
+    assert_eq!(device.covers(), [raised(), lowered()]);
+}
+
+#[tokio::test]
+async fn request_that_runs_after_the_state_changed_back_sends_nothing_stale() {
+    let device = FakeDevice::screen();
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, true);
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+    // 목록 화면이 다 떠서 내려 두라고 했는데, 그것을 전하는 일이 돌기 전에 새 열기가 다시 올려 두라고 했다.
+    wish.set(2, false);
+    let late = sync_cover(&device, &sync, || wish.read());
+    wish.set(3, true);
+
+    assert_eq!(late.await, Ok(()));
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+
+    // 늦게 돈 쪽이 옛 상태(내린다)를 보내 새 열기의 가림 화면을 내리면 안 된다. 올리는 요청만 한 번 더 간다.
+    assert_eq!(device.covers(), [raised(), raised()]);
+}
+
+#[tokio::test]
+async fn lower_still_on_its_way_down_does_not_hold_back_the_next_raise() {
+    let device = FakeDevice {
+        lower_held: Some(Notify::new()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, false);
+    let mut lowering = pin!(sync_cover(&device, &sync, || wish.read()));
+    // 내리는 요청이 화면에 닿았다. 가림 화면이 실제로 사라질 때까지 답은 오지 않는다.
+    assert!(poll_once(&mut lowering).await.is_pending());
+    assert_eq!(device.covers(), [lowered()]);
+
+    // 그 사이에 다음 열기가 시작됐다. 가림 화면이 다 내려가기를 기다리지 않고 올린다.
+    wish.set(2, true);
+    let raise = settled(sync_cover(&device, &sync, || wish.read())).await;
+
+    assert_eq!(raise, Ok(()));
+    assert_eq!(device.covers(), [lowered(), raised()]);
+    FakeDevice::answer(&device.lower_held);
+    assert_eq!(settled(lowering).await, Ok(()));
+    // 내리는 요청의 답이 늦게 왔다고 올린 것을 다시 보내지 않는다.
+    assert_eq!(sync_cover(&device, &sync, || wish.read()).await, Ok(()));
+    assert_eq!(device.covers(), [lowered(), raised()]);
+}
+
+#[tokio::test]
+async fn raise_keeps_its_turn_until_the_cover_is_on_the_screen() {
+    let device = FakeDevice {
+        raise_held: Some(Notify::new()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, true);
+    let mut first = pin!(sync_cover(&device, &sync, || wish.read()));
+    assert!(poll_once(&mut first).await.is_pending());
+    // 같은 상태를 맞추려는 쪽이 하나 더 있다(WebView 를 호스트로 보내려는 열기).
+    let mut second = pin!(sync_cover(&device, &sync, || wish.read()));
+
+    // 가림 화면이 붙었다는 답이 오기 전에는 지나가지 못한다. 지나가면 가려지기 전에 호스트로 간다.
+    assert!(poll_once(&mut second).await.is_pending());
+    assert_eq!(device.covers(), [raised()]);
+
+    FakeDevice::answer(&device.raise_held);
+    assert_eq!(settled(first).await, Ok(()));
+    assert_eq!(settled(second).await, Ok(()));
+    assert_eq!(device.covers(), [raised()], "두 번 올리지 않는다");
+}
+
+#[tokio::test]
+async fn cover_that_could_not_be_raised_is_reported_and_tried_again_next_time() {
+    let device = FakeDevice {
+        raise_reply: Err("화면을 찾을 수 없습니다".into()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, true);
+
+    let refused = sync_cover(&device, &sync, || wish.read()).await;
+
+    // 부른 쪽이 알아야 한다. 가리지 못했으면 호스트로 보내지 않는다.
+    assert_eq!(refused, Err("화면을 찾을 수 없습니다".to_string()));
+    // 보낸 것으로 치지 않는다. 같은 상태여도 다음에 다시 보낸다.
+    assert!(sync_cover(&device, &sync, || wish.read()).await.is_err());
+    assert_eq!(device.covers(), [raised(), raised()]);
+}
+
+#[tokio::test]
+async fn lower_that_failed_is_sent_again_unless_a_newer_state_went_out_meanwhile() {
+    let failing = FakeDevice {
+        lower_reply: Err("가림 화면을 바꾸지 못했습니다".into()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, false);
+
+    assert!(sync_cover(&failing, &sync, || wish.read()).await.is_err());
+    assert!(sync_cover(&failing, &sync, || wish.read()).await.is_err());
+    // 내리지 못한 채로 두면 가림 화면 밑에 갇힌다. 맞출 때마다 다시 보낸다.
+    assert_eq!(failing.covers(), [lowered(), lowered()]);
+
+    // 내리는 요청의 답을 기다리는 사이에 새 열기가 올렸고, 그 뒤에 내리지 못했다는 답이 왔다.
+    let slow = FakeDevice {
+        lower_held: Some(Notify::new()),
+        lower_reply: Err("가림 화면을 바꾸지 못했습니다".into()),
+        ..FakeDevice::screen()
+    };
+    let sync = CoverSync::default();
+    let wish = Wish::new(1, false);
+    let mut lowering = pin!(sync_cover(&slow, &sync, || wish.read()));
+    assert!(poll_once(&mut lowering).await.is_pending());
+    wish.set(2, true);
+    let raise = settled(sync_cover(&slow, &sync, || wish.read())).await;
+    assert_eq!(raise, Ok(()));
+    FakeDevice::answer(&slow.lower_held);
+    assert!(settled(lowering).await.is_err());
+
+    // 올린 것은 화면에 닿았다. 앞선 요청이 실패했다고 다시 보내지 않는다.
+    assert_eq!(sync_cover(&slow, &sync, || wish.read()).await, Ok(()));
+    assert_eq!(slow.covers(), [lowered(), raised()]);
 }

@@ -1,6 +1,7 @@
 // 창이 하나뿐인 모바일에서 장치 줄이 「연결」을 누른 뒤와 「연결 실패」만 남았을 때 보이는 모습.
-// (docs/ARCHITECTURE.md 7절 「열기 감시」)
-// 셸은 호스트로 보낸 뒤 목록 화면에 아무것도 알려 주지 않는다. 그래서 기다리는 동안의 표시는 목록 화면이 스스로 한다.
+// (docs/ARCHITECTURE.md 6절 「Viewer 상태」, 7절 「열기 감시」)
+// 셸은 호스트가 답하는지 확인하는 동안 `opening` 을 알려 오고, 호스트로 보낸 뒤로는 목록 화면에 아무것도 알려 주지 않는다.
+// 그래서 기다리는 동안의 표시는 목록 화면이 스스로 한다.
 
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -26,6 +27,8 @@ const studio = makeDevice({
 
 const ANDROID_APP: AppInfo = { ...TEST_APP_INFO, platform: 'android', mobile: true };
 const NOT_FOUND = { code: 'notFound', message: 'gone' };
+/** 셸이 Desk iMac 이 답하는지 확인하는 동안 알려 오는 상태. 아직 창도 호스트의 페이지도 없다. */
+const checkingDesk = makeViewer({ id: desk.id, phase: 'opening', title: 'Desk iMac', codec: null });
 
 const TEXT = {
   ko: {
@@ -242,6 +245,77 @@ describe('waiting for the host page on mobile', () => {
     expect(screen.getByRole('button', { name: KO.connectDesk })).not.toHaveAttribute('aria-disabled');
   });
 
+  it('keeps waiting when the shell says that it is checking the host, and still does not send the open again', async () => {
+    const { backend, user } = await renderLauncher();
+    await user.click(screen.getByRole('button', { name: KO.connectDesk }));
+
+    act(() => backend.emit(EVENTS.viewerState, checkingDesk));
+
+    const row = rowOf('Desk iMac');
+    expect(within(row).getByText(KO.connecting)).toBeInTheDocument();
+    const button = within(row).getByRole('button', { name: KO.connectDesk });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveTextContent(KO.connect);
+    expect(screen.queryByRole('button', { name: KO.showDesk })).not.toBeInTheDocument();
+
+    await user.click(button);
+    row.focus();
+    await user.keyboard('{Enter}');
+    await user.dblClick(within(row).getByText('desk.tail1234.ts.net'));
+
+    expect(opensOf(backend)).toEqual([{ id: desk.id }]);
+  });
+
+  it('still does not start over from the display dialog once the shell says that it is checking the host', async () => {
+    // 줄의 버튼은 셸이 알려 준 「연결 중」으로도 막힌다. 대화상자를 거쳐 온 연결을 막는 것은 목록 화면이 기억하는 기다림뿐이다.
+    const withheld = () => Promise.reject({ code: 'withheld', message: '화면이 바뀌어 결과를 전달하지 않습니다' });
+    const { backend, user } = await renderLauncher({ configure: (fake) => fake.on(COMMANDS.hostDetails, withheld) });
+    await user.click(screen.getByRole('button', { name: KO.connectDesk }));
+    act(() => backend.emit(EVENTS.viewerState, checkingDesk));
+
+    await user.click(screen.getByRole('button', { name: KO.moreDesk }));
+    await user.click(screen.getByRole('menuitem', { name: '모니터 선택…' }));
+    const dialog = await screen.findByRole('dialog', { name: '모니터 선택' });
+    await user.click(await within(dialog).findByRole('button', { name: '기본 모니터로 연결' }));
+
+    expect(opensOf(backend)).toEqual([{ id: desk.id }]);
+    expect(within(rowOf('Desk iMac')).getByText(KO.connecting)).toBeInTheDocument();
+  });
+
+  it.each(['connecting', 'connected', 'auth', 'failed', 'closed'] as const)(
+    'stops waiting when the shell reports %s after the check',
+    async (phase) => {
+      const { backend, user } = await renderLauncher();
+      await user.click(screen.getByRole('button', { name: KO.connectDesk }));
+      act(() => backend.emit(EVENTS.viewerState, checkingDesk));
+
+      act(() => backend.emit(EVENTS.viewerState, makeViewer({ id: desk.id, phase, codec: null })));
+
+      // 기다림이 끝났으므로 그 줄에서 다시 시키면 보낸다.
+      rowOf('Desk iMac').focus();
+      await user.keyboard('{Enter}');
+      expect(opensOf(backend)).toEqual([{ id: desk.id }, { id: desk.id }]);
+    },
+  );
+
+  it('lets the check be given up from the menu once the shell says that it is checking', async () => {
+    const { backend, user } = await renderLauncher();
+    await user.click(screen.getByRole('button', { name: KO.connectDesk }));
+    act(() => backend.emit(EVENTS.viewerState, checkingDesk));
+
+    await user.click(screen.getByRole('button', { name: KO.moreDesk }));
+    expect(menuItems()).toContain(KO.disconnect);
+    await user.click(screen.getByRole('menuitem', { name: KO.disconnect }));
+
+    expect(backend.callsTo(COMMANDS.closeViewer)).toEqual([{ command: 'close_viewer', args: { id: desk.id } }]);
+
+    act(() => backend.emit(EVENTS.viewerState, makeViewer({ id: desk.id, phase: 'closed', codec: null })));
+
+    const row = rowOf('Desk iMac');
+    expect(within(row).queryByText(KO.connecting)).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: KO.connectDesk })).not.toHaveAttribute('aria-disabled');
+  });
+
   it('keeps waiting when the shell reports something about another device', async () => {
     const { backend, user } = await renderLauncher();
     await user.click(screen.getByRole('button', { name: KO.connectDesk }));
@@ -373,17 +447,43 @@ describe('desktop rows stay as they were', () => {
     expect(opensOf(backend)).toEqual([{ id: desk.id }, { id: desk.id }]);
   });
 
-  it('follows the phases the shell reports, with Show window from the first one', async () => {
-    const { backend } = await renderLauncher({ app: TEST_APP_INFO });
+  it('follows the phases the shell reports, with Show window once the page of the host has shown itself', async () => {
+    const { backend, user } = await renderLauncher({ app: TEST_APP_INFO });
 
-    act(() => backend.emit(EVENTS.viewerState, makeViewer({ id: desk.id, phase: 'opening', codec: null })));
+    // 셸이 호스트를 확인하거나 창을 보이지 않는 곳에서 띄우는 동안에는 앞으로 가져올 창이 없다. 버튼은 「연결」인 채로 눌리지 않는다.
+    act(() => backend.emit(EVENTS.viewerState, checkingDesk));
 
     const row = rowOf('Desk iMac');
     expect(within(row).getByText(KO.connecting)).toBeInTheDocument();
     expect(row.getAttributeNames()).toEqual(ROW_ATTRIBUTES);
-    expect(within(row).getByRole('button', { name: KO.showDesk }).outerHTML).toBe(
+    const waiting = within(row).getByRole('button', { name: KO.connectDesk });
+    expect(waiting.outerHTML).toBe(
+      `<button type="button" class="button button--tinted" aria-label="${KO.connectDesk}" aria-disabled="true">${KO.connect}</button>`,
+    );
+    expect(screen.queryByRole('button', { name: KO.showDesk })).not.toBeInTheDocument();
+
+    await user.click(waiting);
+    row.focus();
+    await user.keyboard('{Enter}');
+    await user.dblClick(within(row).getByText('desk.tail1234.ts.net'));
+    expect(opensOf(backend)).toEqual([]);
+
+    act(() => backend.emit(EVENTS.viewerState, makeViewer({ id: desk.id, phase: 'connecting', codec: null })));
+
+    expect(within(rowOf('Desk iMac')).getByText(KO.connecting)).toBeInTheDocument();
+    expect(within(rowOf('Desk iMac')).getByRole('button', { name: KO.showDesk }).outerHTML).toBe(
       `<button type="button" class="button" aria-label="${KO.showDesk}">${KO.showWindow}</button>`,
     );
+  });
+
+  it('lets the check be given up from the menu, under Disconnect', async () => {
+    const { backend, user } = await renderLauncher({ app: TEST_APP_INFO });
+    act(() => backend.emit(EVENTS.viewerState, checkingDesk));
+
+    await user.click(screen.getByRole('button', { name: KO.moreDesk }));
+    await user.click(screen.getByRole('menuitem', { name: KO.disconnect }));
+
+    expect(backend.callsTo(COMMANDS.closeViewer)).toEqual([{ command: 'close_viewer', args: { id: desk.id } }]);
   });
 });
 
@@ -399,12 +499,16 @@ describe('against the mock shell of ?mock=android-failed', () => {
     expect(name).toHaveLength(100);
     await screen.findByText('TailPilot 0.1.1');
 
+    // 포기한 열기는 까닭을 실은 기록을 남긴다. 목록 위의 알림이 그 까닭을 말한다.
+    expect(screen.getByRole('alert')).toHaveTextContent('장치의 화면을 불러오지 못했습니다.');
+
     const button = within(row).getByRole('button', { name: `${name} 연결` });
     expect(button).toHaveTextContent(KO.connect);
     await user.click(button);
 
     expect(within(row).getByText(KO.connecting)).toBeInTheDocument();
     expect(within(row).queryByText(KO.failed)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     // 가짜 셸은 이때부터 목록 화면으로 갈 답을 싣지 않는다. 새로 고쳐도 실패로 보이지 않고 기다림도 그대로다.
     await user.click(screen.getByRole('button', { name: '새로 고침' }));

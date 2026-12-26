@@ -564,6 +564,18 @@
         ]
       }
     },
+    "contentType": {
+      "value": "text/html",
+      "purpose": "호스트가 Viewer 페이지(/ 와 /display/<displayId>)를 내려주는 종류. shim 은 문서의 종류(document.contentType)가 이 값이거나 application/xhtml+xml 일 때만 돌고, 셸은 shim 이 없는 문서를 Viewer 가 아닌 것으로 보고 그 열기를 실패로 끝낸다.",
+      "usedBy": ["shim/viewer-shim.js"],
+      "where": [
+        { "dir": "macos/Sources/TailRemote", "pattern": "\"index\\.html\",\\s*\"text/html[;\"]", "note": "macOS: index.html 의 종류(상태를 끼워 넣은 답과 파일 그대로의 답이 같은 값을 쓴다)" },
+        { "dir": "windows/host", "pattern": "set_content\\(std::move\\(html\\),\\s*\"text/html[;\"]", "note": "Windows: 상태를 끼워 넣은 index.html 의 종류" },
+        { "dir": "windows/host", "pattern": "L\"index\\.html\"\\),\\s*\"text/html[;\"]", "note": "Windows: 파일 그대로 내려주는 index.html 의 종류" },
+        { "dir": "linux/src", "pattern": "tailhttp_send_file\\(conn,\\s*idx_path,\\s*\"text/html[;\"]", "note": "Linux: 파일 그대로 내려주는 index.html 의 종류" },
+        { "dir": "linux/src", "pattern": "tailhttp_send_bytes\\(conn,\\s*200,\\s*\"text/html(?:;[^\"]*)?\",\\s*out,", "note": "Linux: 상태를 끼워 넣은 index.html 의 종류" }
+      ]
+    },
     "titleSuffix": {
       "value": " · TailRemote",
       "purpose": "document.title 의 꼬리. 창 제목은 「호스트 이름 · [모니터 · ]TailRemote」 형태다.",

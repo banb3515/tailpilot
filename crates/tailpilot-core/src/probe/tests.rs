@@ -1,4 +1,7 @@
-//! `mod.rs` 의 테스트.
+//! `mod.rs` 의 테스트. 연결 전 확인(`preflight`)의 테스트는 `tests/preflight.rs` 에 있다.
+
+mod fake;
+mod preflight;
 
 use serde_json::json;
 

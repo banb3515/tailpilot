@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -29,7 +30,7 @@ class EventHandlerArgs {
  * Tailscale 앱과 OS 설정 화면, 이 앱의 화면을 다루는 Android 쪽 다리(docs/ARCHITECTURE.md 7절, 10절, 12절).
  * Rust 의 `android_bridge.rs` 만 부른다. 첫 화면(WebView)에서 직접 부르는 명령이 아니다.
  *
- * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 열하나뿐이다.
+ * 다른 앱인 Tailscale 의 상태나 계정은 읽을 수 없다. 여기서 하는 일은 열셋뿐이다.
  * Tailscale 을 살피고 부르는 일 자체는 [TailscaleApp] 에 있고(홈 화면 위젯과 같이 쓴다), 여기서는 답의 모양만 맞춘다.
  * - [tailscaleStatus]: Tailscale 앱이 설치돼 있는지, 켜져 있는 VPN 이 Tailscale 것으로 보이는지 본다.
  * - [tailscaleConnect]: Tailscale 앱에 VPN 연결을 요청한다.
@@ -37,17 +38,24 @@ class EventHandlerArgs {
  * - [openSettingsTarget]: 이 앱의 정보 화면이나 VPN 설정을 연다.
  * - [setViewerFullscreen]: Viewer 의 전체 화면에 맞춰 시스템 막대를 숨기거나 되돌린다.
  * - [setPictureInPicture]: 원격 화면을 작은 창(PIP)으로 남길지 정하는 데 쓰는 지금 상태를 화면에 넘긴다.
+ * - [setOpenCover]: 연결하는 동안 WebView 를 가리는 화면을 올리거나 내린다.
+ * - [notifyOpenFailed]: 보고 있던 화면을 그대로 둔 채, 다른 장치에 연결하지 못했다고 잠깐 알린다.
  * - [setShortcuts]: 앱 아이콘을 길게 누르면 뜨는 바로 가기를 바로 연결할 수 있는 장치들로 바꾼다.
  * - [setWidgetEntries]: 홈 화면 위젯이 보일 장치 목록을 적어 두고 위젯을 다시 그린다.
  * - [widgetPinSupport], [requestPinWidget]: 홈 화면이 앱의 요청으로 위젯을 놓아 주는지 보고, 놓아 달라고 요청한다.
- * - [setEventHandler]: 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘)을 Rust 로 보낼 통로를 받는다.
+ * - [setEventHandler]: 화면에서 생긴 일(바로 가기·위젯의 연결 요청, 작은 창 닫힘, 연결 그만두기)을 Rust 로 보낼
+ *   통로를 받는다.
  *
  * 아무것도 스스로 하지 않는다. 연결 요청과 화면 열기는 사용자가 첫 화면에서 눌렀을 때만, 전체 화면은
  * Viewer 에서 눌렀을 때만 온다. 명령은 모두 화면(UI) 스레드에서 돌고, 그 자리에서 바로 답한다.
+ * 가림 화면을 내리는 [setOpenCover] 만은 가림 화면이 실제로 사라진 뒤에 답한다.
  */
 @TauriPlugin
 class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   private val tailscale = TailscaleApp(activity.applicationContext)
+
+  /** 마지막으로 띄운 「연결하지 못했습니다」 토스트. 다음 것을 띄울 때 거둬서 하나만 보이게 한다. */
+  private var openFailedToast: Toast? = null
 
   /** 답: `{ installed, versionName, vpnActive, vpnLooksLikeTailscale }`. */
   @Command
@@ -169,6 +177,59 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
+   * 인자: `{ shown, name }`. 답은 없다. 연결하는 동안 WebView 를 가리는 화면([OpenCover])을 올리거나(`shown`
+   * 이 참) 내린다. `name` 은 가림 화면에 보일 장치 이름이고, 내릴 때는 `null` 이다.
+   *
+   * 올릴 때는 가림 화면이 화면에 붙은 뒤에 답한다. 셸은 이 답을 받고 나서 WebView 를 호스트로 보낸다.
+   * 내릴 때는 밑의 페이지가 그려져 가림 화면이 실제로 사라진 뒤에 답한다(길어야 1초). 그 사이에 다시 올리라는
+   * 요청이 오면 내리지 않고, 기다리던 답도 그때 돌려준다.
+   *
+   * 화면이 없거나 `shown` 을 읽을 수 없으면 거절한다. 어느 쪽인지 짐작해서 움직이면, 가려야 할 때 가리지
+   * 않거나 내려야 할 때 올리게 된다.
+   */
+  @Command
+  fun setOpenCover(invoke: Invoke) {
+    val screen = MainActivity.current.get()
+    if (screen == null) {
+      invoke.reject("화면을 찾을 수 없습니다", CODE_NOT_AVAILABLE)
+      return
+    }
+    val args = invoke.getArgs()
+    val shown = args.opt(ARG_SHOWN) as? Boolean
+    if (shown == null) {
+      invoke.reject("가림 화면을 올릴지 내릴지 읽을 수 없습니다", CODE_INVALID_ARGUMENT)
+      return
+    }
+    try {
+      screen.setOpenCover(shown, args.getString(ARG_NAME, null)) { invoke.resolve() }
+    } catch (e: RuntimeException) {
+      // 뷰를 만들거나 붙이다 난 예외다. 반쯤 올라간 가림 화면이 남지 않게 치우고 셸에 알린다.
+      screen.dropOpenCover()
+      invoke.reject("가림 화면을 바꾸지 못했습니다", CODE_NOT_AVAILABLE, e)
+    }
+  }
+
+  /**
+   * 인자: `{ name }`. 답은 없다. 다른 장치의 화면을 보는 중에 위젯이나 앱 바로 가기로 고른 장치에 닿지 못했을 때,
+   * 보고 있던 화면을 그대로 둔 채 그 장치에 연결하지 못했다고 잠깐 알린다(토스트 하나). `name` 은 그 장치의 이름이다.
+   */
+  @Command
+  fun notifyOpenFailed(invoke: Invoke) {
+    val name = OpenCoverRule.shownName(invoke.getArgs().getString(ARG_NAME, null))
+    if (name == null) {
+      invoke.reject("알릴 장치의 이름이 없습니다", CODE_INVALID_ARGUMENT)
+      return
+    }
+    // 액티비티가 다시 만들어진 뒤에는 이 플러그인이 받은 액티비티가 사라진 것이다. 지금 화면이 있으면 그쪽을 쓴다.
+    val context = MainActivity.current.get() ?: activity
+    openFailedToast?.cancel()
+    val toast = Toast.makeText(context, context.getString(R.string.open_failed_toast, name), Toast.LENGTH_SHORT)
+    openFailedToast = toast
+    toast.show()
+    invoke.resolve()
+  }
+
+  /**
    * 인자: `{ entries: [{ id, label, os }] }`. 답: `{ published }`, 런처에 올린 바로 가기의 수다.
    * 목록이 비면 모두 지운다. 바로 가기가 없는 Android 7.0 에서는 아무것도 하지 않고 0 을 답한다.
    */
@@ -242,6 +303,7 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
    * 인자: `{ handler }`. 답은 없다. 화면에서 생긴 일을 이 통로로 Rust 에 알린다.
    * - `{ type: "connect", deviceId }`: 앱 바로 가기나 홈 화면 위젯으로 온 연결 요청.
    * - `{ type: "pipClosed" }`: 원격 화면을 담은 작은 창을 사용자가 치웠다.
+   * - `{ type: "openCancelled" }`: 연결하는 동안의 가림 화면에서 사용자가 그만뒀다(뒤로 가기, 「취소」).
    *
    * 통로가 붙기 전에 온 요청(바로 가기로 앱을 처음 켰을 때)은 화면이 들고 있다가 이때 넘긴다.
    */
@@ -259,12 +321,9 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  /** 칸의 이름과 값은 [ShellEvent.fields] 가 정한다. Rust 쪽(`ScreenEvent`)과 맞춘 것이다. */
   private fun eventJson(event: ShellEvent): JSObject =
-    when (event) {
-      is ShellEvent.Connect ->
-        JSObject().put(KEY_TYPE, EVENT_CONNECT).put(KEY_DEVICE_ID, event.deviceId)
-      ShellEvent.PipClosed -> JSObject().put(KEY_TYPE, EVENT_PIP_CLOSED)
-    }
+    event.fields.entries.fold(JSObject()) { json, (key, value) -> json.put(key, value) }
 
   /** `entries` 칸의 장치들. 모양이 다른 항목은 건너뛴다. */
   private fun entriesArgument(invoke: Invoke): List<QuickEntry> {
@@ -304,6 +363,8 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     const val ARG_ENABLED = "enabled"
     const val ARG_WIDTH = "width"
     const val ARG_HEIGHT = "height"
+    const val ARG_SHOWN = "shown"
+    const val ARG_NAME = "name"
     const val ARG_ENTRIES = "entries"
     const val ARG_CHECKED_AT = "checkedAt"
     const val KEY_ID = "id"
@@ -312,10 +373,6 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     const val KEY_PUBLISHED = "published"
     const val KEY_SUPPORTED = "supported"
     const val KEY_REQUESTED = "requested"
-    const val KEY_TYPE = "type"
-    const val KEY_DEVICE_ID = "deviceId"
-    const val EVENT_CONNECT = "connect"
-    const val EVENT_PIP_CLOSED = "pipClosed"
     const val KEY_FULLSCREEN = "fullscreen"
     const val TARGET_APP_DETAILS = "appDetails"
     const val TARGET_VPN = "vpn"
@@ -328,5 +385,6 @@ class TailscalePlugin(private val activity: Activity) : Plugin(activity) {
     const val CODE_NO_PERMISSION = "NO_PERMISSION"
     const val CODE_NOT_AVAILABLE = "NOT_AVAILABLE"
     const val CODE_UNKNOWN_TARGET = "UNKNOWN_TARGET"
+    const val CODE_INVALID_ARGUMENT = "INVALID_ARGUMENT"
   }
 }

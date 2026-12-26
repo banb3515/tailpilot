@@ -21,6 +21,16 @@ use crate::viewer_registry::ViewerRegistry;
 /// 이 기기의 tailnet 이름(MagicDNS 전체 이름). Tailscale 이 꺼져 있으면 이름이 없다.
 pub type SelfName = Option<String>;
 
+/// 주소와 함께 입력된 LAN 모드 토큰. 장치(origin)마다 하나이고 디스크에 쓰지 않는다.
+#[derive(Debug, Default)]
+struct Tokens {
+    /// 다음 연결 한 번에 쓸 토큰.
+    waiting: HashMap<String, String>,
+    /// 연결에 꺼내 썼지만 그 장치의 페이지가 아직 보고하지 않은 토큰. 페이지가 뜨기 전에 열기가 실패하면
+    /// 되돌려 놓는다. 그래야 다시 시도할 때 호스트가 코드를 또 묻지 않는다.
+    in_use: HashMap<String, String>,
+}
+
 pub struct AppState {
     store: Mutex<Store>,
     settings: Mutex<SettingsStore>,
@@ -40,8 +50,11 @@ pub struct AppState {
     /// 탐색은 한 번에 하나만 돈다. 진행 중에 들어온 요청은 끝나기를 기다렸다가 같은 결과를 받는다.
     pub refresh_gate: tokio::sync::Mutex<()>,
     /// 주소와 함께 입력된 LAN 모드 토큰. 다음 연결 한 번에만 쓰고 디스크에 쓰지 않는다.
-    pending_tokens: Mutex<HashMap<String, String>>,
+    tokens: Mutex<Tokens>,
     viewers: Mutex<ViewerRegistry>,
+    /// 확인 중인 열기가 밖에서 끝날 때마다(`close_viewer`, 모바일에서 다른 장치의 열기에 밀려남) 바뀌는 값.
+    /// 호스트의 답을 기다리는 쪽(`connect.rs`)이 듣고 있다가 기다리기를 그만둔다.
+    pending_ended: watch::Sender<u64>,
     /// 모바일에서 Viewer 를 닫을 때 돌아갈 목록 화면 주소.
     #[cfg(mobile)]
     home_url: Mutex<Option<Url>>,
@@ -81,8 +94,9 @@ impl AppState {
             self_name: watch::Sender::new(None),
             self_name_not_before: AtomicU64::new(0),
             refresh_gate: tokio::sync::Mutex::new(()),
-            pending_tokens: Mutex::new(HashMap::new()),
+            tokens: Mutex::new(Tokens::default()),
             viewers: Mutex::new(ViewerRegistry::default()),
+            pending_ended: watch::Sender::new(0),
             #[cfg(mobile)]
             home_url: Mutex::new(None),
         }
@@ -191,16 +205,62 @@ impl AppState {
         self.self_name.send_replace(None);
     }
 
-    pub fn remember_token(&self, origin: &str, token: String) {
-        recover(self.pending_tokens.lock()).insert(origin.to_string(), token);
+    /// 확인 중인 열기가 밖에서 끝났다는 알림을 듣는 귀. 만든 뒤에 온 알림만 들린다.
+    pub fn pending_ended(&self) -> watch::Receiver<u64> {
+        self.pending_ended.subscribe()
     }
 
+    /// 확인 중인 열기를 밖에서 끝냈다고 알린다. 기록을 지운 다음에 부른다.
+    pub fn note_pending_ended(&self) {
+        self.pending_ended
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
+
+    pub fn remember_token(&self, origin: &str, token: String) {
+        recover(self.tokens.lock())
+            .waiting
+            .insert(origin.to_string(), token);
+    }
+
+    /// 다음 연결에 쓸 토큰이 있는가. 꺼내지 않는다.
+    pub fn has_token(&self, origin: &str) -> bool {
+        recover(self.tokens.lock()).waiting.contains_key(origin)
+    }
+
+    /// 연결에 쓸 토큰을 꺼낸다. 호스트가 답하는지 확인한 뒤, 이동하기 직전에 부른다.
+    ///
+    /// 꺼낸 토큰은 그 장치의 페이지가 보고할 때([`AppState::spend_token`])까지 기억해 둔다. 그 전에 열기가
+    /// 실패하면 [`AppState::restore_token`] 이 되돌려 놓는다.
     pub fn take_token(&self, origin: &str) -> Option<String> {
-        recover(self.pending_tokens.lock()).remove(origin)
+        let mut tokens = recover(self.tokens.lock());
+        let token = tokens.waiting.remove(origin)?;
+        tokens.in_use.insert(origin.to_string(), token.clone());
+        Some(token)
+    }
+
+    /// 그 장치의 열기가 호스트의 문서를 보지 못한 채 실패했다. 그 열기가 꺼내 쓴 토큰을 다음 연결에 쓰게 되돌린다.
+    ///
+    /// 실패한 까닭을 따지지 않고 불러도 된다. 꺼내 쓴 토큰이 없거나, 그 뒤로 그 장치의 페이지가 보고했거나,
+    /// 그 사이에 새 토큰을 받았으면 아무것도 하지 않는다.
+    pub fn restore_token(&self, origin: &str) {
+        let mut tokens = recover(self.tokens.lock());
+        let Some(token) = tokens.in_use.remove(origin) else {
+            return;
+        };
+        // 그 사이에 새로 받은 토큰이 있으면 그것을 둔다.
+        tokens.waiting.entry(origin.to_string()).or_insert(token);
+    }
+
+    /// 그 장치의 페이지가 보고했다. 호스트가 토큰을 받아 쿠키를 심었거나 받지 않고 자기 안내를 띄운 것이므로,
+    /// 그 열기가 꺼내 쓴 토큰은 다 쓴 것이다.
+    pub fn spend_token(&self, origin: &str) {
+        recover(self.tokens.lock()).in_use.remove(origin);
     }
 
     pub fn forget_token(&self, origin: &str) {
-        recover(self.pending_tokens.lock()).remove(origin);
+        let mut tokens = recover(self.tokens.lock());
+        tokens.waiting.remove(origin);
+        tokens.in_use.remove(origin);
     }
 
     #[cfg(mobile)]
@@ -223,6 +283,8 @@ mod tests {
 
     const SELF: &str = "desk.tail1234.ts.net";
     const DESK: &str = "https://desk.tail1234.ts.net:7443";
+    const LAN: &str = "http://192.168.0.10:7444";
+    const TOKEN: &str = "ABC123";
     const NO_WAIT: Duration = Duration::ZERO;
     const SHORT_WAIT: Duration = Duration::from_millis(20);
     const LONG_WAIT: Duration = Duration::from_secs(5);
@@ -436,6 +498,107 @@ mod tests {
         assert_eq!(app.state.report(), Some(patched));
         // 끝난 보고서는 부른 쪽이 `set_report` 로 다시 넣을 때 바뀐다.
         assert_eq!(app.state.complete_report(), Some(finished));
+    }
+
+    #[test]
+    fn token_is_handed_to_one_open_only() {
+        let app = TestApp::new();
+        assert!(!app.state.has_token(LAN));
+        app.state.remember_token(LAN, TOKEN.into());
+        // 있는지 보는 것만으로는 쓰이지 않는다. 호스트가 답하는지 확인한 뒤에 꺼낸다.
+        assert!(app.state.has_token(LAN));
+        assert!(app.state.has_token(LAN));
+
+        assert_eq!(app.state.take_token(LAN).as_deref(), Some(TOKEN));
+
+        assert!(!app.state.has_token(LAN));
+        assert_eq!(app.state.take_token(LAN), None);
+        // 다른 장치의 토큰이 아니다.
+        assert_eq!(app.state.take_token(DESK), None);
+    }
+
+    #[test]
+    fn token_of_an_open_that_failed_before_its_page_reported_is_put_back() {
+        let app = TestApp::new();
+        app.state.remember_token(LAN, TOKEN.into());
+        app.state.take_token(LAN);
+
+        // 호스트의 문서가 뜨지 않은 채 열기가 실패했다. 다시 시도할 때 코드를 또 묻게 하지 않는다.
+        app.state.restore_token(LAN);
+
+        assert!(app.state.has_token(LAN));
+        assert_eq!(app.state.take_token(LAN).as_deref(), Some(TOKEN));
+    }
+
+    #[test]
+    fn token_is_spent_once_the_page_of_that_device_reported() {
+        let app = TestApp::new();
+        app.state.remember_token(LAN, TOKEN.into());
+        app.state.take_token(LAN);
+        // 호스트의 문서가 떴다. 호스트가 토큰을 받아 쿠키를 심었거나, 받지 않고 자기 안내를 띄웠다.
+        app.state.spend_token(LAN);
+
+        // 그 뒤에 실패해도 되돌릴 것이 없다.
+        app.state.restore_token(LAN);
+
+        assert!(!app.state.has_token(LAN));
+    }
+
+    #[test]
+    fn token_entered_later_is_not_replaced_by_the_one_put_back() {
+        // 앞선 것과 다르기만 하면 된다. 자리표시 토큰을 두 번 이어 붙였다.
+        const NEWER: &str = "ABC123ABC123";
+        let app = TestApp::new();
+        app.state.remember_token(LAN, TOKEN.into());
+        app.state.take_token(LAN);
+        // 열기가 도는 사이에 사용자가 그 장치의 주소를 새 토큰과 함께 다시 넣었다.
+        app.state.remember_token(LAN, NEWER.into());
+
+        app.state.restore_token(LAN);
+
+        assert_eq!(app.state.take_token(LAN).as_deref(), Some(NEWER));
+        assert_eq!(app.state.take_token(LAN), None);
+    }
+
+    #[test]
+    fn open_without_a_token_does_not_lose_the_token_of_an_open_still_loading() {
+        let app = TestApp::new();
+        app.state.remember_token(LAN, TOKEN.into());
+        app.state.take_token(LAN);
+        // 그 페이지가 아직 뜨는 사이에 같은 장치를 토큰 없이 또 열었다(다른 모니터).
+        assert_eq!(app.state.take_token(LAN), None);
+
+        // 먼저 연 쪽이 호스트의 문서를 보지 못하고 실패했다. 그 토큰은 아직 쓰이지 않았다.
+        app.state.restore_token(LAN);
+
+        assert_eq!(app.state.take_token(LAN).as_deref(), Some(TOKEN));
+    }
+
+    #[test]
+    fn forgetting_a_device_drops_the_token_its_open_is_using() {
+        let app = TestApp::new();
+        app.state.remember_token(LAN, TOKEN.into());
+        app.state.take_token(LAN);
+        // 열기가 도는 사이에 그 장치를 목록에서 지웠다.
+        app.state.forget_token(LAN);
+
+        app.state.restore_token(LAN);
+
+        assert!(!app.state.has_token(LAN));
+    }
+
+    #[tokio::test]
+    async fn waiter_hears_that_a_check_was_ended_after_it_started_listening() {
+        let app = TestApp::new();
+        let mut ended = app.state.pending_ended();
+
+        app.state.note_pending_ended();
+
+        let heard = tokio::time::timeout(LONG_WAIT, ended.changed()).await;
+        assert!(matches!(heard, Ok(Ok(()))));
+        // 한 번 들은 알림은 다시 들리지 않는다. 그 뒤에 끝난 확인만 알린다.
+        let again = tokio::time::timeout(SHORT_WAIT, ended.changed()).await;
+        assert!(again.is_err());
     }
 
     #[test]

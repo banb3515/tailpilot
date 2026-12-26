@@ -23,6 +23,8 @@ const EXTRA_USED_BY = {
 const HOST_TREES = ["macos/", "windows/", "linux/"];
 // 호스트가 내려주는 값이라 세 호스트 소스를 모두 봐야 하는 묶음.
 const HOST_SIDE_SECTIONS = ["ports", "addresses", "apiPaths", "deviceServiceId", "responses", "directAuth", "mdns"];
+// 묶음은 Viewer 쪽이지만 값은 호스트가 정하는 항목. 이것도 세 호스트를 모두 본다.
+const HOST_SIDE_ITEMS = ["viewer.contentType"];
 
 function readRepoFile(relativePath) {
   return fs.readFileSync(fileURLToPath(new URL(relativePath, REPO_ROOT)), "utf8");
@@ -73,6 +75,11 @@ describe("upstream/contract.json", () => {
     }
     expect(valueOf("viewer.titleSuffix")).toBe(" · TailRemote");
     expect(valueOf("viewer.clientIdStorageKey")).toBe("tailremote.clientId");
+  });
+
+  it("holds the document type the hosts serve the viewer page as", () => {
+    // shim 은 HTML 문서에서만 돌고, 셸은 shim 이 없는 문서를 Viewer 가 아닌 것으로 본다(docs/ARCHITECTURE.md 7절).
+    expect(valueOf("viewer.contentType")).toBe("text/html");
   });
 
   it("holds what finding and starting the local host relies on (docs/ARCHITECTURE.md section 11)", () => {
@@ -147,9 +154,12 @@ describe("upstream/contract.json", () => {
   });
 
   it("checks all three hosts for every host-side item", () => {
-    const hostSide = items.filter((item) => HOST_SIDE_SECTIONS.includes(item.id.split(".")[0]));
+    const hostSide = items.filter(
+      (item) => HOST_SIDE_SECTIONS.includes(item.id.split(".")[0]) || HOST_SIDE_ITEMS.includes(item.id),
+    );
 
     expect(hostSide.length).toBeGreaterThan(0);
+    expect(hostSide.map((item) => item.id)).toEqual(expect.arrayContaining(HOST_SIDE_ITEMS));
     for (const item of hostSide) {
       const targets = item.where.map((entry) => entry.file ?? entry.dir);
       for (const tree of HOST_TREES) {
@@ -193,6 +203,14 @@ function rustConstant(source, name) {
   if (rawString !== null) return rawString[1];
   if (!/^"[^"\\]*"$/.test(raw) && !/^\[\s*"[^"\\]*"(\s*,\s*"[^"\\]*")*\s*,?\s*\]$/.test(raw)) return undefined;
   return JSON.parse(raw.replace(/,\s*\]$/, "]"));
+}
+
+/**
+ * shim 이 HTML 문서를 가려내는 정규식(`const HTML_CONTENT_TYPE = /…/i;`)을 원문에서 읽는다. 없으면 undefined.
+ */
+function shimHtmlContentTypeRule(source) {
+  const match = /\bconst HTML_CONTENT_TYPE\s*=\s*\/(.+)\/([a-z]*);/.exec(source);
+  return match === null ? undefined : new RegExp(match[1], match[2]);
 }
 
 const sorted = (values) => [...values].sort();
@@ -273,6 +291,27 @@ describe("upstream/contract.json and our own files", () => {
 
     expect(unused).toEqual([]);
   });
+
+  it("has the shim run in a document of the type the contract names, as the hosts send it", (context) => {
+    if (shimSource === null) return context.skip();
+    const isHtml = shimHtmlContentTypeRule(shimSource);
+    const type = valueOf("viewer.contentType");
+
+    expect(isHtml, "shim 의 HTML_CONTENT_TYPE").toBeInstanceOf(RegExp);
+    expect(isHtml.test(type)).toBe(true);
+    // 호스트가 보내는 머리말은 글자 집합이 붙은 꼴이다(v2.4.0 의 세 호스트 모두).
+    expect(isHtml.test(`${type}; charset=utf-8`)).toBe(true);
+  });
+
+  it("has the shim stay out of the document types a host answers with instead of the page", (context) => {
+    if (shimSource === null) return context.skip();
+    const isHtml = shimHtmlContentTypeRule(shimSource);
+
+    // 호스트의 오류 답(JSON)과 글자뿐인 답. 값이 바뀌어 이런 종류가 되면 Viewer 가 열리지 않는다.
+    for (const other of ["application/json", "text/plain", `${valueOf("viewer.contentType")}x`]) {
+      expect(isHtml.test(other), other).toBe(false);
+    }
+  });
 });
 
 describe("upstream/contract.json and the key scripts", () => {
@@ -309,6 +348,19 @@ describe("upstream/contract.json and the key scripts", () => {
     // 원본의 canSwapCtrlCmd 와 같은 두 정규식이어야 한다(upstream/contract.json 의 viewer.keys.swapRule).
     expect(keyRemapSource).toContain("/iPhone|iPad|iPod|Android/i");
     expect(keyRemapSource).toContain("/Mac/i");
+  });
+});
+
+describe("shimHtmlContentTypeRule", () => {
+  it("reads the rule with its flags", () => {
+    const rule = shimHtmlContentTypeRule("  const HTML_CONTENT_TYPE = /^text\\/html$/i;\n");
+
+    expect(rule.source).toBe("^text\\/html$");
+    expect(rule.flags).toBe("i");
+  });
+
+  it("returns undefined when the shim no longer has such a rule", () => {
+    expect(shimHtmlContentTypeRule("const OTHER = /x/;")).toBeUndefined();
   });
 });
 

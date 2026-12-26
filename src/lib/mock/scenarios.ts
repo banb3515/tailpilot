@@ -15,6 +15,7 @@ import type { MockLocalHostPreset } from './localHost';
 import type { MockLanOutcome, MockSetupOptions } from './setup';
 import { tailscalePreset } from './tailscale';
 import type { MockTailscalePreset } from './tailscale';
+import type { MockConnectFailure } from './viewers';
 
 export const MOCK_SCENARIOS = [
   'default',
@@ -43,9 +44,10 @@ export type MockScenarioName = (typeof MOCK_SCENARIOS)[number];
 
 export const DEFAULT_SCENARIO: MockScenarioName = 'default';
 
-/** 시나리오 위에 한 가지씩 덮어쓰는 값. 주소 표시줄에서는 `ts`, `host`, `lan`, `lanResult`, `setup` 으로 준다. */
+/** 시나리오 위에 한 가지씩 덮어쓰는 값. 주소 표시줄에서는 `ts`, `host`, `lan`, `lanResult`, `setup`, `fail` 로 준다. */
 export interface MockOverrides {
   tailscale?: MockTailscalePreset;
+  connectFailure?: MockConnectFailure;
   localHost?: MockLocalHostPreset;
   lanDiscovery?: LanDiscovery;
   lanOutcome?: MockLanOutcome;
@@ -66,6 +68,8 @@ export interface MockScenario {
   failedViewerIds: string[];
   /** 있으면 `refresh_devices` 가 이 오류로 거절한다. */
   refreshError: CommandError | null;
+  /** 있으면 어느 장치에 연결하든 호스트의 확인이 이 결과로 끝난다. 목록 위의 알림을 까닭별로 볼 때 쓴다. */
+  connectFailure: MockConnectFailure | null;
   /** Tailscale 장치를 하나 추가하면 그 장치의 /api/peers 로 나타나는 나머지 장치. */
   peersAfterAdd: MockHost[];
   /** 이 기기의 Tailscale 이 시작할 때의 상태. */
@@ -118,6 +122,7 @@ const BASE: Omit<MockScenario, 'hosts'> = {
   connectedViewerIds: [],
   failedViewerIds: [],
   refreshError: null,
+  connectFailure: null,
   peersAfterAdd: [],
   tailscale: 'running',
   localHost: 'running',
@@ -246,6 +251,7 @@ export function buildScenario(name: MockScenarioName, now: number, overrides: Mo
   const base = baseScenario(name, now);
   const scenario: MockScenario = {
     ...base,
+    connectFailure: overrides.connectFailure ?? base.connectFailure,
     localHost: overrides.localHost ?? base.localHost,
     setup: {
       onboardingSeen: overrides.onboardingSeen ?? base.setup.onboardingSeen,

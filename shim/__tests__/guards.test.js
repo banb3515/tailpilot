@@ -1,4 +1,4 @@
-// 출처 확인, 중복 실행, 공개 API 모양, 요소가 없을 때의 동작.
+// 출처 확인, http(s) 가 아닌 문서, 문서의 종류, 중복 실행, 공개 API 모양, 요소가 없을 때의 동작.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   EMPTY_HTML,
@@ -7,7 +7,10 @@ import {
   VIEWER_HTML,
   createViewer,
   disposeViewers,
+  finishParsing,
   installFakePeer,
+  setContentType,
+  setReadyState,
   settle,
 } from './harness.js';
 
@@ -88,6 +91,175 @@ describe('origin guard', () => {
     expect(() => frame.eval(SHIM_SOURCE)).not.toThrow();
 
     expect(frame.__tailpilot).toBeUndefined();
+  });
+});
+
+describe('protocol guard', () => {
+  // 엔진이 스스로 그린 문서(오류 화면 등)의 주소는 http(s) 가 아니고 출처는 "null" 이다. 설정의 출처가 그 값과 같더라도
+  // (이 테스트의 설정이 그렇다) 그런 문서에서는 돌지 않는다. 문서가 시작될 때 들어와도 이른 보고를 보내지 않는다.
+  const ENGINE_DOCUMENTS = [
+    'chrome-error://chromewebdata/',
+    'about:blank',
+    'file:///Users/tester/index.html',
+    'data:text/html,<p>error</p>',
+  ];
+
+  test.each(ENGINE_DOCUMENTS)('installs nothing in %s, though config.origin names that very origin', async (url) => {
+    let OriginalPeer;
+    const viewer = createViewer({
+      url,
+      features: ALL_FEATURES,
+      config: { keys: { swapCtrlCmd: true } },
+      setup: (window) => {
+        OriginalPeer = installFakePeer(window);
+      },
+    });
+    const originalSetSelectionRange = viewer.window.HTMLTextAreaElement.prototype.setSelectionRange;
+    expect(viewer.window.__TAILPILOT_CONFIG__.origin).toBe(viewer.window.location.origin);
+
+    viewer.load();
+    await settle();
+
+    expect(viewer.window.__tailpilot).toBeUndefined();
+    expect(viewer.calls).toEqual([]);
+    expect(viewer.window.Element.prototype.requestFullscreen).toBeUndefined();
+    expect('fullscreenEnabled' in viewer.document).toBe(false);
+    expect(viewer.window.RTCPeerConnection).toBe(OriginalPeer);
+    expect(viewer.window.HTMLTextAreaElement.prototype.setSelectionRange).toBe(originalSetSelectionRange);
+  });
+
+  test.each(ENGINE_DOCUMENTS)('sends nothing from %s: no early report, none at DOMContentLoaded, none at pagehide', async (url) => {
+    const viewer = createViewer({ url, setup: (window) => setReadyState(window, 'loading') });
+
+    viewer.load();
+    await settle();
+    finishParsing(viewer.window);
+    viewer.window.dispatchEvent(new viewer.window.Event('pagehide'));
+    await settle();
+
+    expect(viewer.calls).toEqual([]);
+  });
+
+  test('an engine document answers 0 to the probe script of the shell', () => {
+    const viewer = createViewer({ url: 'chrome-error://chromewebdata/' });
+
+    viewer.load();
+
+    expect(viewer.window.eval('window.__tailpilot ? 1 : 0')).toBe(0);
+  });
+
+  test.each(['https://desk.tail1234.ts.net:7443/', 'http://192.168.0.10:7444/display/2'])('runs in %s', (url) => {
+    const viewer = createViewer({ url });
+
+    viewer.load();
+
+    expect(viewer.window.__tailpilot).toBeDefined();
+  });
+});
+
+describe('document type guard', () => {
+  // 셸이 호스트의 문서가 떴는지 물을 때 실행하는 글이다(src-tauri/src/viewer_registry 의 PROBE_SCRIPT).
+  const PROBE_SCRIPT = 'window.__tailpilot ? 1 : 0';
+
+  // 호스트가 페이지 주소에 HTML 이 아닌 답(JSON 오류 본문 등)을 주면 엔진은 그것을 같은 출처의 문서로 띄운다.
+  test.each(['application/json', 'text/plain', 'image/png', 'application/xml', 'text/htmlx', 'application/xhtml+xml2'])(
+    'installs nothing in a %s document',
+    async (contentType) => {
+      let OriginalPeer;
+      const viewer = createViewer({
+        features: ALL_FEATURES,
+        config: { keys: { swapCtrlCmd: true } },
+        setup: (window) => {
+          setContentType(window, contentType);
+          OriginalPeer = installFakePeer(window);
+        },
+      });
+      const originalSetSelectionRange = viewer.window.HTMLTextAreaElement.prototype.setSelectionRange;
+
+      viewer.load();
+      await settle();
+
+      expect(viewer.window.__tailpilot).toBeUndefined();
+      expect(viewer.window.navigator.clipboard).toBeUndefined();
+      expect(viewer.window.Element.prototype.requestFullscreen).toBeUndefined();
+      expect('fullscreenEnabled' in viewer.document).toBe(false);
+      expect(viewer.window.RTCPeerConnection).toBe(OriginalPeer);
+      expect(viewer.window.HTMLTextAreaElement.prototype.setSelectionRange).toBe(originalSetSelectionRange);
+      expect(viewer.window.localStorage.getItem('tailremote.swapCtrlCmd')).toBeNull();
+    },
+  );
+
+  test('a non-HTML document sends no report, not at DOMContentLoaded and not at pagehide', async () => {
+    const viewer = createViewer({ setup: (window) => setContentType(window, 'application/json') });
+
+    viewer.load();
+    await settle();
+    finishParsing(viewer.window);
+    viewer.window.dispatchEvent(new viewer.window.Event('pagehide'));
+    await settle();
+
+    expect(viewer.calls).toEqual([]);
+  });
+
+  test('a non-HTML document that is still loading sends no early report either', async () => {
+    const viewer = createViewer({
+      setup: (window) => {
+        setContentType(window, 'application/json');
+        setReadyState(window, 'loading');
+      },
+    });
+
+    viewer.load();
+    await settle();
+    finishParsing(viewer.window);
+    await settle();
+
+    expect(viewer.calls).toEqual([]);
+  });
+
+  test('the scripts the shell appends after the shim stay out of a non-HTML document too', () => {
+    const viewer = createViewer({ setup: (window) => setContentType(window, 'application/json') });
+
+    viewer.load();
+    viewer.loadKeyRemap();
+    viewer.loadShortcut();
+
+    expect(viewer.window.__tailpilotKeyRemap).toBeUndefined();
+    expect(viewer.window.__tailpilotFullscreenShortcut).toBeUndefined();
+  });
+
+  test('a non-HTML document answers 0 to the probe script of the shell', () => {
+    const viewer = createViewer({ setup: (window) => setContentType(window, 'application/json') });
+
+    viewer.load();
+
+    expect(viewer.window.eval(PROBE_SCRIPT)).toBe(0);
+  });
+
+  test('the viewer document answers 1 to the probe script of the shell', () => {
+    const viewer = createViewer();
+
+    viewer.load();
+
+    expect(viewer.window.eval(PROBE_SCRIPT)).toBe(1);
+  });
+
+  // 종류를 알 수 없으면(빈 값, 값이 없는 엔진) HTML 로 본다. 진짜 Viewer 를 막는 쪽이 더 나쁘다.
+  test.each([
+    ['text/html'],
+    ['application/xhtml+xml'],
+    ['TEXT/HTML'],
+    ['text/html; charset=utf-8'],
+    [''],
+    [undefined],
+  ])('runs in a document whose content type is %j', async (contentType) => {
+    const viewer = createViewer({ setup: (window) => setContentType(window, contentType) });
+
+    viewer.load();
+    await settle();
+
+    expect(viewer.window.__tailpilot).toBeDefined();
+    expect(viewer.reports()).toHaveLength(1);
   });
 });
 
@@ -187,6 +359,7 @@ describe('missing pieces', () => {
       width: null,
       height: null,
       fps: null,
+      origin: HOST_ORIGIN,
     });
   });
 

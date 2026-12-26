@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { ConnectFailureNotice } from '../components/ConnectFailureNotice';
 import { DeviceList } from '../components/DeviceList';
 import type { DeviceActions } from '../components/DeviceRow';
 import { Footer } from '../components/Footer';
@@ -20,17 +21,23 @@ import { useTailscale } from '../hooks/useTailscale';
 import { useToast } from '../hooks/useToast';
 import { useViewers } from '../hooks/useViewers';
 import { useI18n } from '../i18n';
+import { closeViewer } from '../lib/api';
+import { latestConnectFailure } from '../lib/connectFailure';
 import { groupDevices } from '../lib/deviceList';
+import { toCommandError } from '../lib/errors';
 import { describeFailure } from '../lib/errorText';
 import type { ReportError } from '../lib/errorText';
 import { startedAnnouncementKey } from '../lib/localHostView';
 import { deriveScreenStatus } from '../lib/notices';
 import { summarizeTailscale } from '../lib/tailscaleView';
 import type { Device, LocalHostStatus, TailscaleAccount, TailscaleStatus } from '../lib/types';
+import { isLiveViewer, ownPendingId } from '../lib/viewerRows';
 import { LauncherDialogs } from './LauncherDialogs';
+import { useDismissTailscaleFailures } from './useDismissTailscaleFailures';
 import { useLauncherCommands } from './useLauncherCommands';
 import { useLauncherDialogs } from './useLauncherDialogs';
 import { useOpenViewer } from './useOpenViewer';
+import { useRevealConnectFailure } from './useRevealConnectFailure';
 import { useSetupGuide } from './useSetupGuide';
 
 /** 사용자가 시킨 일이 끝난 뒤의 상태를 말로 옮길 때의 조건. 읽는 중도 아니고, 오래 기다린 것도 아니다. */
@@ -80,7 +87,8 @@ export function Launcher() {
     applyEdit,
     refresh,
     connect: opener.connect,
-    hasViewer: (id: string) => viewers.has(id),
+    // 연결하지 못하고 남은 표시는 열어 둔 Viewer 가 아니다. 그 장치에 다시 연결하는 것은 새 연결이다.
+    hasViewer: (id: string) => isLiveViewer(viewers.get(id), isMobile),
     onAdded: (device: Device) => {
       revealDevice(device.id);
       announce(t('live.added', { name: device.name }));
@@ -109,9 +117,20 @@ export function Launcher() {
   };
   const requestAccountSwitch = (account: TailscaleAccount) => {
     // 계정을 바꾸면 tailnet 이 달라져 열려 있는 Viewer 가 끊긴다. 열린 것이 있으면 먼저 묻는다.
-    if (viewers.size > 0) openDialog({ kind: 'switchAccount', account });
+    // 연결하지 못하고 남은 표시는 끊길 것이 아니라서 세지 않는다.
+    const hasLiveViewer = [...viewers.values()].some((viewer) => isLiveViewer(viewer, isMobile));
+    if (hasLiveViewer) openDialog({ kind: 'switchAccount', account });
     else tailscale.switchAccount(account);
   };
+  // 연결하지 못한 까닭을 알리는 기록을 지운다. 기록은 목록에서 빠진 장치의 것일 수도 있어서 장치가 아니라 id 로 닫는다.
+  const dismissConnectFailure = useCallback(
+    (deviceId: string) => {
+      closeViewer(deviceId).catch((error: unknown) => reportError(toCommandError(error)));
+    },
+    [reportError],
+  );
+  // Tailscale 이 연결돼 있지 않아서 못 한 연결의 기록은, Tailscale 이 연결되면 까닭이 사라진 것이라 지운다.
+  useDismissTailscaleFailures(viewers, opener.pendingId, tailscale.status, dismissConnectFailure);
 
   const isDialogOpen = dialogs.dialog !== null;
   useShortcuts({ onRefresh: refreshManually, onAddDevice: openAddDialog }, !isDialogOpen);
@@ -143,6 +162,12 @@ export function Launcher() {
   };
   const platform = appInfo?.platform ?? null;
   const tailscalePhase = tailscale.status?.phase ?? null;
+  // 연결하지 못한 까닭은 셸이 남긴 실패 기록에서 읽는다. 이벤트로 왔든 목록 화면이 뜰 때 읽었든 같다(6절 「Viewer 상태」).
+  const connectFailure = latestConnectFailure(viewers, state.devices, opener.pendingId);
+  // 목록을 내려 둔 채로 연결했으면 알림이 보이는 곳 위쪽에 생긴다. 새 실패일 때 한 번 목록을 맨 위로 올린다.
+  useRevealConnectFailure(mainRef, connectFailure, viewers, opener.pendingId);
+  // 기다리는 장치의 줄은 스스로 「연결 중」을 보인다. 셸이 그 장치를 확인하는 중이라고 알려 온 뒤로는 셸의 상태를 그대로 보인다.
+  const rowPendingId = ownPendingId(viewers, opener.pendingId);
   // Tailscale 상태 줄이 실제 상태를 보여 주는 동안에는, 같은 내용의 알림을 목록 쪽에서 되풀이하지 않는다.
   const status = deriveScreenStatus(state, { tailscalePhase });
 
@@ -165,6 +190,16 @@ export function Launcher() {
         {/* 첫 탐색 때만 busy 로 알린다. 10초마다 도는 탐색까지 busy 로 두면 화면 읽기 프로그램이 그때마다 목록을 가린다. */}
         <main ref={mainRef} className="app-main" tabIndex={-1} aria-busy={state.refreshing && !state.settled}>
           <div className="app-main__inner">
+            {connectFailure && (
+              <ConnectFailureNotice
+                key={connectFailure.deviceId}
+                failure={connectFailure}
+                tailscale={tailscale}
+                onRetry={(device) => dialogs.requestConnect(device)}
+                onClose={dismissConnectFailure}
+                onOpenExternal={commands.openLink}
+              />
+            )}
             {status.banners.map((notice) => (
               <NoticeBanner key={notice.kind} notice={notice} handlers={noticeHandlers} isRefreshing={state.refreshing} />
             ))}
@@ -174,7 +209,7 @@ export function Launcher() {
               <DeviceList
                 groups={groupDevices(state.devices)}
                 viewers={viewers}
-                pendingId={opener.pendingId}
+                pendingId={rowPendingId}
                 isMobile={isMobile}
                 highlightedId={highlightedId}
                 actions={deviceActions}

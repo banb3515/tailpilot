@@ -11,6 +11,7 @@ use tailpilot_core::text::{MAX_HOST_TEXT_CHARS, clean_display_text};
 use tauri::{AppHandle, Manager};
 
 use crate::commands;
+use crate::connect::Opened;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::state::AppState;
 
@@ -183,9 +184,12 @@ pub fn on_report_stored(app: &AppHandle, report: &DiscoveryReport) {
 ///
 /// `id` 는 믿지 않는 입력이다(메뉴 항목, 실행 인자, 바로 가기 인텐트). 저장돼 있거나 마지막 탐색에 있는
 /// 장치만 열고, 처음 연결할 때 확인이 필요한 장치(13절)는 열지 않는다. 접속 코드는 받지 않는다.
-pub fn open_from_outside(app: &AppHandle, id: &str) -> CommandResult<()> {
+///
+/// 호스트가 답하는지 확인하느라 몇 초 걸릴 수 있다. 닿지 못했으면 거절하지 않고 [`Opened::Failed`] 를 돌려준다.
+/// 그 까닭은 실패 기록으로 남아 목록 화면이 알린다.
+pub async fn open_from_outside(app: &AppHandle, id: &str) -> CommandResult<Opened> {
     let origin = admitted_origin(app, id)?;
-    commands::open_device(app, &origin, None)
+    commands::open_device(app, &origin, None).await
 }
 
 #[cfg(test)]

@@ -17,8 +17,9 @@ mod mobile;
 use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
-use tailpilot_core::tailscale::{PollGate, TailscaleControlError, TailscaleStatus};
+use tailpilot_core::tailscale::{PollGate, TailscaleControlError, TailscalePhase, TailscaleStatus};
 use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
@@ -125,6 +126,60 @@ pub async fn current_status(app: &AppHandle) -> TailscaleStatus {
     state.tailscale.read_shared(|| platform::status(app)).await
 }
 
+/// Tailscale 이 연결돼 있는가. 확실히 알 수 없으면 `None`.
+///
+/// 닿지 못한 tailnet 장치의 까닭을 고르는 데만 쓴다(`connect.rs`). 연결을 막는 데는 쓰지 않는다.
+/// 데스크톱은 단계로 안다. Android 는 단계가 늘 `unknown` 이라, 켜져 있는 VPN 이 Tailscale 것으로 보이는지로 짐작한다.
+pub fn is_connected(status: &TailscaleStatus) -> Option<bool> {
+    match status.phase {
+        TailscalePhase::Running => Some(true),
+        TailscalePhase::Stopped
+        | TailscalePhase::NeedsLogin
+        | TailscalePhase::NeedsApproval
+        | TailscalePhase::Unreachable
+        | TailscalePhase::NotInstalled => Some(false),
+        // VPN 이 꺼져 있으면 Tailscale 도 연결돼 있지 않다. 켜져 있으면 그것이 Tailscale 것으로 보이는지에 달렸고,
+        // 그것을 모르면 꺼져 있다고 단정하지 않는다.
+        TailscalePhase::Unknown => match status.vpn_active? {
+            true => status.vpn_looks_like_tailscale,
+            false => Some(false),
+        },
+        TailscalePhase::Starting
+        | TailscalePhase::AccessDenied
+        | TailscalePhase::InUseOtherUser
+        | TailscalePhase::Error => None,
+    }
+}
+
+/// `limit` 안에 상태를 읽어 Tailscale 이 연결돼 있는지 답한다. 제때 읽지 못했거나 알 수 없으면 `None`.
+pub async fn connected_within(app: &AppHandle, limit: Duration) -> Option<bool> {
+    let reader = app.clone();
+    let status = finished_within(limit, async move { current_status(&reader).await }).await?;
+    is_connected(&status)
+}
+
+/// `reading` 이 `limit` 안에 끝나면 읽은 상태를, 아니면 `None` 을 돌려준다.
+///
+/// 읽기는 따로 돌린다. 데스크톱의 읽기(CLI)는 길게는 몇 초 걸리고, 기다리다 그만둔다고 해서 그 읽기를
+/// 끊으면 같은 읽기를 기다리던 다른 요청(상태 줄, 권한 안내)까지 결과를 잃는다.
+async fn finished_within(
+    limit: Duration,
+    reading: impl Future<Output = TailscaleStatus> + Send + 'static,
+) -> Option<TailscaleStatus> {
+    let reading = tauri::async_runtime::spawn(reading);
+    match tokio::time::timeout(limit, reading).await {
+        Ok(Ok(status)) => Some(status),
+        Ok(Err(err)) => {
+            log::warn!("Tailscale 상태를 읽던 작업이 끝나지 못함: {err}");
+            None
+        }
+        Err(_) => {
+            log::debug!("Tailscale 상태를 제때 읽지 못함");
+            None
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn tailscale_status(app: AppHandle) -> TailscaleStatus {
     current_status(&app).await
@@ -166,12 +221,15 @@ pub async fn tailscale_open_app(app: AppHandle) -> CommandResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use tailpilot_core::Platform;
     use tailpilot_core::model::{DiscoveryReport, ProviderState, TailnetInfo};
-    use tailpilot_core::tailscale::{PollSource, TailnetSnapshot, TailscaleError, TailscalePhase};
+    use tailpilot_core::tailscale::{
+        AndroidVpnFacts, PollSource, TailnetSnapshot, TailscaleError, android_status,
+    };
     use tokio::sync::Notify;
 
     use super::*;
@@ -361,6 +419,113 @@ mod tests {
         poll_once(&state.tailscale, &tailscale).await;
         assert_eq!(tailscale.cli_runs.load(Ordering::SeqCst), 2);
         assert_eq!(state.self_name(Duration::ZERO).await, None);
+    }
+
+    #[test]
+    fn desktop_tailscale_counts_as_connected_only_while_it_runs() {
+        assert_eq!(is_connected(&status(TailscalePhase::Running)), Some(true));
+        // 꺼져 있거나, 로그인·승인을 기다리거나, 떠 있지 않거나, 설치돼 있지 않다. tailnet 장치에 닿을 길이 없다.
+        for phase in [
+            TailscalePhase::Stopped,
+            TailscalePhase::NeedsLogin,
+            TailscalePhase::NeedsApproval,
+            TailscalePhase::Unreachable,
+            TailscalePhase::NotInstalled,
+        ] {
+            assert_eq!(is_connected(&status(phase)), Some(false), "{phase:?}");
+        }
+    }
+
+    #[test]
+    fn tailscale_that_could_not_be_read_for_sure_is_neither_connected_nor_off() {
+        // 연결하는 중이거나, 읽을 권한이 없거나, 다른 사용자가 쓰는 중이거나, 읽다가 실패했다.
+        // 꺼져 있다고 단정할 수 없으므로 「Tailscale 이 꺼져 있다」고 안내하지 않는다.
+        for phase in [
+            TailscalePhase::Starting,
+            TailscalePhase::AccessDenied,
+            TailscalePhase::InUseOtherUser,
+            TailscalePhase::Error,
+            TailscalePhase::Unknown,
+        ] {
+            assert_eq!(is_connected(&status(phase)), None, "{phase:?}");
+        }
+    }
+
+    #[test]
+    fn android_tailscale_is_judged_by_the_vpn_it_can_see() {
+        let facts = |vpn_active, vpn_looks_like_tailscale| AndroidVpnFacts {
+            installed: true,
+            vpn_active,
+            vpn_looks_like_tailscale,
+        };
+
+        // Android 의 단계는 늘 `unknown` 이다. 켜져 있는 VPN 이 Tailscale 것으로 보이는지만 안다.
+        assert_eq!(is_connected(&android_status(facts(true, true))), Some(true));
+        assert_eq!(
+            is_connected(&android_status(facts(false, false))),
+            Some(false)
+        );
+        // 다른 VPN 이 켜져 있다. tailnet 장치에는 닿지 않는다.
+        assert_eq!(
+            is_connected(&android_status(facts(true, false))),
+            Some(false)
+        );
+        // 플러그인이 답하지 못했다. 아는 것이 없다.
+        assert_eq!(
+            is_connected(&TailscaleStatus::unknown(Platform::Android)),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn read_that_takes_too_long_is_given_up_at_the_limit_but_runs_to_its_end() {
+        const LIMIT: Duration = Duration::from_millis(30);
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let release = Arc::new(Notify::new());
+        let (finished, mut finishes) = tokio::sync::watch::channel(false);
+        let held = Arc::clone(&release);
+        let slow_read = async move {
+            held.notified().await;
+            finished.send_replace(true);
+            status(TailscalePhase::Stopped)
+        };
+
+        let read = tokio::time::timeout(PATIENCE, finished_within(LIMIT, slow_read)).await;
+
+        // 정해 둔 시간에 기다리기를 그만둔다. 그 읽기가 나중에 「꺼져 있음」이라고 답하더라도 쓰지 않는다.
+        assert_eq!(read, Ok(None));
+        // 기다리기를 그만둬도 읽기는 끊기지 않는다. 같은 읽기를 기다리던 다른 요청이 그 결과를 받아야 한다.
+        release.notify_one();
+        let ended = tokio::time::timeout(PATIENCE, finishes.wait_for(|done| *done)).await;
+        assert!(matches!(ended, Ok(Ok(_))));
+    }
+
+    #[tokio::test]
+    async fn read_that_ends_in_time_is_used() {
+        let read = finished_within(Duration::from_secs(5), async {
+            status(TailscalePhase::Running)
+        })
+        .await;
+
+        assert_eq!(
+            read.map(|status| status.phase),
+            Some(TailscalePhase::Running)
+        );
+    }
+
+    #[test]
+    fn android_vpn_that_cannot_be_told_apart_is_not_called_off() {
+        let seen = |vpn_active, vpn_looks_like_tailscale| TailscaleStatus {
+            vpn_active,
+            vpn_looks_like_tailscale,
+            ..TailscaleStatus::unknown(Platform::Android)
+        };
+
+        // VPN 은 켜져 있는데 Tailscale 것인지 알아내지 못했다. 꺼져 있다고 단정하지 않는다.
+        assert_eq!(is_connected(&seen(Some(true), None)), None);
+        // VPN 이 꺼져 있으면 누구의 것인지 몰라도 Tailscale 은 연결돼 있지 않다.
+        assert_eq!(is_connected(&seen(Some(false), None)), Some(false));
+        assert_eq!(is_connected(&seen(None, Some(true))), None);
     }
 
     #[test]

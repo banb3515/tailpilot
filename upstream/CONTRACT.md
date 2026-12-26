@@ -112,6 +112,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | --- | --- | --- | --- |
 | `viewer.paths.root` | `/` | core | Viewer 창이 빈 화면이나 오류를 연다 |
 | `viewer.paths.display` | `/display/<displayId>` | core, shim | 모니터를 지정해 열 수 없고, 새 창 요청을 Viewer 창으로 못 잇는다 |
+| `viewer.contentType` | `text/html` (호스트는 `text/html; charset=utf-8` 로 보낸다) | shim | Viewer 가 열리지 않는다. shim 은 HTML 문서에서만 돌고, 셸은 shim 이 없는 문서를 Viewer 가 아닌 것으로 보고 그 열기를 「화면을 불러오지 못함」으로 끝낸다 |
 | `viewer.titleSuffix` | ` · TailRemote` | shim | 창 제목이 호스트 이름을 따르지 않는다 |
 | `viewer.domIds.stage` | `stage` | shim | 키 주입(네이티브 단축키 전달)이 꺼진다 |
 | `viewer.domIds.connection` | `connection` | shim | 연결 상태(연결 중, 실패)를 보고하지 못한다 |
@@ -209,7 +210,7 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 - `where` 한 줄은 `file`(그 파일) 또는 `dir`(그 디렉터리 아래 어느 파일이든) 가운데 하나와, `literal`(그대로 들어 있어야 하는 문자열) 또는 `pattern`(JavaScript 정규식, `flags` 는 `i` `m` `s` `u`) 가운데 하나를 쓴다. `absent: true` 면 반대로 없어야 통과한다. 파일이나 디렉터리가 없으면 `absent` 여도 실패다.
 - 항목의 `where` 가 모두 맞아야 그 항목이 통과한다.
 - 원본은 파일을 자주 쪼개고 옮긴다. 그래서 되도록 `dir` 로 범위를 잡고, 변수 이름보다 통신에 드러나는 문자열(경로, JSON 키, 쿠키 이름)을 찾는다. `web/index.html` 처럼 파일 자체가 계약일 때만 `file` 을 쓴다.
-- 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
+- 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. Viewer 묶음에 있어도 호스트가 정하는 값(`viewer.contentType`)은 같다. `scripts/__tests__/contract-viewer-page.test.mjs` 가 그 항목을 가짜 원본에 대어 보고, 호스트 하나가 종류를 바꾸면 실패하는지 본다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
 - `usedBy` 에는 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js` 만 쓴다. 값이 아니라 형식이나 동작에 기대는 항목(`localHost.macos.infoPlist`, `viewer.files.dropHandlers`)만 그것에 기대는 파일을 함께 적는다. `pnpm test` 가 이 목록을 지킨다.
 - `shim/key-remap.js` 가 쓰는 값(`viewer.keys.*`, `viewer.domIds.stage`, `apiPaths.status`)을 고치면 그 파일 맨 위의 상수와, 원본의 키 처리를 줄여 옮긴 `shim/__tests__/fake-page.js` 도 같이 고친다.
 - `localHost` 묶음이나 `/api/status` 의 준비 상태 필드를 더하거나 고치면 `scripts/__tests__/fixtures/local-host-upstream.mjs`(계약을 만족하는 가짜 원본)와 `scripts/__tests__/contract-local-host.test.mjs` 의 표(사실을 하나씩 지웠을 때 실패해야 하는 항목)도 같이 고친다. `where` 한 줄이라도 표에 빠지면 테스트가 알려 준다.

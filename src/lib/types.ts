@@ -56,12 +56,14 @@ export interface HostDetails {
 }
 
 export type ViewerPhase = 'opening' | 'connecting' | 'connected' | 'auth' | 'failed' | 'closed';
+export type FailureReason = 'tailscaleOff' | 'nameNotFound' | 'noAnswer' | 'notTailRemote' | 'pageFailed';
 export interface ViewerState {
   id: string;                    // Device.id
   phase: ViewerPhase;
   title: string | null;
   codec: string | null;          // 'H265' | 'H264'
   width: number | null; height: number | null; fps: number | null;
+  reason?: FailureReason | null; // 연결하지 못한 까닭. 창 없는 실패 기록에만 실리고 그 밖에는 null
 }
 
 export interface AppInfo {

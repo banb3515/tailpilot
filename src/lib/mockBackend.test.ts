@@ -16,6 +16,8 @@ import type {
 
 const DESK_ID = 'https://desk.tail1234.ts.net:7443';
 const LAN_ID = 'http://192.168.0.10:7444';
+/** 기본 시나리오에서 오프라인으로 보이는 저장된 장치. */
+const OFFLINE_ID = 'https://travel-book.tail1234.ts.net:7443';
 
 function instant(scenario: MockScenarioName = 'default'): Backend {
   return createMockBackend(scenario, { timeScale: 0 });
@@ -564,7 +566,7 @@ describe('replies withheld while a device is being opened on android', () => {
     await expect(refresh(backend)).resolves.toMatchObject({ complete: true });
   });
 
-  it('sends no viewer state to the list screen meanwhile either: the row has to show the wait by itself', async () => {
+  it('tells the list screen only that the host is being checked: after that the row has to show the wait by itself', async () => {
     const backend = opening();
     const id = (await refresh(backend)).devices[0].id;
     const states = await collect<ViewerState>(backend, EVENTS.viewerState);
@@ -574,11 +576,24 @@ describe('replies withheld while a device is being opened on android', () => {
       expect(await backend.invoke<ViewerState[]>(COMMANDS.listViewers)).toEqual([expect.objectContaining({ id, phase: 'connected' })]),
     );
 
-    expect(states).toEqual([]);
+    expect(states).toEqual([expect.objectContaining({ id, phase: 'opening' })]);
 
     await backend.invoke(COMMANDS.closeViewer, { id });
 
-    expect(states).toEqual([expect.objectContaining({ id, phase: 'closed' })]);
+    expect(states.slice(1)).toEqual([expect.objectContaining({ id, phase: 'closed' })]);
+  });
+
+  it('keeps answering when the check fails: the host page never took the screen', async () => {
+    const backend = createMockBackend('android-opening', { timeScale: 0, overrides: { tailscale: 'vpnOff' } });
+    const states = await collect<ViewerState>(backend, EVENTS.viewerState);
+
+    await backend.invoke(COMMANDS.openViewer, { id: DESK_ID });
+
+    expect(states.map((state) => [state.phase, state.reason])).toEqual([
+      ['opening', null],
+      ['failed', 'tailscaleOff'],
+    ]);
+    await expect(refresh(backend)).resolves.toMatchObject({ complete: true });
   });
 });
 
@@ -597,9 +612,13 @@ describe('the failure mark a given-up open leaves on android', () => {
   it('starts with one failed viewer, on a device whose name is as long as a host name can be', async () => {
     const backend = failed();
 
-    await expect(viewersOf(backend)).resolves.toEqual([expect.objectContaining({ phase: 'failed', codec: null })]);
+    await expect(viewersOf(backend)).resolves.toEqual([
+      expect.objectContaining({ phase: 'failed', codec: null, reason: 'pageFailed' }),
+    ]);
     const device = await markedDevice(backend);
     expect(device.name).toHaveLength(100);
+    // 기록의 제목은 셸이 싣는 것처럼 장치의 표시 이름이다. 알림이 그 이름으로 장치를 가리킨다.
+    expect((await viewersOf(backend))[0].title).toBe(device.name);
     expect(device.status).toBe('online');
     await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ platform: 'android', mobile: true });
   });
@@ -613,7 +632,7 @@ describe('the failure mark a given-up open leaves on android', () => {
     expect(updates.length).toBeGreaterThan(0);
   });
 
-  it('starts over when the marked device is opened again, and withholds from then on without a word', async () => {
+  it('starts over when the marked device is opened again, and withholds once the host has answered the check', async () => {
     const backend = failed();
     const { id } = await markedDevice(backend);
     const states = await collect<ViewerState>(backend, EVENTS.viewerState);
@@ -622,7 +641,7 @@ describe('the failure mark a given-up open leaves on android', () => {
     await vi.waitFor(async () => expect(await viewersOf(backend)).toEqual([expect.objectContaining({ id, phase: 'connected' })]));
 
     await expect(refresh(backend)).rejects.toEqual(WITHHELD);
-    expect(states).toEqual([]);
+    expect(states).toEqual([expect.objectContaining({ id, phase: 'opening', reason: null })]);
   });
 
   it('drops the mark when another device is opened, as the shell does', async () => {
@@ -647,20 +666,19 @@ describe('the failure mark a given-up open leaves on android', () => {
     await expect(viewersOf(backend)).resolves.toEqual([]);
   });
 
-  it('is a window on desktop instead: opening a failed viewer again only brings it forward', async () => {
+  it('is no window on desktop either: opening a device whose connect failed starts over', async () => {
     const backend = instant();
-    const offline = (await refresh(backend)).devices.find((device) => device.status === 'offline');
-    if (!offline) throw new Error('no offline device');
     const states = await collect<ViewerState>(backend, EVENTS.viewerState);
-    await backend.invoke(COMMANDS.openViewer, { id: offline.id });
-    await vi.waitFor(() => expect(last(states)?.phase).toBe('failed'));
+    await backend.invoke(COMMANDS.openViewer, { id: OFFLINE_ID });
+    expect(last(states)).toMatchObject({ id: OFFLINE_ID, phase: 'failed', reason: 'noAnswer' });
     const seen = states.length;
 
-    await backend.invoke(COMMANDS.openViewer, { id: offline.id });
-    await backend.invoke(COMMANDS.tailscaleStatus);
+    await backend.invoke(COMMANDS.openViewer, { id: OFFLINE_ID });
 
-    expect(states).toHaveLength(seen);
-    await expect(viewersOf(backend)).resolves.toContainEqual(expect.objectContaining({ id: offline.id, phase: 'failed' }));
+    expect(states.slice(seen).map((state) => state.phase)).toEqual(['opening', 'failed']);
+    await expect(viewersOf(backend)).resolves.toContainEqual(
+      expect.objectContaining({ id: OFFLINE_ID, phase: 'failed', reason: 'noAnswer' }),
+    );
   });
 });
 

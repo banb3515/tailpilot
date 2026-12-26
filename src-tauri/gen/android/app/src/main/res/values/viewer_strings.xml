@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 호스트의 페이지를 보는 동안 Android 쪽이 잠깐 띄우는 글(토스트). 한국어는 values-ko 에 있다. -->
+<!-- 호스트의 페이지를 보는 동안 Android 쪽이 잠깐 띄우는 글(토스트)과, 연결하는 동안 WebView 를 가리는 화면의 글. 한국어는 values-ko 에 있다. -->
 <resources>
     <string name="download_started">Downloading %1$s</string>
     <string name="download_blocked">Only files served by this host can be downloaded</string>
     <string name="download_failed">Could not start the download</string>
+    <!-- 가림 화면. %1$s 는 장치 이름이다. -->
+    <string name="open_cover_connecting">Connecting to %1$s…</string>
+    <string name="open_cover_cancel">Cancel</string>
+    <!-- 다른 장치의 화면을 보는 중에 위젯이나 앱 바로 가기로 고른 장치에 닿지 못했을 때의 토스트. -->
+    <string name="open_failed_toast">Could not connect to %1$s</string>
 </resources>

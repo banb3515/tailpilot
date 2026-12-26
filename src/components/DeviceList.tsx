@@ -14,7 +14,11 @@ type Props = {
   groups: DeviceGroup[];
   /** 셸이 알려 준 Viewer 상태. */
   viewers: ViewerMap;
-  /** 모바일에서 「연결」을 누른 뒤 호스트의 페이지를 기다리는 장치의 id. 없으면 `null`. */
+  /**
+   * 목록 화면이 스스로 「연결 중」을 지어 보이는 장치의 id(`ownPendingId`). 없으면 `null`. 모바일에서만 값이 있다.
+   * 「연결」을 누른 장치라도, 셸이 그 장치를 확인하는 중(`opening`)이라고 알려 온 뒤로는 `null` 이다.
+   * 그때부터 그 줄은 `viewers` 에 실린 셸의 상태를 그대로 보인다.
+   */
   pendingId: string | null;
   /** 창이 하나뿐인 모바일인가. */
   isMobile: boolean;

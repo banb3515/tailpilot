@@ -16,7 +16,9 @@ use tailpilot_core::discovery::{
 use tailpilot_core::local_host::{self, LocalHost, LocalHostError, LocalHostStatus};
 use tailpilot_core::mdns::{self, MdnsError, MdnsHost};
 use tailpilot_core::model::{DeviceStatus, DiscoveryReport, HostDetails, ProviderState};
-use tailpilot_core::probe::{PeerRow, ProbeError, ProbeOutcome, Prober};
+use tailpilot_core::probe::{
+    PeerRow, Preflight, ProbeError, ProbeOutcome, Prober, UnreachableCause,
+};
 use tailpilot_core::setup::{
     AppSettings, LanDiscovery, ONBOARDING_VERSION, SettingsStore, SettingsTarget, SetupInputs,
     SetupStatus, ViewerWindowMode, build_setup_status,
@@ -75,6 +77,9 @@ fn async_entry_points_return_the_spec_types_and_are_send() {
     let probing = prober.probe(&address);
     assert_send(&probing);
     let _: &dyn Future<Output = ProbeOutcome> = &probing;
+    let checking = prober.preflight(&address);
+    assert_send(&checking);
+    let _: &dyn Future<Output = Preflight> = &checking;
     let details = prober.details(&address);
     assert_send(&details);
     let _: &dyn Future<Output = Result<HostDetails, ProbeError>> = &details;
@@ -88,6 +93,29 @@ fn async_entry_points_return_the_spec_types_and_are_send() {
     let browsing = mdns::browse(Duration::from_millis(1));
     assert_send(&browsing);
     let _: &dyn Future<Output = Result<Vec<MdnsHost>, MdnsError>> = &browsing;
+}
+
+/// 연결 전 확인의 답. 셸은 이 갈래마다 다른 까닭을 고르고, 답을 복사해 가며 견준다(`connect.rs`).
+/// 갈래가 늘면 여기서 컴파일이 깨진다. 그때는 셸이 새 갈래의 까닭도 정해야 한다.
+#[test]
+fn preflight_answers_are_the_ones_the_shell_chooses_a_reason_from() {
+    fn is_reached(answer: Preflight) -> bool {
+        match answer {
+            Preflight::Ready | Preflight::NotTailRemote => true,
+            Preflight::Unreachable(
+                UnreachableCause::NameNotFound
+                | UnreachableCause::NoAnswer
+                | UnreachableCause::Other,
+            ) => false,
+        }
+    }
+
+    let silent = Preflight::Unreachable(UnreachableCause::NoAnswer);
+    let copied = silent;
+    assert_eq!(copied, silent);
+    assert_ne!(silent, Preflight::Unreachable(UnreachableCause::Other));
+    assert!(is_reached(Preflight::Ready));
+    assert!(!is_reached(silent));
 }
 
 /// 10~12절에서 셸이 부르는 함수들. 여기서는 아무것도 실행하지 않는다.

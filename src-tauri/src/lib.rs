@@ -15,6 +15,7 @@ mod bridge;
 #[cfg(any(windows, test))]
 mod browser_args;
 mod commands;
+mod connect;
 #[cfg(desktop)]
 mod desktop_menu;
 mod error;
@@ -64,7 +65,20 @@ fn home_origins(app: &AppHandle) -> Vec<String> {
     viewer::home_origins(app.config().build.dev_url.as_ref(), tauri::is_dev())
 }
 
+/// 목록 창(모바일은 하나뿐인 `main`)을 만든다. 새로 만든 창은 앞에 뜨고 포커스를 받는다.
 fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
+    main_window_builder(app).build()?;
+    Ok(())
+}
+
+/// 목록 창을 만들되 포커스는 주지 않는다. macOS 에서는 앱도 앞으로 가져오지 않는다.
+#[cfg(desktop)]
+fn create_main_window_unfocused(app: &AppHandle) -> tauri::Result<()> {
+    main_window_builder(app).focused(false).build()?;
+    Ok(())
+}
+
+fn main_window_builder(app: &AppHandle) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
     let builder = WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::App("index.html".into()));
     #[cfg(desktop)]
     let builder = builder
@@ -87,6 +101,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             .on_page_load(move |window, payload| {
                 let origin = payload.url().origin().ascii_serialization();
                 if !load_home.contains(&origin) {
+                    // 목록 화면이 아니다. 로드가 끝났으면 뜬 것이 호스트의 문서인지 묻는 자리로 넘긴다(7절).
+                    if payload.event() == PageLoadEvent::Finished {
+                        viewer::host_page_finished(window.as_ref(), payload.url());
+                    }
                     return;
                 }
                 let app = window.app_handle();
@@ -96,16 +114,18 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                         app.state::<AppState>().set_home_url(payload.url().clone());
                         viewer::forget_viewer(app);
                     }
-                    // 목록 화면이 다 떴다. 앱 바로 가기로 온 연결 요청이 이 화면을 기다리고 있으면 이제 연다(15절).
+                    // 목록 화면이 다 떴다. 실패했거나 사용자가 그만둔 열기의 가림 화면을 이제 내린다(6절).
+                    // 그다음에, 앱 바로 가기로 온 연결 요청이 이 화면을 기다리고 있으면 연다(15절). 이 순서라야
+                    // 그 요청이 올리는 가림 화면보다 내리기가 먼저 적힌다.
                     PageLoadEvent::Finished => {
+                        viewer::uncover_launcher(app);
                         #[cfg(target_os = "android")]
                         android_shortcuts::launcher_loaded(app);
                     }
                 }
             })
     };
-    builder.build()?;
-    Ok(())
+    builder
 }
 
 /// 목록 창을 앞으로 가져온다. 닫혀 있으면 다시 만든다(Viewer 창만 남아 있거나, 창 없이 떠 있는 경우).
@@ -121,6 +141,24 @@ pub(crate) fn show_main_window(app: &AppHandle) {
     };
     if let Err(err) = result {
         log::warn!("목록 창을 열지 못함: {err}");
+    }
+}
+
+/// 목록 창을 화면에 나오게만 한다. 닫혀 있으면 만든다. 사용자가 하던 일에서 포커스를 가져오지 않는다.
+///
+/// 화면에 보인 적 없는 Viewer 창이 실패해서 그 알림을 보일 때만 쓴다(`viewer/desktop/failure.rs`).
+#[cfg(desktop)]
+pub(crate) fn show_main_window_unfocused(app: &AppHandle) {
+    let result = match app.get_webview_window(MAIN_LABEL) {
+        Some(window) => {
+            // 최소화돼 있지 않으면 실패할 수 있는 호출이라 결과는 보지 않는다.
+            let _ = window.unminimize();
+            window.show()
+        }
+        None => create_main_window_unfocused(app),
+    };
+    if let Err(err) = result {
+        log::warn!("목록 창을 포커스 없이 보이지 못함: {err}");
     }
 }
 
@@ -156,8 +194,11 @@ fn spawn_smoke_open(app: &AppHandle) {
                 })
                 .map(|device| device.id.clone());
             match id {
-                Some(id) => match commands::open_device(&app, &id, None) {
-                    Ok(()) => log::info!("확인용 자동 연결을 시작함"),
+                Some(id) => match commands::open_device(&app, &id, None).await {
+                    Ok(connect::Opened::Started) => log::info!("확인용 자동 연결을 시작함"),
+                    Ok(connect::Opened::Failed(reason)) => {
+                        log::error!("확인용 자동 연결: 장치에 닿지 못함: {reason:?}")
+                    }
                     Err(err) => log::error!("확인용 자동 연결 실패: {err}"),
                 },
                 None => log::error!("확인용 자동 연결: 대상 장치가 목록에 없음"),

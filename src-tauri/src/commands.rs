@@ -8,18 +8,20 @@ use tailpilot_core::address::{AddressError, HostAddress, parse_host_input};
 use tailpilot_core::contract::TESTED_UPSTREAM;
 use tailpilot_core::discovery::{DiscoveryOptions, device_from_probe, discover_with_gate};
 use tailpilot_core::model::{Device, DeviceSource, DeviceStatus, DiscoveryReport, HostDetails};
-use tailpilot_core::probe::{ProbeError, ProbeOutcome};
+use tailpilot_core::probe::{Preflight, ProbeError, ProbeOutcome};
 use tailpilot_core::store::SavedHost;
 use tauri::{AppHandle, Emitter, Manager, State, Url};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::connect::{self, OpenRequest, Opened, TAILSCALE_READ_LIMIT};
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::hosts;
 use crate::quick_connect;
 use crate::setup;
 use crate::state::AppState;
+use crate::tailscale;
 use crate::viewer::{self, MAIN_LABEL};
-use crate::viewer_registry::ViewerState;
+use crate::viewer_registry::{PendingScope, ViewerState};
 
 pub const EVENT_DISCOVERY_UPDATE: &str = "discovery://update";
 
@@ -86,6 +88,15 @@ fn launcher_reply<T>(host_page_shown: bool, reply: CommandResult<T>) -> CommandR
         return Err(CommandError::new(ErrorCode::Withheld, REPLY_WITHHELD));
     }
     reply
+}
+
+/// `open_viewer` 의 답. 성공은 그대로 돌려주고, 거절은 호스트의 페이지가 떠 있으면 내용 없는 거절로 바꾼다.
+///
+/// 호스트가 답하는지 확인하느라 몇 초가 걸릴 수 있다. 그 사이에 `main` 이 다른 장치의 페이지로 넘어가면 거절의
+/// 글(주소가 실릴 수 있다)이 그 페이지의 문서로 들어간다([`launcher_reply`]). 성공에는 실린 것이 없고, 모바일은
+/// 열기가 시작되면 늘 호스트의 페이지가 뜨므로 성공까지 거절로 바꾸면 잘 열린 연결이 실패로 보인다.
+fn open_reply(host_page_shown: bool, reply: CommandResult<()>) -> CommandResult<()> {
+    reply.or_else(|refusal| launcher_reply(host_page_shown, Err(refusal)))
 }
 
 fn emit_report(app: &AppHandle, report: &DiscoveryReport) {
@@ -372,37 +383,106 @@ async fn read_details(state: &AppState, id: &str) -> CommandResult<HostDetails> 
 }
 
 /// 창을 만드는 명령은 비동기로 둔다. 동기 명령 안에서 창을 만들면 Windows 에서 교착이 생긴다.
+///
+/// 열기가 시작됐거나 실패 기록을 남기고 끝났으면 답한다. 호스트에 닿지 못한 것은 거절하지 않는다.
+/// 그 까닭은 `viewer://state` 와 `list_viewers` 로 간다(6절의 「열기의 답」).
 #[tauri::command]
 pub async fn open_viewer(
     app: AppHandle,
     id: String,
     display_id: Option<String>,
 ) -> CommandResult<()> {
-    open_device(&app, &id, display_id.as_deref())
+    let reply = open_device(&app, &id, display_id.as_deref())
+        .await
+        .map(|_opened| ());
+    open_reply(host_page_shown(&app), reply)
 }
 
-/// 첫 화면이 아는 장치의 Viewer 를 연다.
-pub fn open_device(app: &AppHandle, id: &str, display_id: Option<&str>) -> CommandResult<()> {
+/// 첫 화면이 아는 장치의 Viewer 를 연다. 목록의 「연결」과 첫 화면 밖의 바로 연결(15절)이 모두 여기로 온다.
+///
+/// 호스트가 답하는지 먼저 확인하고, 답할 때만 이동한다(`connect::open`). 닿지 못한 것은 거절이 아니라
+/// [`Opened::Failed`] 다. 그 까닭은 실패 기록으로 남아 목록 화면이 알린다.
+pub async fn open_device(
+    app: &AppHandle,
+    id: &str,
+    display_id: Option<&str>,
+) -> CommandResult<Opened> {
     let state = app.state::<AppState>();
+    let request = open_request(&state, id, display_id)?;
+    // 저장은 여기서 하지 않는다. 실제로 연결되면 shim 보고를 받아 `hosts::remember_connected` 가 한다.
+    connect::open(&state, &AppShell(app), &request).await
+}
+
+/// 장치 id 를 열기 요청으로 바꾼다. 첫 화면이 아는 장치만 받는다. 임의의 주소를 창으로 여는 통로가 되지 않게 한다.
+fn open_request(
+    state: &AppState,
+    id: &str,
+    display_id: Option<&str>,
+) -> CommandResult<OpenRequest> {
     let addr = parse_id(id)?;
     let origin = addr.origin();
     let known = state.known_device(&origin);
     let saved = state.store().get(&origin).cloned();
-    // 첫 화면이 아는 장치만 연다. 임의의 주소를 창으로 여는 통로가 되지 않게 한다.
     let title = match (&known, &saved) {
         (Some(device), _) => device.name.clone(),
         (None, Some(saved)) => hosts::display_name(saved, &addr),
         (None, None) => return Err(CommandError::not_found("장치")),
     };
-    let token = state.take_token(&origin);
-    // 저장은 여기서 하지 않는다. 실제로 연결되면 shim 보고를 받아 `hosts::remember_connected` 가 한다.
-    viewer::open(app, &addr, &title, display_id, token.as_deref())
+    Ok(OpenRequest {
+        addr,
+        title,
+        display_id: display_id.map(str::to_string),
+    })
 }
 
+/// 연결의 길목(`connect.rs`)이 시키는 일을 이 앱의 창과 WebView 로 하는 쪽.
+struct AppShell<'a>(&'a AppHandle);
+
+impl connect::Shell for AppShell<'_> {
+    fn pending_scope(&self) -> PendingScope {
+        if cfg!(mobile) {
+            PendingScope::OneAtATime
+        } else {
+            PendingScope::PerDevice
+        }
+    }
+
+    fn settle_in_place(&self, request: &OpenRequest, has_token: bool) -> CommandResult<bool> {
+        viewer::settle_in_place(self.0, request, has_token)
+    }
+
+    fn emit(&self, state: &ViewerState) {
+        viewer::emit_state(self.0, state);
+    }
+
+    async fn preflight(&self, addr: &HostAddress) -> Preflight {
+        self.0.state::<AppState>().prober.preflight(addr).await
+    }
+
+    async fn tailscale_connected(&self) -> Option<bool> {
+        tailscale::connected_within(self.0, TAILSCALE_READ_LIMIT).await
+    }
+
+    async fn open(&self, request: &OpenRequest, token: Option<&str>) -> CommandResult<()> {
+        let display_id = request.display_id.as_deref();
+        #[cfg(desktop)]
+        let moved = viewer::open(self.0, &request.addr, &request.title, display_id, token);
+        // 모바일은 이동하기 전에 화면 쪽의 일을 기다릴 수 있어서 비동기다.
+        #[cfg(mobile)]
+        let moved = viewer::open(self.0, &request.addr, &request.title, display_id, token).await;
+        moved
+    }
+
+    fn close(&self, origin: &str) -> CommandResult<()> {
+        viewer::close(self.0, origin)
+    }
+}
+
+/// 장치를 닫는다. 확인 중이던 열기는 그만두고, 남아 있던 실패 기록은 지운다(`connect::close`).
 #[tauri::command]
 pub async fn close_viewer(app: AppHandle, id: String) -> CommandResult<()> {
     let origin = parse_id(&id)?.origin();
-    viewer::close(&app, &origin)
+    connect::close(&app.state::<AppState>(), &AppShell(&app), &origin)
 }
 
 #[tauri::command]
@@ -431,6 +511,7 @@ mod tests {
     use tailpilot_core::model::{ProviderState, TailnetInfo};
 
     use super::*;
+    use crate::test_support::{TestApp, device, report};
 
     #[test]
     fn app_info_serializes_as_camel_case() {
@@ -477,6 +558,78 @@ mod tests {
         let withheld = launcher_reply(true, failed).expect_err("거절");
         assert_eq!(withheld.code, ErrorCode::Withheld);
         assert!(!withheld.message.contains(DESK), "{}", withheld.message);
+    }
+
+    #[test]
+    fn open_reply_passes_success_through_even_after_the_host_page_took_over() {
+        // 모바일: 열기가 시작되면 `main` 은 곧 호스트의 페이지를 맡는다. 성공의 답에는 실린 것이 없으므로 그대로 둔다.
+        // 거절로 바꾸면 목록 화면이 잘 열린 연결에 실패 안내를 띄운다.
+        assert!(open_reply(true, Ok(())).is_ok());
+        assert!(open_reply(false, Ok(())).is_ok());
+    }
+
+    #[test]
+    fn open_reply_withholds_a_refusal_once_the_host_page_took_over() {
+        // 확인하느라 몇 초가 걸리는 사이에 화면이 다른 장치의 페이지로 넘어갔다.
+        // 거절의 글에는 장치의 주소가 실릴 수 있다. 그 페이지의 문서로 들어가면 안 된다.
+        const DESK: &str = "https://desk.tail1234.ts.net:7443";
+        let refused: CommandResult<()> = Err(address_error(AddressError::InvalidHost(DESK.into())));
+
+        let withheld = open_reply(true, refused).expect_err("거절");
+
+        assert_eq!(withheld.code, ErrorCode::Withheld);
+        assert!(!withheld.message.contains(DESK), "{}", withheld.message);
+    }
+
+    #[test]
+    fn open_reply_keeps_the_refusal_while_the_first_screen_is_shown() {
+        let refused: CommandResult<()> = Err(CommandError::not_found("장치"));
+
+        let passed = open_reply(false, refused).expect_err("거절");
+
+        assert_eq!(passed.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn device_the_first_screen_does_not_know_is_refused_before_anything_is_checked() {
+        const DESK: &str = "https://desk.tail1234.ts.net:7443";
+        let app = TestApp::new();
+
+        let unknown = open_request(&app.state, DESK, None).expect_err("거절");
+        // 장치 id 의 모양이 아닌 글(경로가 붙은 주소)도 같은 거절이다.
+        let malformed =
+            open_request(&app.state, &format!("{DESK}/t/ABC123"), None).expect_err("거절");
+
+        assert_eq!(unknown.code, ErrorCode::NotFound);
+        assert_eq!(malformed.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn open_request_carries_the_name_the_list_shows_for_the_device() {
+        const DESK: &str = "https://desk.tail1234.ts.net:7443";
+        const LAN: &str = "http://192.168.0.10:7444";
+        let app = TestApp::new();
+        // 탐색으로 본 장치는 목록에 보이는 이름을, 저장만 된 장치는 별칭을 쓴다.
+        let listed = Device {
+            name: "책상".into(),
+            ..device(DESK, vec![DeviceSource::Tailscale])
+        };
+        app.state
+            .set_report(report(vec![listed], ProviderState::Ok, true));
+        let saved = SavedHost {
+            alias: Some("거실".into()),
+            ..hosts::saved_from_device(&device(LAN, vec![DeviceSource::Saved]))
+        };
+        app.state.store().upsert(saved).expect("저장");
+
+        let seen = open_request(&app.state, DESK, Some("2")).expect("요청");
+        let kept = open_request(&app.state, LAN, None).expect("요청");
+
+        assert_eq!(seen.addr.origin(), DESK);
+        assert_eq!(seen.title, "책상");
+        assert_eq!(seen.display_id.as_deref(), Some("2"));
+        assert_eq!(kept.title, "거실");
+        assert_eq!(kept.display_id, None);
     }
 
     #[test]

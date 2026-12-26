@@ -8,8 +8,10 @@
 - 셸이 설정(`window.__TAILPILOT_CONFIG__ = {...}`)을 앞에 붙여 문서 시작 시점에 넣는다. 페이지를 옮길 때마다 다시 실행된다. DOM 이 아직 없어도 된다.
 - 다음 중 하나라도 해당하면 아무것도 하지 않고 끝낸다.
   - 설정이 없다.
+  - 문서의 주소가 `http:` 도 `https:` 도 아니다(`location.protocol`). 엔진이 스스로 그린 문서(오류 화면 등)가 그렇고, 그런 문서의 `location.origin` 은 `"null"` 이다. 셸이 넣는 설정으로는 그런 문서에서 출처가 맞을 일이 없지만(데스크톱은 호스트의 출처를 적고, 모바일은 http(s) 문서에만 설정을 만든다), 설정이 무엇이든 돌지 않도록 본체가 따로 본다.
   - `location.origin` 이 `config.origin` 과 다르다. 대소문자와 기본 포트 표기(`:443`, `:80`)의 차이는 같은 출처로 본다.
   - 최상위 문서가 아니다(Windows 는 하위 프레임에도 주입한다).
+  - HTML 문서가 아니다. `document.contentType` 이 비어 있지 않은데 `text/html` 도 `application/xhtml+xml` 도 아닐 때다(대소문자는 가리지 않는다). 값이 비었거나 없으면 HTML 로 본다. 호스트가 페이지 주소에 Viewer 대신 다른 것을 답하면(예: 접속 코드를 여러 번 틀린 뒤의 429 와 JSON 본문) 엔진은 그 답을 같은 출처의 문서로 띄운다. 그 문서는 Viewer 가 아니므로 `window.__tailpilot` 을 만들지 않고 보고도 하지 않는다. 셸은 `window.__tailpilot` 이 없는 것으로 그런 문서를 가려낸다(아래 「`window.__tailpilot`」).
   - 같은 문서에서 이미 실행됐다(`window.__tailpilot` 이 있다).
 - 기능마다 따로 `try`/`catch` 로 감싼다. 하나가 실패해도 나머지와 Viewer 는 그대로 동작한다. 페이지로 예외를 던지지 않는다.
 - Viewer 에 요소를 넣지 않고, 원본 요소를 옮기지 않는다. 가리는 것은 하나뿐이다. Android 에서 앱이 작은 창(PIP)인 동안 원격 화면 위에 겹쳐 뜨는 것들이고, 작은 창에서 나오면 되돌린다(아래 「작은 창」).
@@ -38,7 +40,7 @@
 
 | 명령 | 인자 | 기대하는 결과 |
 | --- | --- | --- |
-| `viewer_report` | `{ phase, title, codec, width, height, fps }` | 없음 |
+| `viewer_report` | `{ phase, title, codec, width, height, fps, origin }`. 이른 보고에만 `early: true` 가 더 붙는다 | 없음 |
 | `viewer_clipboard_read` | `{}` | 문자열. 문자열이 아니면 빈 문자열로 본다 |
 | `viewer_clipboard_write` | `{ text }` | 없음 |
 | `viewer_set_fullscreen` | `{ on }` | 없음. 응답이 온 뒤에 `fullscreenchange` 를 낸다 |
@@ -63,10 +65,19 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - 원본은 인증이 필요할 때 `#connection` 에 `failed` 를 붙이고 `#authForm` 을 보인다. 그래서 `auth` 를 먼저 판정한다.
 - 거는 곳: 문서 전체의 `MutationObserver`(`hidden`·`class` 속성, 자식 목록, 글자 변경), `RTCPeerConnection` 의 `connectionstatechange`, 문서 캡처 단계의 `playing`·`pause`·`emptied`·`ended`, `DOMContentLoaded`, `pageshow`(뒤로 가기 캐시에서 되살아났을 때). `document.title` 변경은 `<title>` 의 변경으로 같은 관찰자에 들어온다.
 - 변화가 생기면 250ms 뒤에 한 번 평가한다. 그 사이의 변화는 한 번으로 합친다. 마지막으로 보낸 내용과 같으면 보내지 않는다.
+- 모든 보고에 `origin` 을 싣는다. 그 문서 자신의 `location.origin` 그대로다(기본 포트는 적히지 않는다. `https://desk.tail1234.ts.net:443` 으로 연 문서는 `https://desk.tail1234.ts.net` 을 싣는다). `config.origin` 을 옮겨 적지 않는다. 셸은 이 값이 그 창의 열기에 등록한 출처와 같을 때만 보고를 받는다. 창이 다른 장치로 옮겨 갈 때 떠나는 문서가 `pagehide` 에 보내는 마지막 보고가, 새 열기의 첫 보고로 잘못 쓰이지 않게 하려는 것이다. `origin` 은 달라지지 않는 값이라 「상태가 달라졌는가」에는 영향이 없다.
+- **이른 보고.** 문서가 시작될 때 들어온 shim 은(들어올 때 `document.readyState` 가 `loading`. 셸이 넣는 때가 그때다) 설치하는 그 자리에서 보고를 하나 보낸다. `early: true` 가 붙고, 페이지의 상태는 싣지 않는다(`phase` 는 언제나 `connecting`, `title` 과 스트림 값은 `null`). 문서마다 한 번뿐이다. 실패해도 다시 보내지 않고, 이 보고는 「마지막으로 보낸 내용」으로 치지 않아서 뒤의 상태 보고가 같은 내용이어도 그대로 나간다. 다른 보고에는 `early` 가 없다. 이미 읽은 문서에 들어온 shim 은 이른 보고를 보내지 않는다.
+  - 쓰임: 데스크톱의 셸은 받아들인 첫 보고에(이른 보고든 아니든) 숨겨 둔 창을 보인다. 원본 Viewer 는 시작하고 처음 0.4초 동안 애니메이션 프레임으로 화면 주사율을 재고(v2.4.0 `web/app.js` 의 `measureViewerHz`), 재지 못하면 60Hz 로 친다. 보이지 않는 창의 페이지에는 애니메이션 프레임이 오지 않으므로, 창을 `DOMContentLoaded` 때에야 보이면 120Hz 화면에서도 60 으로 잡힐 수 있다. 엔진의 오류 화면은 호스트의 문서가 아니어서 shim 이 돌지 않고, 그래서 이른 보고도 없다.
+  - Android 의 셸은 이른 보고로 가림 화면을 내리지 않는다. 다 읽은 문서의 보고(이른 보고가 아닌 첫 보고)를 기다린다.
+- 이른 보고를 빼면, 문서를 다 읽기 전에는 보내지 않는다. `pagehide` 때도 같다. 셸은 이른 보고가 아닌 첫 보고를 「호스트의 문서가 다 떴다」는 신호로 받는다(Android 는 그때 가림 화면을 내린다). 읽다 만 문서가 그 보고를 보내면 빈 화면이 보이므로, 상태 보고는 언제나 다 읽은 문서에서 나간다.
+- 「다 읽었다」는 것은 `DOMContentLoaded` 를 지났다는 뜻이다. shim 이 들어올 때 `document.readyState` 가 `loading` 이면 그 이벤트를 기다리고, 아니면(이미 읽은 문서에 들어왔다) 처음부터 다 읽은 것으로 친다. 보낼 때의 `readyState` 는 보지 않는다. 읽는 중인 문서를 떠나면(다른 주소로 이동, 뒤로 가기) 엔진이 읽기를 그만두면서 그 값을 곧바로 `complete` 로 바꾸기 때문이다. 그때 `DOMContentLoaded` 는 오지 않는다. Chrome 에서는 본문도 없는 문서가 `complete` 인 채로 `pagehide` 를 맞았고, 다음 문서의 답이 늦으면 그 문서는 그동안 살아 있어서 걸려 있던 평가도 돈다.
+- `DOMContentLoaded` 때는 250ms 를 기다리지 않고 바로 평가해 보낸다. 셸이 이 보고를 받아야 페이지를 보이므로 타이머에 기대지 않는다(아직 보이지 않은 창에서는 엔진이 타이머를 늦출 수 있다). 그때 걸려 있던 평가는 지우지 않는다. 같은 내용이면 아무것도 보내지 않고, 바로 보낸 보고가 실패했으면 그 평가가 다시 보낸다.
+- 이미 읽은 문서에 shim 이 들어왔고 뒤로 미룬 스크립트가 아직 도는 동안(`readyState` 가 `interactive`)에는 `DOMContentLoaded` 전이라도 걸려 있던 평가가 보고를 보낼 수 있다. 그때 화면에 있는 것은 원본 HTML 그대로다. 문서가 시작될 때 들어온 shim 은(셸이 넣는 때가 그때다) `DOMContentLoaded` 전에는 이른 보고 말고는 보내지 않는다. 원본의 스크립트(`app.js` 와 그것이 불러오는 모듈)는 그 이벤트 전에 돌므로, 그것들을 받아 오는 것이 늦으면 첫 보고도 그만큼 늦는다.
+- 첫 보고가 `failed` 여도 다른 단계와 똑같이 보낸다. 원본은 자기 안내(같은 장치, 화면 없음, 화면 기록 권한 없음)를 `failed` 로 띄우고, 문서를 다 읽기 전에 띄울 수도 있다. 그 안내가 사용자에게 보여야 하므로 shim 은 단계를 보고 보고를 미루거나 빼지 않는다.
 - 보고가 실패하면 그 내용을 잊어서, 다음 평가 때 같은 상태라도 다시 보낸다.
 - 뒤로 가기 캐시에서 되살아난 문서(`pageshow` 의 `persisted`)는 같은 상태라도 한 번 다시 보낸다. 셸이 떠날 때 이 Viewer 를 닫힌 것으로 처리했을 수 있기 때문이다.
 - `pagehide` 때는 기다리지 않고 그 순간의 상태를 한 번 더 보낸다. 도착은 보장되지 않는다. shim 은 `opening`, `closed` 를 보내지 않는다. 그 두 단계는 셸이 창을 열고 닫을 때 정한다.
-- `title` 은 `document.title` 이고 비어 있으면 `null` 이다.
+- `title` 은 `document.title` 이고 비어 있으면 `null` 이다. 이른 보고의 `title` 은 언제나 `null` 이다.
 
 ### 스트림 정보
 
@@ -149,7 +160,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - 문서가 뜰 때마다 설정값으로 덮어쓴다. 사용자가 Viewer 의 패널에서 바꾼 것은 그 문서가 떠 있는 동안에만 남는다. 같은 문서에서 본체가 두 번 실행돼도 다시 적지 않는다.
 - 값이 없거나 참·거짓이 아니면 적지 않는다. Android 의 설정에는 `keys` 가 없다(원본이 Android 에서는 바꾸지 않는다).
 - 적지 못해도(저장소를 쓸 수 없는 문서) 나머지 기능은 그대로 돈다.
-- 출처가 다른 문서와 하위 프레임에는 적지 않는다(본체가 돌지 않는다).
+- 출처가 다른 문서, 하위 프레임, HTML 이 아닌 문서에는 적지 않는다(본체가 돌지 않는다).
 
 ### Mac 의 입력 소스 전환 키
 
@@ -211,7 +222,7 @@ Windows 키보드의 Caps Lock 과 한/영 키로는 원격 Mac 의 한/영이 �
 Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. 그래서 호스트의 페이지가 무엇을 보이든 듣는 단축키 하나와, 그 단축키를 알리는 글을 둔다.
 
 - 다음 중 하나라도 해당하면 아무것도 하지 않는다.
-  - 이 문서에서 본체가 돌지 않았다(`window.__tailpilot` 이 없다). 본체가 설정, 출처, 최상위 문서인지를 이미 확인했으므로 다시 보지 않는다. 오류 화면이나 다른 출처의 문서가 여기에 든다.
+  - 이 문서에서 본체가 돌지 않았다(`window.__tailpilot` 이 없다). 본체가 설정, 출처, 최상위 문서인지, HTML 문서인지를 이미 확인했으므로 다시 보지 않는다. 오류 화면, 다른 출처의 문서, HTML 이 아닌 문서가 여기에 든다.
   - 같은 문서에서 이미 실행됐다(`window.__tailpilotFullscreenShortcut` 이 있다).
 - **단축키.** Ctrl+Alt+Enter 다. `Enter` 와 `NumpadEnter` 둘 다 듣는다. 누르면 페이지의 전체 화면 단추와 같은 길로 바꾼다. 전체 화면이면 `document.exitFullscreen()`, 아니면 `document.documentElement.requestFullscreen()` 을 부른다. 본체가 그 호출을 네이티브 창으로 잇고 `fullscreenchange` 를 낸다.
   - 거는 곳: 캡처 단계의 `window` 의 `keydown`·`keyup`. 문서가 시작될 때 붙으므로 원본의 처리기(`#stage` 와 `window`)보다 먼저 듣고, 단축키면 `preventDefault()` 와 `stopImmediatePropagation()` 으로 삼킨다. 원본은 그 키를 보지 못하므로 원격으로 가지 않는다.
@@ -228,7 +239,7 @@ Windows 의 전체 화면 창에는 제목 막대도 닫기 단추도 없다. �
   - 모양은 요소의 `style` 에 `!important` 로 넣는다(`position: fixed`, 위쪽 가운데, `pointer-events: none`, `user-select: none`, `all: initial` 로 페이지의 규칙을 끊는다). 스타일시트를 더하지 않는다. 포인터 입력은 아래의 원격 화면으로 그대로 간다.
   - 붙이고 뗄 때 본체의 `MutationObserver` 가 한 번 돌지만 상태가 같으므로 보고는 나가지 않는다.
 - 원본의 DOM id 는 쓰지 않는다. 원본에 기대는 것은 「키를 DOM 의 `keydown`·`keyup` 으로 받는다」 하나이고, 키 주입과 같은 계약 항목(`viewer.pageApis.stageKeyEvents`)이 지켜본다.
-- 페이지가 죽었거나 호스트의 문서가 뜨지 않았으면 이 스크립트도 돌지 않는다. 그때는 셸이 창을 전체 화면에서 꺼낸다(계약 문서 7절의 「전체 화면에서 나오기」).
+- 페이지가 죽었으면 이 스크립트도 돌지 않는다. 그때는 셸이 창을 전체 화면에서 꺼낸다(계약 문서 7절의 「전체 화면에서 나오기」). 호스트의 문서가 처음부터 뜨지 않은 창은 화면에 나오지 않고, 화면에 나온 창에 호스트의 문서가 아닌 것이 뜨면 셸이 그 창을 닫는다(계약 문서 7절의 「숨긴 채로 만들고, 첫 보고에 보인다」).
 
 ## `window.__tailpilot`
 
@@ -243,7 +254,9 @@ window.__tailpilot = Object.freeze({
 });
 ```
 
-`window` 에 쓰기 금지, 재정의 금지로 둔다. 셸도 이 값을 읽는다. 데스크톱의 셸은 5초마다 `window.__tailpilot ? 1 : 0` 을 실행해 호스트의 문서가 살아 있는지 본다(계약 문서 7절의 「페이지 감시」). 이름을 바꾸면 셸의 `viewer_registry/liveness.rs` 도 같이 고친다.
+`window` 에 쓰기 금지, 재정의 금지로 둔다. 셸도 이 값을 읽는다. 데스크톱의 셸은 5초마다 `window.__tailpilot ? 1 : 0` 을 실행해 호스트의 문서가 살아 있는지 본다(계약 문서 7절의 「페이지 감시」). 이름을 바꾸면 셸의 `PROBE_SCRIPT`(`src-tauri/src/viewer_registry.rs`)도 같이 고친다.
+
+본체가 돌지 않은 문서에는 이 값이 없으므로 그 물음의 답은 `0` 이다. 엔진이 스스로 그린 오류 화면, 다른 출처의 문서, HTML 이 아닌 문서(위 「형태」)가 그렇다. 셸은 호스트의 주소로 문서를 다 불러왔을 때 같은 것을 물어, 답이 `0` 이면 Viewer 가 아닌 것이 뜬 것으로 보고 그 열기를 실패로 처리한다. 사용자에게 그 문서를 보이지 않으려는 것이다.
 
 ## 원본에 기대는 것
 
@@ -277,7 +290,7 @@ window.__tailpilot = Object.freeze({
 
 1. 설정에 `debug: true` 를 넣는다. 콘솔에 `[tailpilot]` 로 시작하는 `console.debug` 줄이 나온다. 브라우저 콘솔에서 Verbose(디버그) 단계를 켜야 보인다.
    - `installed: <기능>` / `skipped: <기능> <오류>`: 기능을 넣었는지, 왜 건너뛰었는지.
-   - `report {...}`: 보낸 상태. `viewer_report failed`: 다리가 거절함.
+   - `report {...}`: 보낸 상태. `viewer_report failed`: 다리가 거절함. `early report {...}` 와 `early viewer_report failed` 는 이른 보고의 같은 두 줄이다.
    - `falling back after <오류>`: 다리나 원래 구현이 실패해 다음 후보로 넘어감.
 2. Viewer 창의 웹 검사기를 연다. 여는 방법은 셸 쪽 설정에 달려 있다. 원본이 `#stage` 의 우클릭 메뉴를 막으므로 화면 위에서는 우클릭으로 열 수 없다.
 3. 콘솔에서 직접 확인한다.
@@ -286,6 +299,9 @@ window.__tailpilot = Object.freeze({
    window.__tailpilot.version;                      // shim 이 들어왔는지
    window.__TAILPILOT_CONFIG__;                     // 셸이 넘긴 설정
    location.origin === __TAILPILOT_CONFIG__.origin; // 출처가 맞는지
+   document.contentType;                            // 'text/html' 이 아니면 본체가 돌지 않는다
+   location.protocol;                               // 'http:' 나 'https:' 가 아니면 본체가 돌지 않는다
+   document.readyState;                             // shim 이 들어올 때 'loading' 이면 이른 보고를 하나 보내고, 상태 보고는 DOMContentLoaded 뒤에 나간다
    window.__tailpilot.key('KeyA', true, 0);         // true 면 #stage 에 전달됨
    window.__tailpilot.key('KeyA', false, 0);
    await navigator.clipboard.readText();            // 네이티브 클립보드 글자
@@ -294,7 +310,7 @@ window.__tailpilot = Object.freeze({
    window.__tailpilotKeyRemap;                      // true 면 key-remap.js 가 들어왔다(Windows, 설정이 켜진 창)
    ```
 
-4. `window.__tailpilot` 이 없으면 위 「형태」의 네 조건을 차례로 본다. 가장 흔한 원인은 출처 불일치다.
+4. `window.__tailpilot` 이 없으면 위 「형태」의 여섯 조건을 차례로 본다. 가장 흔한 원인은 출처 불일치다.
 
 ## 테스트
 
@@ -304,10 +320,12 @@ pnpm vitest run shim
 
 `shim/__tests__/` 의 테스트는 테스트마다 새 jsdom 창을 만들고, 설정과 가짜 `window.__TAURI_INTERNALS__.invoke` 를 넣은 뒤 shim 원문을 그 창 안에서 실행한다(`harness.js`). jsdom 에 없는 `RTCPeerConnection`, Fullscreen API, `navigator.clipboard`, `mediaCapabilities` 는 가짜로 채운다.
 
+jsdom 은 HTML·XML 이 아닌 종류의 문서를 만들지 못하고(만들 때 던진다), 문서를 만들자마자 `readyState` 가 `interactive` 다. 그래서 문서의 종류와 읽는 중인 문서는 `harness.js` 의 `setContentType`, `setReadyState` 로 값만 덮어쓰고, 다 읽은 순간은 `finishParsing` 이 `DOMContentLoaded` 를 직접 내서 만든다. jsdom 은 가짜 시계를 처음 돌릴 때 스스로 `DOMContentLoaded` 를 내므로, `setReadyState` 는 `loading` 으로 둘 때 그 이벤트가 문서에 닿지 않게 막는다. 읽다 말고 떠나는 문서는 `abandonParsing` 이 만든다(`readyState` 를 `complete` 로 바꾸고 `readystatechange` 만 낸다).
+
 | 파일 | 내용 |
 | --- | --- |
-| `guards.test.js` | 출처 확인, 중복 실행, 공개 API, 요소·다리가 없을 때, 원문 제약 |
-| `report.test.js` | 단계 판정, 디바운스, 중복 제거, `pagehide`, `pageshow` |
+| `guards.test.js` | 출처 확인, http(s) 가 아닌 문서(설정의 출처가 그 문서의 `"null"` 과 같아도 아무것도 넣지 않고 보내지 않는다), 문서의 종류(HTML 이 아니면 아무것도 넣지 않고 셸의 물음에 `0` 을 답한다. 읽는 중이어도 이른 보고가 없다), 중복 실행, 공개 API, 요소·다리가 없을 때, 원문 제약 |
+| `report.test.js` | 단계 판정, 디바운스, 중복 제거, 보고마다 실리는 `origin`(`location.origin` 그대로), 읽는 중인 문서(이른 보고 하나: 설치하는 자리에서, 문서마다 한 번, 상태를 싣지 않고, 거절돼도 다시 보내지 않는다. 상태 보고는 없음, 읽다 말고 떠날 때도 없음, `DOMContentLoaded` 때 한 번, `failed` 인 첫 보고), `pagehide`, `pageshow` |
 | `stream.test.js` | `RTCPeerConnection` 감싸기, 스트림 정보 |
 | `clipboard.test.js` | 보안 컨텍스트 유무, 다리 실패 시 되돌리기, `read`/`write` |
 | `fullscreen.test.js` | 요청·해제 흐름, `onNativeFullscreen`, 원래 구현으로 되돌리기 |
@@ -329,6 +347,8 @@ pnpm vitest run shim
 - Mac 의 입력 소스 전환 키는 jsdom 에서만 확인했다(가짜 페이지와, 원본 v2.4.0 의 `web/input.js` 를 그대로 올린 jsdom). WebView2 에서 Caps Lock 과 한/영 키가 어떤 `code`·`key` 로 오는지, 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지는 해 보지 않았다. Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다).
 - 그 키가 켜져 있는 동안 Windows 에서 Mac 으로 Caps Lock 을 보낼 수 없고, 이 PC 의 Caps Lock 표시등은 누를 때마다 바뀐다. Shift, Ctrl, Alt, Windows 키와 같이 누른 Caps Lock 은 아무것도 보내지 않는다.
 - 원본이 「Ctrl / Cmd 바꾸기」의 조건이나 저장 방법을 바꾸면 `key-remap.js` 가 Mac 에 Command+Space 를 보낼 수 있다. `upstream/contract.json` 의 `viewer.keys.*` 가 검증한 태그에서 그것을 붙잡지만, 쓰는 사람의 호스트가 그보다 새 버전이면 TailPilot 을 고쳐 내기 전까지 그럴 수 있다. 그때는 설정에서 이 키를 끈다.
+- HTML 이 아닌 문서를 가려내는 것과 읽는 중에 보고하지 않는 것은 jsdom 에서 값을 덮어쓴 테스트와, 데스크톱 Chrome 한 곳에서만 확인했다. Chrome 에서는 원본 v2.4.0 의 `web/` 을 원본 호스트와 같은 종류(`text/html; charset=utf-8`, `nosniff`)로 내려주고 shim 을 문서가 시작될 때 넣었다. Viewer 문서는 `document.contentType` 이 `text/html` 이었고 첫 보고가 `DOMContentLoaded` 때 한 번 나갔다. 본문을 1.5초 늦게 준 문서는 그동안 보고가 없었고, 그 문서를 읽는 중에 떠났을 때도 없었다. 429 와 JSON 본문은 문서로 떴고(`application/json`) shim 은 아무것도 넣지 않았다. 앱이 실제로 쓰는 엔진(WKWebView, WebView2, Android WebView)에서는 해 보지 않았다. 그 엔진들이 JSON 이나 글자뿐인 답을 문서로 띄우는지 내려받기로 넘기는지, 띄울 때 `document.contentType` 이 무엇인지, 그 문서에 스크립트를 넣기는 하는지, 읽는 중인 문서를 떠날 때 `DOMContentLoaded` 가 오지 않는지는 확인하지 않았다. 호스트가 Viewer 를 `text/html` 이나 `application/xhtml+xml` 이 아닌 종류로 내려주면 그 Viewer 는 열리지 않는다(원본 v2.4.0 의 macOS, Windows, Linux 호스트는 `text/html; charset=utf-8` 로 준다).
+- 이른 보고와 보고의 `origin` 은 jsdom 에서만 확인했다. 앱이 쓰는 엔진에서, 문서가 시작될 때 넣은 스크립트가 도는 그 순간에 다리(`window.__TAURI_INTERNALS__.invoke`)가 이미 있는지, 그때 보낸 호출이 셸에 닿는지는 해 보지 않았다. Tauri 는 자기 스크립트를 셸이 넣는 스크립트보다 먼저 넣으므로(tauri 2.13 의 `manager/webview.rs`) 있을 것으로 본다. 다리가 아직 없으면 이른 보고는 조용히 빠지고, 데스크톱의 창은 예전처럼 `DOMContentLoaded` 의 보고에 보인다(그때는 주사율이 60 으로 잡힐 수 있다). 엔진의 오류 화면에서 `location.protocol` 과 `location.origin` 이 무엇인지도 Chromium 의 알려진 값(`chrome-error:`, `"null"`)으로 적었을 뿐 세 엔진에서 읽어 보지 않았다.
 - 파일은 shim 이 다루지 않는다. 붙여넣기와 끌어 놓기는 원본이 하고, 실제 창에서 해 본 적은 없다(계약 문서 7절의 「파일 보내기」).
 - 실제 TailRemote 호스트에 붙여 본 적은 없다. 창 없는 WKWebView(macOS 27.3)와 헤드리스 Chrome 에서 가짜 페이지로 각 기능이 엔진 위에서 동작하는 것까지만 확인했다.
 

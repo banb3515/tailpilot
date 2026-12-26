@@ -6,14 +6,23 @@
 //   setup=first|seen  처음 실행 안내를 본 적이 있는가
 //   lan=ask|on|off    같은 네트워크 검색 설정
 //   lanResult=ok|denied|unknown  검색을 켰을 때 OS 쪽에서 어떻게 끝나는가
+//   fail=<이름>       어느 장치에 연결하든 호스트의 확인이 이렇게 끝난다 (mock/viewers.ts 의 MOCK_CONNECT_FAILURES)
 //
 // 추가 대화상자에서 실패를 보고 싶을 때 쓰는 입력:
 //   호스트 이름이 `down` 으로 시작    → unreachable
 //   호스트 이름이 `printer` 로 시작  → notTailRemote
 //
+// 연결하지 못했을 때 목록 위에 뜨는 알림을 보고 싶을 때(mock/viewers.ts):
+//   오프라인으로 보이는 장치에 연결                  → 응답 없음(noAnswer)
+//   Tailscale 이 꺼진 상태에서 tailnet 장치에 연결   → Tailscale 꺼짐(tailscaleOff). 예: `?mock=android&ts=vpnOff`
+//   fail=nameNotFound 로 tailnet 장치에 연결         → 주소를 찾지 못함(nameNotFound). 같은 네트워크 장치는 응답 없음이 된다
+//   fail=notTailRemote                              → TailRemote 가 아님(notTailRemote)
+//   fail=pageFailed                                 → 화면을 불러오지 못함(pageFailed)
+// 어느 것이든 줄이 먼저 「연결 중」을 보이고, `open_viewer` 는 거절하지 않는다.
+//
 // 셸이 답을 싣지 않는 거절(`withheld`)은 `?mock=android-opening` 에서 장치를 하나 연 뒤에 볼 수 있다.
-// 그때부터는 Viewer 상태도 오지 않아서, 그 줄이 스스로 보이는 「연결 중」이 계속 남는다(화면을 새로 고치면 풀린다).
-// 포기한 열기가 남긴 「연결 실패」 표시는 `?mock=android-failed` 로 시작하면 바로 볼 수 있다.
+// 호스트가 답한 뒤로는 Viewer 상태도 오지 않아서, 그 줄의 「연결 중」이 계속 남는다(화면을 새로 고치면 풀린다).
+// 포기한 열기가 남긴 「연결 실패」 표시와 알림은 `?mock=android-failed` 로 시작하면 바로 볼 수 있다.
 
 import { COMMANDS, EVENTS } from './backend';
 import type { Backend, CommandArgs, CommandName, EventName, Unlisten } from './backend';
@@ -31,7 +40,7 @@ import { DEFAULT_SCENARIO, MOCK_TAILNET_OK, buildScenario, isScenarioName } from
 import type { MockOverrides, MockScenario, MockScenarioName } from './mock/scenarios';
 import { MockSetup, isLanMode, isLanOutcome } from './mock/setup';
 import { MOCK_PRIMARY_ACCOUNT_ID, MockTailscale, isTailscalePreset } from './mock/tailscale';
-import { MockViewers } from './mock/viewers';
+import { MockViewers, isMockConnectFailure } from './mock/viewers';
 import type { Device, DiscoveryReport, HostDetails, TailnetInfo, TailscaleStatus } from './types';
 
 export { MOCK_SCENARIOS } from './mock/scenarios';
@@ -51,6 +60,7 @@ const LOCAL_HOST_QUERY_KEY = 'host';
 const SETUP_QUERY_KEY = 'setup';
 const LAN_QUERY_KEY = 'lan';
 const LAN_RESULT_QUERY_KEY = 'lanResult';
+const CONNECT_FAILURE_QUERY_KEY = 'fail';
 const SETUP_FIRST_RUN = 'first';
 const SETUP_SEEN = 'seen';
 const DISCOVERY_WAVES = 3;
@@ -94,6 +104,8 @@ class MockBackend implements Backend {
       (state) => this.emit(EVENTS.viewerState, state),
       delay,
       scenario.appInfo.mobile,
+      () => this.tailscale.read(),
+      scenario.connectFailure,
     );
     for (const host of this.hostsById(scenario.connectedViewerIds)) this.viewers.seedConnected(host);
     for (const host of this.hostsById(scenario.failedViewerIds)) this.viewers.seedFailedOpen(host);
@@ -404,8 +416,10 @@ export function overridesFromSearch(search: string): MockOverrides {
   const lanDiscovery = params.get(LAN_QUERY_KEY);
   const lanOutcome = params.get(LAN_RESULT_QUERY_KEY);
   const setup = params.get(SETUP_QUERY_KEY);
+  const connectFailure = params.get(CONNECT_FAILURE_QUERY_KEY);
   return {
     ...(isTailscalePreset(tailscale) ? { tailscale } : {}),
+    ...(isMockConnectFailure(connectFailure) ? { connectFailure } : {}),
     ...(isLocalHostPreset(localHost) ? { localHost } : {}),
     ...(isLanMode(lanDiscovery) ? { lanDiscovery } : {}),
     ...(isLanOutcome(lanOutcome) ? { lanOutcome } : {}),

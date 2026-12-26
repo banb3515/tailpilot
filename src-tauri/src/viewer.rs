@@ -8,8 +8,11 @@ use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Emitter, Manager, Url, Webview};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::connect::OpenRequest;
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::state::AppState;
+#[cfg(mobile)]
+use crate::viewer_registry::OpenStanding;
 use crate::viewer_registry::{ViewerState, hash_origin};
 
 pub const MAIN_LABEL: &str = "main";
@@ -27,8 +30,11 @@ const VIEWER_PERMISSIONS: [&str; 5] = [
 const MAX_DISPLAY_ID_LEN: usize = 128;
 
 /// 네이티브 쪽이 전체 화면이라고 shim 에 알리는 스크립트. 새로 뜬 문서는 전체 화면이 아니라고 알고
-/// 시작하므로, 전체 화면인 채로 페이지가 뜨면(데스크톱에서 처음부터 전체 화면으로 연 창의 첫 문서,
-/// 새로 고침, 인증 뒤 이동) 이것으로 알려 준다. shim 은 이미 아는 상태면 아무것도 하지 않는다.
+/// 시작하므로, 이미 전체 화면인 창(모바일은 시스템 막대를 숨긴 화면)에 문서가 다시 뜨면(새로 고침, 인증 뒤
+/// 이동) 이것으로 알려 준다. shim 은 이미 아는 상태면 아무것도 하지 않는다.
+///
+/// 설정에 따라 전체 화면으로 여는 데스크톱 창의 첫 문서에는 쓰지 않는다. 그 창은 숨은 채로 만들어져 아직 전체
+/// 화면이 아니고, 화면에 보이면서 전체 화면으로 바꿀 때 페이지에 알린다(`desktop::first_report`).
 const ANNOUNCE_FULLSCREEN: &str =
     "window.__tailpilot && window.__tailpilot.onNativeFullscreen(true);";
 
@@ -67,6 +73,34 @@ pub fn emit_state(app: &AppHandle, state: &ViewerState) {
     }
     if let Err(err) = app.emit_to(MAIN_LABEL, EVENT_VIEWER_STATE, state) {
         log::debug!("Viewer 상태 전달 실패: {err}");
+    }
+}
+
+/// 장치의 상태를 첫 화면에 알린다. 기록의 잠금을 쥔 채로 부르지 않는다([`tell_until_current`]).
+pub fn tell_state(app: &AppHandle, told: &ViewerState) {
+    tell_until_current(&app.state::<AppState>(), told, |state| {
+        emit_state(app, state)
+    });
+}
+
+/// 장치의 상태를 `emit` 으로 알리고, 그사이 기록이 바뀌었으면 지금 상태를 이어서 알린다.
+///
+/// 기록을 바꾸는 일과 알리는 일은 한 잠금 안에 있지 않다. 다른 스레드가 그 틈에 기록을 바꾸고 먼저 알리면,
+/// 여기서 알리는 낡은 상태가 마지막이 된다. 그 뒤로는 알릴 일이 없어서 첫 화면의 줄이 「연결 중」에, 또는 이미
+/// 지워진 실패 기록의 안내에 멈춘다. 방금 알린 것이 지금 상태일 때까지 되풀이한다. 고쳐 알리는 사이에도 또 바뀔
+/// 수 있다. 창 쪽과 shim 의 보고(`bridge.rs`), 연결의 길목(`connect.rs`)이 모두 이것으로 알린다.
+pub fn tell_until_current(state: &AppState, told: &ViewerState, emit: impl Fn(&ViewerState)) {
+    let mut told = told.clone();
+    loop {
+        emit(&told);
+        let now = state
+            .viewers()
+            .aggregate(&told.id)
+            .unwrap_or_else(|| ViewerState::closed(&told.id));
+        if now == told {
+            return;
+        }
+        told = now;
     }
 }
 
@@ -131,6 +165,93 @@ pub fn caller_origin(webview: &Webview) -> CommandResult<String> {
     Ok(origin)
 }
 
+/// `stated`(문서가 스스로 밝힌 `location.origin`)가 `registered`(그 WebView 의 열기에 등록된 출처)와 같은 출처인가.
+///
+/// 글이 아니라 출처로 견준다. 셸은 포트를 늘 적고(`:443`) `location.origin` 은 기본 포트를 적지 않는다. 엔진이
+/// 스스로 그린 문서의 출처는 「null」이라 주소로 읽히지 않고, 밝히지 않은 것과 함께 다른 출처로 친다.
+pub fn is_same_origin(registered: &str, stated: Option<&str>) -> bool {
+    stated
+        .and_then(|stated| Url::parse(stated).ok())
+        .is_some_and(|stated| is_page_of(Some(registered), &stated))
+}
+
+/// 이동할 것이 없는 열기면 그 자리에서 끝내고 `true` 를 돌려준다(`connect::Shell::settle_in_place`).
+///
+/// 그 장치(모니터를 골랐으면 그 모니터)의 창이 이미 있고 쓸 토큰이 없을 때다. 있는 창을 다루면 끝이라 호스트가
+/// 지금 답하는지는 묻지 않는다. 토큰이 있으면 열려 있는 창도 토큰 주소로 이동하므로 확인부터 한다.
+#[cfg(desktop)]
+pub fn settle_in_place(
+    app: &AppHandle,
+    request: &OpenRequest,
+    has_token: bool,
+) -> CommandResult<bool> {
+    if has_token {
+        return Ok(false);
+    }
+    let display_id = request.display_id.as_deref();
+    let url = start_url(&request.addr, display_id, None)?;
+    let wanted_path = display_id.map(|_| url.path().to_string());
+    let origin = request.addr.origin();
+    if desktop::existing_window(app, &origin, wanted_path.as_deref()).is_none() {
+        return Ok(false);
+    }
+    // 있는 창을 어떻게 할지(앞으로 가져온다)는 여는 쪽이 정한다.
+    //
+    // 위에서 본 창이 이 사이에 닫혔으면 여는 쪽은 창을 새로 만든다. 그 창은 호스트가 답하는지 확인하지 않고
+    // 만들어지지만 숨은 채로 시작하므로, 호스트가 답하지 않아도 엔진의 화면이 보이지 않는다. 그 페이지가 보고하지
+    // 않으면 창은 없어지고 목록 화면이 알린다. 그 틈을 막으려면 여는 쪽을 둘로 나눠야 해서 그대로 둔다.
+    desktop::open(app, &request.addr, &request.title, display_id, None)?;
+    Ok(true)
+}
+
+/// 이동할 것이 없는 열기면 `true` 를 돌려준다(`connect::Shell::settle_in_place`).
+///
+/// `main` 이 이미 그 장치로 가 있으면(가는 중 포함) 더 할 일이 없다. 다시 보내면 같은 열기를 처음부터 다시 시작한다.
+/// 목록 화면으로 돌아가는 중이면 거절한다. 그 화면이 뜨기 전에는 호스트가 답해도 열 수 없다.
+#[cfg(mobile)]
+pub fn settle_in_place(
+    app: &AppHandle,
+    request: &OpenRequest,
+    _has_token: bool,
+) -> CommandResult<bool> {
+    let origin = request.addr.origin();
+    let standing = app
+        .state::<AppState>()
+        .viewers()
+        .open_standing(MAIN_LABEL, &origin);
+    match standing {
+        OpenStanding::Returning => Err(CommandError::new(
+            ErrorCode::Withheld,
+            mobile::RETURNING_HOME,
+        )),
+        OpenStanding::AlreadyThere => Ok(true),
+        OpenStanding::Elsewhere => Ok(false),
+    }
+}
+
+/// 페이지 로드가 끝났다는 알림(`on_page_load` 의 `Finished`)을 받는다. 그 주소가 이 WebView 에 등록된 호스트의
+/// 페이지일 때만 플랫폼 쪽([`page_finished`])에 넘긴다.
+///
+/// 엔진은 빈 문서나 다른 출처의 주소로도 끝 알림을 보낸다. 주소가 그 호스트의 것이 아니면 호스트의 문서가 떴는지
+/// 물을 까닭이 없다. 알림은 화면(UI) 스레드에서 온다.
+pub fn host_page_finished(webview: &Webview, url: &Url) {
+    let registered = webview
+        .state::<AppState>()
+        .viewers()
+        .origin_of(webview.label())
+        .map(str::to_string);
+    if is_page_of(registered.as_deref(), url) {
+        page_finished(webview);
+    }
+}
+
+/// `url` 이 `registered`(그 WebView 에 등록된 호스트의 출처)의 페이지인가.
+fn is_page_of(registered: Option<&str>, url: &Url) -> bool {
+    registered
+        .and_then(|origin| Url::parse(origin).ok())
+        .is_some_and(|origin| origin.origin() == url.origin())
+}
+
 #[cfg(desktop)]
 mod desktop;
 
@@ -148,11 +269,14 @@ mod mobile;
 #[cfg(windows)]
 pub use desktop::leave_fullscreen_everywhere;
 #[cfg(desktop)]
-pub use desktop::{close, exit, is_focused, leave_fullscreen, open, set_fullscreen};
+pub use desktop::{
+    close, exit, first_report, is_focused, leave_fullscreen, open, page_finished, set_fullscreen,
+};
 #[cfg(mobile)]
 pub use mobile::{
-    allow_main_navigation, announce_fullscreen, close, exit, forget_viewer, is_focused,
-    main_shows_host, note_host_document, open, set_fullscreen,
+    allow_main_navigation, announce_fullscreen, cancel_open, close, exit, first_report,
+    forget_viewer, is_focused, main_shows_host, note_host_document, open, page_finished,
+    set_fullscreen, uncover_launcher,
 };
 #[cfg(mobile)]
 pub use single_webview::home_origins;
@@ -184,6 +308,115 @@ mod tests {
             let target = Url::parse(other).expect("주소");
             assert!(!is_web_address(&target), "{other}");
         }
+    }
+
+    #[test]
+    fn finished_load_counts_only_when_it_is_a_page_of_the_registered_host() {
+        const DESK: &str = "https://desk.tail1234.ts.net:7443";
+        let url = |text: &str| Url::parse(text).expect("주소");
+
+        for page in ["/", "/display/1", "/t/ABC123", "/?x=1#y"] {
+            let finished = url(DESK).join(page).expect("경로");
+            assert!(is_page_of(Some(DESK), &finished), "{finished}");
+        }
+        // 다른 출처, 빈 문서, 엔진이 스스로 띄운 화면의 주소는 그 호스트의 페이지가 아니다.
+        // 이런 로드가 끝난 것을 보고 호스트의 문서가 떴는지 물으면 안 된다.
+        for other in [
+            "http://desk.tail1234.ts.net:7443/",
+            "https://desk.tail1234.ts.net/",
+            "http://192.168.0.10:7444/",
+            "http://tauri.localhost/index.html",
+            "about:blank",
+            "chrome-error://chromewebdata/",
+            "data:text/html,<p>x</p>",
+        ] {
+            assert!(!is_page_of(Some(DESK), &url(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn finished_load_in_a_webview_that_holds_no_host_is_ignored() {
+        const DESK: &str = "https://desk.tail1234.ts.net:7443";
+        let finished = Url::parse(DESK).expect("주소");
+
+        // 목록 화면으로 돌아와 등록이 지워진 뒤에 늦게 온 알림이다.
+        assert!(!is_page_of(None, &finished));
+        // 등록된 글이 주소로 읽히지 않으면 견줄 출처가 없다.
+        assert!(!is_page_of(Some("desk"), &finished));
+    }
+
+    #[test]
+    fn origin_stated_by_a_document_is_compared_as_an_origin_not_as_text() {
+        const DEFAULT_PORT: &str = "https://desk.tail1234.ts.net:443";
+        const PLAIN: &str = "http://192.168.0.10:80";
+
+        // 기본 포트는 적든 빼든 같은 출처다.
+        for stated in [DEFAULT_PORT, "https://desk.tail1234.ts.net"] {
+            assert!(is_same_origin(DEFAULT_PORT, Some(stated)), "{stated}");
+        }
+        assert!(is_same_origin(PLAIN, Some("http://192.168.0.10")));
+
+        for other in [
+            Some("http://desk.tail1234.ts.net"),
+            Some("https://desk.tail1234.ts.net:7443"),
+            Some("https://laptop.tail1234.ts.net"),
+            Some("desk.tail1234.ts.net"),
+            Some("null"),
+            Some(""),
+            None,
+        ] {
+            assert!(!is_same_origin(DEFAULT_PORT, other), "{other:?}");
+        }
+        // 출처가 없는 주소끼리는 글이 같아도 같은 출처가 아니다.
+        assert!(!is_same_origin("about:blank", Some("about:blank")));
+    }
+
+    #[test]
+    fn page_of_every_kind_of_address_passes_the_origin_check() {
+        // 사용자가 적는 주소와, 그 주소로 뜬 문서의 `location.origin`. 뒤의 것은 브라우저의 규칙(WHATWG URL)대로
+        // 적은 글이다. 여기서 하나라도 걸리면 멀쩡한 창이 20초 동안 숨어 있다가 실패로 끝난다.
+        for (typed, stated) in [
+            (
+                "https://Desk.Tail1234.ts.net:443",
+                "https://desk.tail1234.ts.net",
+            ),
+            (
+                "https://desk.tail1234.ts.net.",
+                "https://desk.tail1234.ts.net:7443",
+            ),
+            ("http://192.168.0.10", "http://192.168.0.10:7444"),
+            ("http://192.168.0.10:80", "http://192.168.0.10"),
+            ("http://192.168.0.10:443", "http://192.168.0.10:443"),
+            ("http://DESK.local:7444", "http://desk.local:7444"),
+            ("http://[::1]:7444", "http://[::1]:7444"),
+            ("http://[FE80:0:0:0:0:0:0:1]:80", "http://[fe80::1]"),
+            (
+                "http://[::ffff:192.168.0.10]:7444",
+                "http://[::ffff:c0a8:a]:7444",
+            ),
+        ] {
+            let registered = address(typed).origin();
+
+            assert!(is_same_origin(&registered, Some(stated)), "{typed}");
+            // 토큰 주소도 같은 출처에서 뜬다.
+            let opened = start_url(&address(typed), None, Some("ABC123")).expect("주소");
+            assert!(is_page_of(Some(&registered), &opened), "{typed}");
+        }
+    }
+
+    #[test]
+    fn state_reported_by_a_page_is_told_the_way_that_never_ends_on_a_stale_one() {
+        // 보고를 반영한 뒤 알리기 전에 다른 스레드가 그 창을 실패로 끝낼 수 있다. 낡은 상태가 마지막이면 그 줄이
+        // 「연결 중」에 멈춘다. 명령은 WebView 없이 부를 수 없어서 알리는 줄이 그대로 있는지를 본다.
+        const BRIDGE: &str = include_str!("bridge.rs");
+        let command = BRIDGE
+            .split_once("pub fn viewer_report(")
+            .and_then(|(_, rest)| rest.split_once("\n}"))
+            .map(|(body, _)| body)
+            .expect("viewer_report");
+
+        assert!(command.contains("viewer::tell_state("));
+        assert!(!command.contains("emit_state("));
     }
 
     #[test]

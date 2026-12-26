@@ -24,9 +24,9 @@ type Props = {
   viewer: ViewerState | null;
   /** 방금 추가한 장치라서 잠깐 눈에 띄게 한다. */
   isHighlighted?: boolean;
-  /** 창이 하나뿐인 모바일인가. `failed` 만 남은 줄의 버튼과 메뉴가 달라진다. */
+  /** 창이 하나뿐인 모바일인가. 까닭 없이 `failed` 만 남은 줄의 버튼과 메뉴가 달라진다. */
   isMobile: boolean;
-  /** 「연결」을 누른 뒤 호스트의 페이지를 기다리는 중인가. 모바일에서만 참이 된다. */
+  /** 이 줄이 목록 화면이 스스로 지은 「연결 중」을 보이는 중인가. 셸이 알려 준 Viewer 는 아직 없다. 모바일에서만 참이 된다. */
   isPending: boolean;
   actions: DeviceActions;
 };
@@ -53,8 +53,9 @@ function buildMenu(t: Translate, { device, viewer, isMobile, isPending, actions 
     { id: 'copy', label: t('menu.copyAddress'), onSelect: () => actions.onCopyAddress(device) },
   );
   // 기다리는 동안의 「연결 중」은 목록 화면이 스스로 보이는 것이다. 셸이 알려 준 Viewer 가 없으니 끊을 것도 없다.
+  // 셸이 호스트를 확인하는 중이라고 알려 온 뒤로는 그 확인을 여기서 그만둘 수 있다.
   if (viewer && !isPending) {
-    // 모바일의 `failed` 는 끊을 연결이 아니라 지울 표시다.
+    // 창 없이 남은 `failed` 는 끊을 연결이 아니라 지울 표시다.
     const label = isFailedMark(viewer, isMobile) ? t('menu.clearFailure') : t('menu.disconnect');
     items.push({ id: 'disconnect', label, onSelect: () => actions.onDisconnect(device) });
   }
@@ -73,7 +74,10 @@ function focusSiblingRow(current: HTMLElement, step: number): void {
 export function DeviceRow(props: Props) {
   const { device, viewer, actions, isMobile, isPending, isHighlighted = false } = props;
   const { t } = useI18n();
-  const showsWindow = rowAction(viewer, { isMobile, isPending }) === 'showWindow';
+  const action = rowAction(viewer, { isMobile, isPending });
+  const showsWindow = action === 'showWindow';
+  // 누른 연결을 기다리는 중이다. 셸이 호스트를 확인하는 동안과, 모바일에서 호스트의 페이지를 기다리는 동안이다.
+  const isConnecting = action === 'connecting';
   const isReachable = device.status === 'online' || device.status === 'needsPairing';
   const actionLabel = showsWindow ? t('device.showWindow') : t('device.connect');
   const actionName = t(showsWindow ? 'device.showWindowOf' : 'device.connectTo', { name: device.name });
@@ -82,12 +86,17 @@ export function DeviceRow(props: Props) {
   // 형식으로는 항상 있는 키지만, 셸이 이 빌드가 모르는 OS 값을 보내면 없다. 그때는 OS 표시를 뺀다.
   const osKey: MessageKey | undefined = device.os ? OS_KEYS[device.os] : undefined;
 
+  /** 기다리는 동안에는 버튼도, Enter 도, 두 번 누르기도 다시 보내지 않는다. */
+  const connect = () => {
+    if (!isConnecting) actions.onConnect(device);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
     // 줄 안의 버튼이나 메뉴에서 올라온 키는 그쪽이 처리한다.
     if (event.target !== event.currentTarget) return;
     if (event.key === 'Enter') {
       event.preventDefault();
-      actions.onConnect(device);
+      connect();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       focusSiblingRow(event.currentTarget, event.key === 'ArrowDown' ? 1 : -1);
@@ -96,7 +105,7 @@ export function DeviceRow(props: Props) {
 
   const handleDoubleClick = (event: MouseEvent<HTMLLIElement>) => {
     if (event.target instanceof Element && event.target.closest('button, [role="menu"]')) return;
-    actions.onConnect(device);
+    connect();
   };
 
   return (
@@ -123,16 +132,17 @@ export function DeviceRow(props: Props) {
       <DeviceMeta device={device} viewer={viewer} />
       <div className="device__actions">
         {/*
-          기다리는 동안에는 눌러도 다시 보내지 않는다. 막는 곳은 `useOpenViewer` 하나다(Enter, 두 번 누르기, 대화상자도 거기를 지난다).
-          진행 중이라는 것은 상태 줄의 「연결 중」과 한 번의 알림(aria-live)이 전한다. aria-busy 는 두지 않는다.
+          기다리는 동안에는 눌러도 다시 보내지 않는다. 버튼, Enter, 두 번 누르기는 이 줄에서 막는다.
+          모니터를 고르는 대화상자를 거쳐 온 것은 모바일에서는 `useOpenViewer` 가 막고, 데스크톱에서는 셸이 같은 열기로 치고 버린다.
+          진행 중이라는 것은 상태 줄의 「연결 중」이 전한다(모바일에서는 한 번의 알림도). aria-busy 는 두지 않는다.
           줄에 두면 화면 읽기 프로그램이 그 줄을 가릴 수 있고, 버튼에 두면 글자가 「연결」 그대로인데도 흐려지지 않는다(base.css).
         */}
         <button
           type="button"
           className={actionClass}
           aria-label={actionName}
-          aria-disabled={isPending || undefined}
-          onClick={() => actions.onConnect(device)}
+          aria-disabled={isConnecting || undefined}
+          onClick={connect}
         >
           {actionLabel}
         </button>
