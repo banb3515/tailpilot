@@ -200,6 +200,32 @@ fn check_clipboard_write(focused: bool, text: &str) -> CommandResult<()> {
     Ok(())
 }
 
+/// 페이지에 줄 클립보드 글. 파일을 복사해 둔 클립보드에는 글이 없는 것으로 친다.
+///
+/// macOS 의 Finder 는 파일을 복사할 때 그 이름을 글로도 넣는다. 그것을 내주면 원본 Viewer 가 파일 이름을 원격
+/// 클립보드에 넣어, 바로 앞에 붙여넣기로 올려 둔 파일을 밀어낸다.
+fn clipboard_text(holds_files: bool, read: impl FnOnce() -> String) -> String {
+    if holds_files { String::new() } else { read() }
+}
+
+/// 이 기기의 클립보드에 복사한 파일이 있는가.
+#[cfg(target_os = "macos")]
+fn clipboard_holds_files() -> bool {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
+
+    // SAFETY: AppKit 이 앱이 끝날 때까지 두는 상수다.
+    let file_url = unsafe { NSPasteboardTypeFileURL };
+    NSPasteboard::generalPasteboard()
+        .types()
+        .is_some_and(|types| types.containsObject(file_url))
+}
+
+/// Windows 의 탐색기와 다른 OS 는 복사한 파일에 글을 붙이지 않아 읽을 글이 원래 없다.
+#[cfg(not(target_os = "macos"))]
+fn clipboard_holds_files() -> bool {
+    false
+}
+
 /// 이 기기의 클립보드 글을 Viewer 에 준다. 창이 앞에 있을 때만 허용한다([`require_focus`]).
 #[tauri::command]
 pub fn viewer_clipboard_read(webview: Webview) -> CommandResult<String> {
@@ -207,9 +233,11 @@ pub fn viewer_clipboard_read(webview: Webview) -> CommandResult<String> {
     require_focus(viewer::is_focused(&webview), ClipboardAccess::Read)?;
     // 클립보드가 비었거나 글이 아닐 때도 읽기는 실패로 온다. 흔한 일이므로 빈 글로 돌려준다.
     // 여기서 거절하면 Viewer 가 붙여넣기 안내를 띄우는데, 빈 클립보드에는 맞지 않는 안내다.
-    Ok(webview.clipboard().read_text().unwrap_or_else(|err| {
-        log::debug!("클립보드에 읽을 글이 없음: {err}");
-        String::new()
+    Ok(clipboard_text(clipboard_holds_files(), || {
+        webview.clipboard().read_text().unwrap_or_else(|err| {
+            log::debug!("클립보드에 읽을 글이 없음: {err}");
+            String::new()
+        })
     }))
 }
 
@@ -429,6 +457,17 @@ mod tests {
         assert_eq!(read.code, ErrorCode::NotFound);
         assert_eq!(write.code, read.code, "쓰기도 읽기와 같은 종류로 거절한다");
         assert_ne!(write.message, read.message);
+    }
+
+    #[test]
+    fn copied_file_gives_the_page_no_text() {
+        let text = clipboard_text(true, || "report.pdf".to_string());
+        assert_eq!(text, "", "파일 이름을 글로 내주지 않는다");
+    }
+
+    #[test]
+    fn copied_text_is_given_to_the_page_as_it_is() {
+        assert_eq!(clipboard_text(false, || "copied".to_string()), "copied");
     }
 
     #[test]

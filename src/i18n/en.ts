@@ -295,7 +295,7 @@ export const en = {
   // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 에서 보인다
   'setup.swapCtrlCmd.title': 'Swap Ctrl and Cmd',
   'setup.swapCtrlCmd.hint':
-    'Keep using your own shortcuts between a Mac and Windows or Linux. ⌘V on a Mac is sent as Ctrl+V, and Ctrl+V on Windows is sent as ⌘V.\nApplies to windows you open from now on.',
+    'Keep using your own shortcuts between a Mac and Windows or Linux. ⌘V on a Mac is sent as Ctrl+V, and Ctrl+V on Windows is sent as ⌘V.\nIt has to be on to send a copied file by pasting it.\nApplies to windows you open from now on.',
   'setup.swapCtrlCmd.changeFailed': 'Could not change the shortcut setting.',
   'setup.inputSourceKey.title': 'Switch the Mac’s input language with Caps Lock',
   'setup.inputSourceKey.hint':

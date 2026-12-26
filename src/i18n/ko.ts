@@ -291,7 +291,7 @@ export const ko: Messages = {
   // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 에서 보인다
   'setup.swapCtrlCmd.title': 'Ctrl 과 Cmd 맞바꾸기',
   'setup.swapCtrlCmd.hint':
-    'Mac 과 Windows·Linux 사이를 조종할 때 쓰던 단축키를 그대로 씁니다. Mac 의 ⌘V 는 Ctrl+V 로, Windows 의 Ctrl+V 는 ⌘V 로 나갑니다.\n다음에 여는 창부터 적용됩니다.',
+    'Mac 과 Windows·Linux 사이를 조종할 때 쓰던 단축키를 그대로 씁니다. Mac 의 ⌘V 는 Ctrl+V 로, Windows 의 Ctrl+V 는 ⌘V 로 나갑니다.\n복사한 파일을 붙여넣기로 보내려면 켜져 있어야 합니다.\n다음에 여는 창부터 적용됩니다.',
   'setup.swapCtrlCmd.changeFailed': '단축키 설정을 바꾸지 못했습니다.',
   'setup.inputSourceKey.title': 'Caps Lock 으로 Mac 의 한/영 전환',
   'setup.inputSourceKey.hint':

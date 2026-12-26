@@ -47,6 +47,7 @@ const SWAP: SwitchCase = {
   name: 'Ctrl 과 Cmd 맞바꾸기',
   hint:
     'Mac 과 Windows·Linux 사이를 조종할 때 쓰던 단축키를 그대로 씁니다. Mac 의 ⌘V 는 Ctrl+V 로, Windows 의 Ctrl+V 는 ⌘V 로 나갑니다. ' +
+    '복사한 파일을 붙여넣기로 보내려면 켜져 있어야 합니다. ' +
     '다음에 여는 창부터 적용됩니다.',
   failed: /^단축키 설정을 바꾸지 못했습니다\. 자세히: settings\.json is read-only$/,
 };
@@ -336,6 +337,7 @@ describe('where the key settings are shown', () => {
 
     expect(switchOf(dialog, 'Swap Ctrl and Cmd')).toHaveAccessibleDescription(
       'Keep using your own shortcuts between a Mac and Windows or Linux. ⌘V on a Mac is sent as Ctrl+V, and Ctrl+V on Windows is sent as ⌘V. ' +
+        'It has to be on to send a copied file by pasting it. ' +
         'Applies to windows you open from now on.',
     );
     expect(switchOf(dialog, 'Switch the Mac’s input language with Caps Lock')).toHaveAccessibleDescription(
