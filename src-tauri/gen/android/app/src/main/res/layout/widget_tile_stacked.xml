@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  장치 타일(쌓는 것, TileStyle.STACKED): 160dp 쯤부터의 높은 타일. 장치가 하나뿐인 긴 위젯에서 머리글 아래를 다 쓰는
+  타일이 그렇다. 큰 OS 그림 아래에 이름(두 줄까지)과 OS 이름을 가운데로 쌓는다. 가로로 놓으면 그림과 글이 타일에 견주어
+  작아 비어 보인다. 높이는 widget_tile 과 같은 방식이다.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_tile"
+    style="@style/Widget.tailpilot.Tile"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:minHeight="@dimen/widget_tile_height"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry">
+
+    <ImageView
+        android:id="@+id/widget_tile_os"
+        style="@style/Widget.tailpilot.Badge.Stacked" />
+
+    <TextView
+        android:id="@+id/widget_tile_name"
+        style="@style/Widget.tailpilot.Text.Name"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textSize="20sp" />
+
+    <TextView
+        android:id="@+id/widget_tile_os_name"
+        style="@style/Widget.tailpilot.Text.Secondary"
+        android:layout_marginTop="3dp"
+        android:textSize="14sp" />
+</LinearLayout>

@@ -17,7 +17,7 @@ internal object WidgetPanel {
     val isNarrow = sizeClass == WidgetSizeClass.SMALL
     if (isNarrow) showNarrowHeader(context, views, scene, plan) else showWideHeader(context, views, scene, plan)
     when (val body = scene.body) {
-      is WidgetBody.Devices -> showTiles(context, views, plan)
+      is WidgetBody.Devices -> showTiles(context, views, plan, size)
       is WidgetBody.Notice -> showNotice(context, views, scene.header, body.notice, plan, isNarrow)
     }
     return views
@@ -67,19 +67,40 @@ internal object WidgetPanel {
   }
 
   /**
-   * 장치의 타일. 한 열이면 목록이, 두 열이면 격자가 그린다. 타일은 목록 서비스([WidgetRowsService])가 대 준다.
-   * 목록의 높이를 온전한 줄 수에 맞춘다: 남는 높이를 위아래 여백으로 돌려, 잘린 타일이 보이지 않게 한다. 목록은 그대로 굴러간다.
+   * 장치의 타일. 한 열이면 목록이, 두 열이면 격자가 그린다. 타일은 목록 서비스([WidgetRowsService])가 대 주고,
+   * 모양과 높이는 주소로 알린다([PanelPlan.look]). 보이는 줄들이 머리글 아래의 높이를 나눠 가지므로 여백으로 갈 것은
+   * 나누고 남은 몇 dp 뿐이다. 목록의 높이는 그 줄들에 꼭 맞춘다([WidgetPlans.bodyPadding]). 잘린 타일이 보이지 않고,
+   * 굴릴 것이 없는 목록이 굴러가지 않는다. 장치가 더 있으면 목록은 그대로 굴러간다.
    */
   @Suppress("DEPRECATION") // `RemoteViewsService` 를 쓰는 길은 Android 15 에서 낡은 것으로 표시됐지만 모든 버전에서 같게 돈다.
-  private fun showTiles(context: Context, views: RemoteViews, plan: PanelPlan) {
-    val shown = if (plan.columns == 2) R.id.widget_grid else R.id.widget_list
-    val hidden = if (plan.columns == 2) R.id.widget_list else R.id.widget_grid
+  private fun showTiles(context: Context, views: RemoteViews, plan: PanelPlan, size: WidgetSize) {
+    val shown = if (plan.isGrid) R.id.widget_grid else R.id.widget_list
+    val hidden = if (plan.isGrid) R.id.widget_list else R.id.widget_grid
     views.setViewVisibility(R.id.widget_notice, View.GONE)
     views.setViewVisibility(hidden, View.GONE)
     views.setViewVisibility(shown, View.VISIBLE)
-    views.setRemoteAdapter(shown, WidgetIntents.tiles(context, TileLook(plan.tile, plan.nameLines)))
+    views.setRemoteAdapter(shown, WidgetIntents.tiles(context, plan.look))
     views.setPendingIntentTemplate(shown, WidgetIntents.connectTemplate(context))
-    padBody(context, views, plan.topSlackDp, plan.slackDp - plan.topSlackDp)
+    padBody(context, views, WidgetPlans.bodyPadding(plan, size, pixelsOf(context)))
+  }
+
+  /**
+   * 레이아웃의 치수를 시스템이 넣는 px 그대로 읽는다. 머리글의 높이와 여백, `ListView` 의 타일 사이(`dividerHeight`)는
+   * 반올림한 값(`getDimensionPixelSize`)이고, `GridView` 의 줄 사이(`verticalSpacing`)는 버린 값
+   * (`getDimensionPixelOffset`)이다. Android 14 의 프레임워크 코드에서 두 뷰의 생성자가 부르는 것을 확인했고,
+   * 그 프레임워크로 그려 잰 목록의 높이와도 맞았다. 다른 버전의 것은 읽지 않았다.
+   */
+  private fun pixelsOf(context: Context): PanelPixels {
+    val resources = context.resources
+    return PanelPixels(
+      density = resources.displayMetrics.density,
+      headPx =
+        resources.getDimensionPixelSize(R.dimen.widget_panel_top) +
+          resources.getDimensionPixelSize(R.dimen.widget_header_height),
+      bodyTopPx = resources.getDimensionPixelSize(R.dimen.widget_body_top),
+      listGapPx = resources.getDimensionPixelSize(R.dimen.widget_tile_gap),
+      gridGapPx = resources.getDimensionPixelOffset(R.dimen.widget_tile_gap),
+    )
   }
 
   /**
@@ -110,7 +131,7 @@ internal object WidgetPanel {
     views.setViewVisibility(R.id.widget_notice_hint, WidgetChrome.visibleIf(plan.showsNoticeHint))
     views.setViewVisibility(R.id.widget_notice_button, WidgetChrome.visibleIf(action != null))
     views.setContentDescription(R.id.widget_notice, context.getString(R.string.widget_two_sentences, title, spoken))
-    padBody(context, views, extraTopDp = 0, extraBottomDp = 0)
+    padBody(context, views, noticePadding(context))
     if (action == null) {
       views.setOnClickPendingIntent(R.id.widget_notice, WidgetIntents.openApp(context))
       return
@@ -119,13 +140,16 @@ internal object WidgetPanel {
     views.setOnClickPendingIntent(R.id.widget_notice, WidgetIntents.askTailscale(context))
   }
 
-  /** 머리글 아래 자리의 여백. 기본값(레이아웃과 같은 치수)에 남는 높이를 더한다. */
-  private fun padBody(context: Context, views: RemoteViews, extraTopDp: Int, extraBottomDp: Int) {
-    val resources = context.resources
-    val density = resources.displayMetrics.density
-    val side = resources.getDimensionPixelSize(R.dimen.widget_side)
-    val top = resources.getDimensionPixelSize(R.dimen.widget_body_top) + (extraTopDp * density).toInt()
-    val bottom = resources.getDimensionPixelSize(R.dimen.widget_panel_bottom) + (extraBottomDp * density).toInt()
-    views.setViewPadding(R.id.widget_body, side, top, side, bottom)
+  /** 안내가 있는 자리의 위아래 여백: 레이아웃에 적힌 치수 그대로다. */
+  private fun noticePadding(context: Context): BodyPadding =
+    BodyPadding(
+      topPx = context.resources.getDimensionPixelSize(R.dimen.widget_body_top),
+      bottomPx = context.resources.getDimensionPixelSize(R.dimen.widget_panel_bottom),
+    )
+
+  /** 머리글 아래 자리의 여백을 넣는다. 양옆은 레이아웃과 같은 치수다. */
+  private fun padBody(context: Context, views: RemoteViews, padding: BodyPadding) {
+    val side = context.resources.getDimensionPixelSize(R.dimen.widget_side)
+    views.setViewPadding(R.id.widget_body, side, padding.topPx, side, padding.bottomPx)
   }
 }

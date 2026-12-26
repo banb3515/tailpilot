@@ -51,6 +51,54 @@ class WidgetVpnRulesTest {
   }
 
   @Test
+  fun everyDecisionAboutTheWatchHasItsOwnOutcome() {
+    assertEquals(VpnWatchOutcome.ARMED, WidgetVpnRules.watchOutcome(placedWidgets = 1, vpnVisible = false))
+    assertEquals(VpnWatchOutcome.KEPT_OFF_VPN_UP, WidgetVpnRules.watchOutcome(placedWidgets = 1, vpnVisible = true))
+    assertEquals(VpnWatchOutcome.KEPT_OFF_UNREADABLE, WidgetVpnRules.watchOutcome(placedWidgets = 1, vpnVisible = null))
+    for (visible in listOf(true, false, null)) {
+      assertEquals(VpnWatchOutcome.KEPT_OFF_NO_WIDGET, WidgetVpnRules.watchOutcome(placedWidgets = 0, vpnVisible = visible))
+    }
+    // 건다고 적는 것은 거는 규칙이 걸라고 할 때뿐이다.
+    for (placed in -1..3) {
+      for (visible in listOf(true, false, null)) {
+        val outcome = WidgetVpnRules.watchOutcome(placed, visible)
+        assertEquals("$placed $visible", WidgetVpnRules.shouldWatch(placed, visible), outcome == VpnWatchOutcome.ARMED)
+      }
+    }
+  }
+
+  @Test
+  fun theLogLineOfAnOutcomeIsShortAndCarriesNoNameAddressOrNumber() {
+    // `adb logcat -s TailPilotWidget` 로 걸렸는지, VPN 이 보여서 걸지 않았는지, 거뒀는지를 가릴 수 있어야 한다.
+    val notes = VpnWatchOutcome.values().map { it.note }
+
+    assertEquals(notes.size, notes.toSet().size)
+    for (note in notes) {
+      assertTrue(note, note.startsWith("vpn watch "))
+      assertTrue(note, note.length <= MAX_NOTE_LENGTH)
+      // 정해진 글뿐이다. 끼워 넣는 값(장치나 네트워크의 이름, 주소, 번호)이 없다.
+      assertTrue(note, note.all { it in 'a'..'z' || it == ' ' || it == ':' })
+    }
+    assertEquals("vpn watch armed: no vpn visible", VpnWatchOutcome.ARMED.note)
+    assertEquals("vpn watch kept off: a vpn is up", VpnWatchOutcome.KEPT_OFF_VPN_UP.note)
+    assertEquals("vpn watch removed: last widget gone", VpnWatchOutcome.REMOVED.note)
+  }
+
+  @Test
+  fun theAppsRepeatedLooksDoNotRepeatTheSameLine() {
+    // 앱은 탐색이 끝날 때마다(10초쯤마다) 목록을 넘기고 그때마다 알림을 걸지 본다. 결과가 그대로면 다시 적지 않는다.
+    val armed = VpnWatchOutcome.ARMED
+    assertTrue(WidgetVpnRules.shouldNote(armed, previous = null, isRepeatedLook = true))
+    assertFalse(WidgetVpnRules.shouldNote(armed, previous = armed, isRepeatedLook = true))
+    assertTrue(WidgetVpnRules.shouldNote(armed, previous = VpnWatchOutcome.KEPT_OFF_VPN_UP, isRepeatedLook = true))
+    assertTrue(WidgetVpnRules.shouldNote(armed, previous = VpnWatchOutcome.REMOVED, isRepeatedLook = true))
+    // 위젯의 갱신과 새로 고침은 드물게 온다. 결과가 같아도 그때마다 적어야 그 시각의 일을 알 수 있다.
+    for (outcome in VpnWatchOutcome.values()) {
+      assertTrue(outcome.name, WidgetVpnRules.shouldNote(outcome, previous = outcome, isRepeatedLook = false))
+    }
+  }
+
+  @Test
   fun theFirstNoticeAfterTheVpnCameUpIsNeverDropped() {
     // 앞선 확인이 Tailscale 을 보지 못하고 시작했으면(또는 이 프로세스에서 확인한 적이 없으면) 그 결과에는
     // Tailscale 로만 닿는 장치가 빠져 있다. 방금 끝났든 오래됐든 다시 확인한다.
@@ -110,5 +158,8 @@ class WidgetVpnRulesTest {
     // android.net.NetworkCapabilities 의 값.
     const val TRANSPORT_VPN = 4
     const val NET_CAPABILITY_NOT_VPN = 15
+
+    /** 기록 한 줄의 길이. 꼬리표와 같이 한 줄에 읽힌다. */
+    const val MAX_NOTE_LENGTH = 48
   }
 }

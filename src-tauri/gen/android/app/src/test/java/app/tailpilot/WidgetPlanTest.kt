@@ -28,9 +28,10 @@ class WidgetPlanTest {
 
     assertEquals(2, plan.rows)
     assertEquals(1, plan.columns)
-    assertEquals(TileStyle.FULL, plan.tile)
-    // 남는 높이는 타일 하나에 못 미친다. 위아래 여백으로 돌린다.
-    assertTrue(plan.slackDp in 0 until WidgetPlans.TILE_HEIGHT_DP)
+    assertEquals(TileStyle.FULL, plan.look.style)
+    // 남는 7dp 는 두 타일이 나눠 갖는다(3dp 씩). 나누고 남은 1dp 만 여백이 된다.
+    assertEquals(59, plan.tileHeightDp)
+    assertEquals(1, plan.slackDp)
   }
 
   @Test
@@ -39,7 +40,7 @@ class WidgetPlanTest {
     assertEquals(1, panel(317, 120, devices = 3).rows)
     for (height in 120..600 step 7) {
       val plan = panel(317, height, devices = 10)
-      val used = plan.rows * WidgetPlans.TILE_HEIGHT_DP + (plan.rows - 1) * WidgetPlans.TILE_GAP_DP
+      val used = plan.rows * plan.tileHeightDp + (plan.rows - 1) * WidgetPlans.TILE_GAP_DP
       assertEquals("height $height", height - WidgetPlans.PANEL_CHROME_DP, used + plan.slackDp)
     }
   }
@@ -50,7 +51,7 @@ class WidgetPlanTest {
 
     assertEquals(2, plan.columns)
     // 반 너비의 타일에는 OS 이름 줄을 둘 자리가 없다. 그림이 OS 를 알린다.
-    assertEquals(TileStyle.COMPACT, plan.tile)
+    assertEquals(TileStyle.COMPACT, plan.look.style)
     assertEquals(1, panel(317, 187, devices = 2).columns)
     assertEquals(1, panel(317, 281, devices = 3).columns)
     assertEquals(2, panel(317, 281, devices = 5).columns)
@@ -62,8 +63,8 @@ class WidgetPlanTest {
 
     assertEquals(1, plan.columns)
     assertEquals(2, plan.rows)
-    assertEquals(TileStyle.COMPACT, plan.tile)
-    assertEquals(2, plan.nameLines)
+    assertEquals(TileStyle.COMPACT, plan.look.style)
+    assertEquals(2, plan.look.nameLines)
   }
 
   @Test
@@ -71,9 +72,9 @@ class WidgetPlanTest {
     val full = panel(317, 187, devices = 2, fontScale = 1.5f)
     val compact = panel(155, 187, devices = 2, fontScale = 1.5f)
 
-    assertEquals(TileStyle.COMPACT, full.tile)
-    assertEquals(1, full.nameLines)
-    assertEquals(1, compact.nameLines)
+    assertEquals(TileStyle.COMPACT, full.look.style)
+    assertEquals(1, full.look.nameLines)
+    assertEquals(1, compact.look.nameLines)
   }
 
   @Test

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  장치 타일(큰 것, TileStyle.GRAND): 104dp 쯤부터의 넓고 높은 타일. OS 그림과 이름을 두 단 키운다. 이름은 두 줄까지,
+  그 아래에 OS 이름을 적는다. 높이는 widget_tile 과 같은 방식이다.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_tile"
+    style="@style/Widget.tailpilot.Tile"
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/widget_tile_height"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    tools:ignore="ContentDescription,UseCompoundDrawables,RtlSymmetry">
+
+    <ImageView
+        android:id="@+id/widget_tile_os"
+        style="@style/Widget.tailpilot.Badge.Grand" />
+
+    <LinearLayout
+        style="@style/Widget.tailpilot.TileTexts"
+        android:layout_marginStart="14dp">
+
+        <TextView
+            android:id="@+id/widget_tile_name"
+            style="@style/Widget.tailpilot.Text.Name"
+            android:maxLines="2"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/widget_tile_os_name"
+            style="@style/Widget.tailpilot.Text.Secondary"
+            android:layout_marginTop="3dp"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

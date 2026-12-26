@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   홈 화면 위젯의 모양 가운데 여러 레이아웃이 같이 쓰는 것. 실제 위젯(widget_panel, widget_strip, widget_tiny),
-  타일(widget_tile, widget_tile_compact)과 미리 보기(widget_preview)가 같은 값을 쓰게 하려는 것이다.
+  타일(widget_tile 과 widget_tile_compact, _roomy, _grand, _stacked)과 미리 보기(widget_preview)가 같은 값을 쓰게 하려는 것이다.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!--
@@ -36,7 +36,10 @@
         <item name="android:clipToOutline" tools:targetApi="s">true</item>
     </style>
 
-    <!-- 글자. 크기는 sp 라 시스템의 글자 크기를 따른다. 자리의 높이는 dp 로 못박혀 있어 줄 수를 정해 둔다. -->
+    <!--
+      글자. 크기는 sp 라 시스템의 글자 크기를 따른다. 자리의 높이는 dp 로 정해지므로 줄 수를 정해 둔다.
+      목록의 타일은 높이에 따라 이름의 줄 수를 목록 서비스가 다시 넣는다(WidgetTiles.look).
+    -->
     <style name="Widget.tailpilot.Text" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -89,7 +92,10 @@
         <item name="android:src">@drawable/widget_dot_on</item>
     </style>
 
-    <!-- 장치 타일: OS 그림의 자리와 글. -->
+    <!--
+      장치 타일: OS 그림의 자리와 글. 여기의 높이(56dp)는 미리 보기의 타일이 쓴다. 목록의 타일(widget_tile 등)은
+      레이아웃에서 높이를 wrap_content 와 minHeight 로 바꿔 적고, 목록 서비스가 더 높게 키울 수 있다.
+    -->
     <style name="Widget.tailpilot.Tile" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">@dimen/widget_tile_height</item>
@@ -114,6 +120,27 @@
         <item name="android:layout_width">30dp</item>
         <item name="android:layout_height">30dp</item>
         <item name="android:padding">6dp</item>
+    </style>
+
+    <!-- 높은 타일의 OS 그림 자리. 타일이 높아질수록 큰 것을 쓴다(TileStyle 의 ROOMY, GRAND, STACKED). -->
+    <style name="Widget.tailpilot.Badge.Roomy">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:padding">9dp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Badge.Grand">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/widget_badge_large</item>
+        <item name="android:padding">12dp</item>
+    </style>
+
+    <style name="Widget.tailpilot.Badge.Stacked">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:background">@drawable/widget_badge_large</item>
+        <item name="android:padding">13dp</item>
     </style>
 
     <style name="Widget.tailpilot.TileTexts" parent="">

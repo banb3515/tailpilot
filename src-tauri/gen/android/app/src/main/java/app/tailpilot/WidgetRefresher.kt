@@ -10,6 +10,7 @@ import android.util.Log
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 앱이 떠 있지 않아도 위젯의 내용을 새로 맞추는 일꾼(docs/ARCHITECTURE.md 8절의 「홈 화면 위젯」).
@@ -30,6 +31,9 @@ internal object WidgetRefresher {
   /** 장치 확인의 차례. 한 번에 하나만 돌리고, VPN 이 켜졌다는 알림을 어떻게 할지도 이것으로 정한다. */
   private val turn = WidgetCheckTurn()
 
+  /** 마지막으로 기록에 적은 VPN 알림의 결과. 앱이 목록을 넘길 때마다 같은 줄을 거듭 적지 않으려고 둔다([noteWatch]). */
+  private val notedWatch = AtomicReference<VpnWatchOutcome?>(null)
+
   val isBusy: Boolean
     get() = pending.get() > 0
 
@@ -39,12 +43,14 @@ internal object WidgetRefresher {
    *
    * 위젯의 갱신(놓였을 때, 기기를 켰을 때, 30분마다)과 새로 고침 단추가 부른다. 그때 켜진 VPN 이 보이지 않으면
    * VPN 이 켜질 때 알려 달라고 시스템에 걸어 둔다. 기기를 다시 켜면 건 것이 사라지므로 갱신마다 다시 건다.
+   *
+   * [byUser] 는 사용자가 새로 고침 단추를 누른 것인가다. 그때는 확인이 금방 끝나도 도는 표시를 잠깐 보여 둔다([run]).
    */
-  fun refresh(context: Context, held: BroadcastReceiver.PendingResult?) {
+  fun refresh(context: Context, held: BroadcastReceiver.PendingResult?, byUser: Boolean) {
     val app = context.applicationContext
     val facts = look(app)
-    keepWatch(app) { facts?.vpnActive }
-    checkOrDraw(app, held, facts)
+    keepWatch(app, isRepeatedLook = false) { facts?.vpnActive }
+    checkOrDraw(app, held, facts, byUser)
   }
 
   /**
@@ -53,7 +59,7 @@ internal object WidgetRefresher {
    */
   fun keepWatch(context: Context) {
     val app = context.applicationContext
-    keepWatch(app) { TailscaleApp(app).factsOrNull()?.vpnActive }
+    keepWatch(app, isRepeatedLook = true) { TailscaleApp(app).factsOrNull()?.vpnActive }
   }
 
   /**
@@ -68,11 +74,16 @@ internal object WidgetRefresher {
     val app = context.applicationContext
     val step =
       WidgetWork.valueOrNull(::noteFailure) { turn.onVpnUp(placedWidgets(app), SystemClock.elapsedRealtime()) }
-    if (step == VpnUpStep.CHECK) checkOrDraw(app, held, look(app)) else held?.finish()
+    if (step == VpnUpStep.CHECK) checkOrDraw(app, held, look(app), byUser = false) else held?.finish()
   }
 
   /** [facts] 는 방금 읽은 Tailscale 의 사실이다. 확인을 시작하거나, 시작하지 못하면 그리기만 하고 [held] 를 놓는다. */
-  private fun checkOrDraw(app: Context, held: BroadcastReceiver.PendingResult?, facts: TailscaleFacts?) {
+  private fun checkOrDraw(
+    app: Context,
+    held: BroadcastReceiver.PendingResult?,
+    facts: TailscaleFacts?,
+    byUser: Boolean,
+  ) {
     val isConnected = TailscaleState.of(facts) == TailscaleState.CONNECTED
     val alreadyChecking = turn.isRunning
     if (!WidgetModels.shouldCheck(hasNetwork(app), alreadyChecking)) {
@@ -88,7 +99,7 @@ internal object WidgetRefresher {
       return
     }
     turn.begin(isConnected)
-    run(app, held) {
+    run(app, held, byUser) {
       try {
         check(app)
       } finally {
@@ -101,13 +112,25 @@ internal object WidgetRefresher {
   /**
    * [vpnVisible] 은 켜진 VPN 이 보이는지를 읽는다. 놓인 위젯이 없으면 부르지 않는다(앱은 위젯이 없어도 목록을 넘긴다).
    * 걸 때는 앞선 확인이 본 Tailscale 도 옛일로 친다([WidgetCheckTurn.onLook]). 건 뒤의 첫 알림을 버리지 않으려는 것이다.
+   * 걸었는지, 왜 걸지 않았는지를 기록에 한 줄 적는다([noteWatch]). [isRepeatedLook] 은 앱이 목록을 넘겨서 본 것인가다.
    */
-  private fun keepWatch(app: Context, vpnVisible: () -> Boolean?) {
+  private fun keepWatch(app: Context, isRepeatedLook: Boolean, vpnVisible: () -> Boolean?) {
     WidgetWork.runAll(::noteFailure, {
       val placed = placedWidgets(app)
       val visible = if (placed > 0) vpnVisible() else null
-      if (turn.onLook(placed, visible)) WidgetVpnWatch.arm(app)
+      // 걸지 못했으면 그 종류가 이미 적혔다([WidgetVpnWatch.arm]). 걸었다고 적지 않는다.
+      if (turn.onLook(placed, visible) && !WidgetVpnWatch.arm(app)) return@runAll
+      noteWatch(WidgetVpnRules.watchOutcome(placed, visible), isRepeatedLook)
     })
+  }
+
+  /**
+   * VPN 알림을 걸었는지, 걸지 않았는지, 거뒀는지를 기록에 한 줄 적는다. 앱이 거듭 보는 길([isRepeatedLook])에서는
+   * 결과가 달라졌을 때만 적는다([WidgetVpnRules.shouldNote]). 적는 글은 정해진 것뿐이다([VpnWatchOutcome.note]).
+   */
+  fun noteWatch(outcome: VpnWatchOutcome, isRepeatedLook: Boolean = false) {
+    val previous = notedWatch.getAndSet(outcome)
+    if (WidgetVpnRules.shouldNote(outcome, previous, isRepeatedLook)) Log.i(TAG, outcome.note)
   }
 
   /** 지금의 Tailscale 사실. 읽지 못했으면 `null` 이다. */
@@ -135,7 +158,7 @@ internal object WidgetRefresher {
     val app = context.applicationContext
     // 「연결」은 Tailscale 이 꺼져 보일 때만 누를 수 있다. 앞선 확인이 본 Tailscale 은 옛일이다.
     turn.sawDisconnected()
-    run(app, held) {
+    run(app, held, byUser = false) {
       val tailscale = TailscaleApp(app)
       val state =
         TailscaleWait.untilConnected(
@@ -150,19 +173,34 @@ internal object WidgetRefresher {
    * [job] 을 일꾼 스레드에서 돌린다. 도는 동안 단추는 도는 표시가 되고, 끝나면 다시 그리고 [held] 를 놓는다.
    * 일이 실패해도, 다시 그리지 못해도 뒤의 단계는 돈다([WidgetWork.runAll]). 위젯의 일로 앱의 다른 일
    * (보고 있던 원격 화면)이 죽지 않게 하고, 붙잡아 둔 것은 반드시 놓으려는 것이다.
+   *
+   * 사용자가 누른 새로 고침([byUser])은 일이 금방 끝나도 도는 표시를 [WidgetModels.MIN_BUSY_MILLIS] 까지 보여 둔 뒤에
+   * 다시 그린다([holdBusy]). 그러지 않으면 표시가 깜빡이기만 해서 눌렸는지 알 수 없다.
    */
-  private fun run(app: Context, held: BroadcastReceiver.PendingResult?, job: () -> Unit) {
+  private fun run(app: Context, held: BroadcastReceiver.PendingResult?, byUser: Boolean, job: () -> Unit) {
     pending.incrementAndGet()
     WidgetRenderer.renderAll(app)
+    val drawnAt = SystemClock.elapsedRealtime()
     worker.execute {
       WidgetWork.runAll(
         ::noteFailure,
         job,
+        { holdBusy(byUser, drawnAt) },
         { pending.decrementAndGet() },
         { WidgetRenderer.renderAll(app) },
         { held?.finish() },
       )
     }
+  }
+
+  /**
+   * 도는 표시를 그린 뒤로 [WidgetModels.MIN_BUSY_MILLIS] 가 안 됐으면 그만큼만 일꾼 스레드에서 기다린다
+   * ([WidgetModels.busyHoldMillis]). 길어야 0.7초이고, 그보다 오래 걸린 확인은 기다리지 않는다. 리시버가 붙잡아 둔
+   * 시간(확인에 주는 20초)에 더해도 시스템의 한도에 한참 못 미친다.
+   */
+  private fun holdBusy(byUser: Boolean, drawnAtMillis: Long) {
+    val hold = WidgetModels.busyHoldMillis(byUser, SystemClock.elapsedRealtime() - drawnAtMillis)
+    if (hold > 0) Thread.sleep(hold)
   }
 
   /** 위젯의 일이 실패했다고 기록한다. 종류만 적는다. 오류의 문구에는 주소나 이름이 들어 있을 수 있다. */

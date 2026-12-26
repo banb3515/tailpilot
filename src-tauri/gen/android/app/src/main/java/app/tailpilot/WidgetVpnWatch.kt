@@ -15,24 +15,27 @@ import android.net.NetworkRequest
  */
 internal object WidgetVpnWatch {
   /**
-   * 알림을 건다. 앞서 건 것은 먼저 거둔다. 같은 인텐트로 다시 걸면 앞의 것을 바꿔 준다고 문서에는 적혀 있지만
-   * 그렇게 되는 것은 Android 12(API 31)부터다. 그 전에는 앞의 것이 남는다(AOSP 의
+   * 알림을 건다. 걸었으면 `true` 다. 앞서 건 것은 먼저 거둔다. 같은 인텐트로 다시 걸면 앞의 것을 바꿔 준다고 문서에는
+   * 적혀 있지만 그렇게 되는 것은 Android 12(API 31)부터다. 그 전에는 앞의 것이 남는다(AOSP 의
    * `ConnectivityService.pendingListenForNetwork`). 남은 것은 걸 때마다 쌓여 앱마다 100개인 요청 한도를 채우고,
    * VPN 이 켜질 때 한꺼번에 온다. 거둘 것이 없어도 거두는 호출은 아무 일 없이 끝난다.
+   * 걸었다는 기록은 부른 쪽이 적는다([WidgetRefresher.noteWatch]). 걸지 못했으면 그 종류가 대신 적힌다.
    */
-  fun arm(context: Context) {
-    WidgetWork.runAll(WidgetRefresher::noteFailure, {
-      val manager = connectivity(context) ?: return@runAll
+  fun arm(context: Context): Boolean =
+    WidgetWork.valueOrNull(WidgetRefresher::noteFailure) {
+      val manager = connectivity(context) ?: return@valueOrNull false
       val operation = WidgetIntents.vpnUp(context)
       manager.unregisterNetworkCallback(operation)
       manager.registerNetworkCallback(request(), operation)
-    })
-  }
+      true
+    } ?: false
 
-  /** 걸어 둔 알림을 거둔다. 건 것이 없어도 된다. */
+  /** 걸어 둔 알림을 거둔다. 건 것이 없어도 된다. 거뒀다고 기록에 적는다. */
   fun disarm(context: Context) {
     WidgetWork.runAll(WidgetRefresher::noteFailure, {
-      connectivity(context)?.unregisterNetworkCallback(WidgetIntents.vpnUp(context))
+      val manager = connectivity(context) ?: return@runAll
+      manager.unregisterNetworkCallback(WidgetIntents.vpnUp(context))
+      WidgetRefresher.noteWatch(VpnWatchOutcome.REMOVED)
     })
   }
 

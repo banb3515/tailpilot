@@ -67,7 +67,10 @@
                         android:text="@string/app_name" />
                 </LinearLayout>
 
-                <!-- 좁은 위젯의 상태: 점, 그 옆에 「Tailscale」과 그 아래의 상태. 누르면 TailPilot 이 열린다. -->
+                <!--
+                  좁은 위젯의 상태: 점, 그 옆에 「Tailscale」과 그 아래의 상태. 누르면 TailPilot 이 열린다.
+                  점은 아래 타일의 왼쪽 끝(카드에서 12dp)에 맞춘다. 넓은 머리글의 표시와 같은 자리다.
+                -->
                 <LinearLayout
                     android:id="@+id/widget_status"
                     android:layout_width="0dp"
@@ -77,7 +80,7 @@
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="8dp"
+                    android:paddingStart="6dp"
                     android:paddingEnd="4dp"
                     android:visibility="gone">
 
@@ -208,7 +211,8 @@
 
             <!--
               머리글 아래: 장치의 타일(한 열은 목록, 두 열은 격자)이거나 안내 하나다.
-              위아래 여백은 WidgetRenderer 가 다시 넣는다. 타일이 온전한 줄만 보이게 남는 높이를 여백으로 돌린다.
+              위아래 여백은 WidgetPanel 이 다시 넣는다. 보이는 줄들이 이 높이를 나눠 갖고, 목록이 그 줄들에 꼭 맞게
+              나머지를 여백으로 돌린다(WidgetPlans.bodyPadding).
             -->
             <FrameLayout
                 android:id="@+id/widget_body"

@@ -161,6 +161,45 @@ class WidgetModelTest {
   }
 
   @Test
+  fun aRefreshTheUserTappedKeepsTheBusyStateOnScreenForAMinimumTime() {
+    // 휴대폰에서 확인이 누른 지 0.10~0.19초에 끝났다. 도는 표시가 깜빡이기만 해서 눌렸는지 알 수 없었다.
+    assertEquals(600L, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = 100L))
+    assertEquals(510L, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = 190L))
+    assertEquals(WidgetModels.MIN_BUSY_MILLIS, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = 0L))
+    assertEquals(1L, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = WidgetModels.MIN_BUSY_MILLIS - 1))
+  }
+
+  @Test
+  fun aCheckThatTookLongerThanTheMinimumIsNotHeldAtAll() {
+    for (elapsed in listOf(WidgetModels.MIN_BUSY_MILLIS, 701L, 5_500L, WidgetModels.CHECK_LIMIT_MILLIS, Long.MAX_VALUE)) {
+      assertEquals("elapsed $elapsed", 0L, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = elapsed))
+    }
+  }
+
+  @Test
+  fun aCheckNobodyTappedIsNeverHeldBack() {
+    // 위젯의 갱신(놓였을 때, 기기를 켰을 때, 30분마다)과 VPN 이 켜졌다는 알림은 보는 사람이 기다리는 것이 아니다.
+    for (elapsed in listOf(0L, 100L, 699L, 700L, 20_000L)) {
+      assertEquals("elapsed $elapsed", 0L, WidgetModels.busyHoldMillis(byUser = false, elapsedMillis = elapsed))
+    }
+  }
+
+  @Test
+  fun theHoldNeverMakesAFastCheckSlowerThanTheMinimumNorAClockErrorLonger() {
+    for (elapsed in listOf(-1L, -60_000L, Long.MIN_VALUE)) {
+      // 시계가 뒤로 간 것처럼 보여도 기다리는 것은 가장 짧은 시간까지다.
+      assertEquals("elapsed $elapsed", WidgetModels.MIN_BUSY_MILLIS, WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = elapsed))
+    }
+    for (elapsed in 0L..2_000L step 50L) {
+      val total = elapsed + WidgetModels.busyHoldMillis(byUser = true, elapsedMillis = elapsed)
+      assertEquals("elapsed $elapsed", maxOf(elapsed, WidgetModels.MIN_BUSY_MILLIS), total)
+    }
+    // 확인에 주는 시간에 이것을 다 더해도 시스템이 리시버에게 주는 60초의 절반에 못 미친다.
+    assertTrue(WidgetModels.CHECK_LIMIT_MILLIS + WidgetModels.MIN_BUSY_MILLIS < 30_000L)
+    assertTrue(WidgetModels.MIN_BUSY_MILLIS in 500L..1_000L)
+  }
+
+  @Test
   fun aWidgetTheHomeScreenDrawsAtFullSizeIsLeftAlone() {
     assertEquals(1f, WidgetModels.contentScale(resizeRatio = null, sdkInt = 36), NO_SLACK)
     assertEquals(1f, WidgetModels.contentScale(resizeRatio = 1f, sdkInt = 36), NO_SLACK)

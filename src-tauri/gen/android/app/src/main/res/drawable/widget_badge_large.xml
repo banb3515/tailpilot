@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 큰 타일의 OS 그림 자리: widget_badge 와 같은 색이고, 커진 만큼 모서리를 더 둥글린다. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_accent_tint" />
+    <corners android:radius="14dp" />
+</shape>

@@ -82,6 +82,57 @@ class WidgetResourcesTest {
   }
 
   @Test
+  fun bothHeadersStartWhereTheTilesStart() {
+    // 넓은 머리글의 표시도, 좁은 머리글의 상태 점도 타일의 왼쪽 끝(카드에서 12dp)에 맞춘다.
+    val side = values("src/main/res/values/widget_dimens.xml", "dimen").getValue("widget_side")
+    val views = elements(layout("widget_panel")).associateBy { it.getAttribute("android:id").removePrefix("@+id/") }
+    for (id in listOf("widget_identity", "widget_status")) {
+      val view = views.getValue(id)
+      val header = view.parentNode as Element
+      assertEquals(id, number(side), dp(header, "android:paddingStart") + dp(view, "android:paddingStart"))
+    }
+  }
+
+  @Test
+  fun everyTileStyleHasItsOwnLayoutThatCanGrow() {
+    val layouts = TileStyle.values().associateWith(WidgetLooks::tileLayout)
+
+    assertEquals(layouts.size, layouts.values.toSet().size)
+    assertEquals(TILE_LAYOUTS.keys, layouts.keys)
+    for ((style, name) in TILE_LAYOUTS) {
+      val root = layout(name)
+      val ids = elements(root).map { it.getAttribute("android:id") }
+      // 높이는 내용에 맞추고, 가장 낮은 높이를 올려서 키운다. 높이를 못박아 두면 목록 서비스가 올린 높이가 듣지 않는다.
+      assertEquals(name, "wrap_content", root.getAttribute("android:layout_height"))
+      assertEquals(name, "@dimen/widget_tile_height", root.getAttribute("android:minHeight"))
+      // 목록 서비스는 어느 모양에나 같은 id 로 그림, 이름, OS 이름을 넣는다.
+      for (id in listOf("widget_tile", "widget_tile_os", "widget_tile_name", "widget_tile_os_name")) {
+        assertTrue("$style $id", ids.contains("@+id/$id"))
+      }
+    }
+  }
+
+  @Test
+  fun theHeightsALookIsChosenByAreTheOnesItsLayoutNeeds() {
+    // 모양을 고를 때 세는 높이(WidgetTiles.metrics): 글자 크기는 레이아웃의 것이고, 글자를 따라 늘지 않는 높이는
+    // 위아래 8dp 씩과 글 사이의 틈, 쌓는 타일은 거기에 OS 그림과 그 아래의 틈을 더한 것이다.
+    val styles = document("src/main/res/values/widget_styles.xml").documentElement
+    for ((style, name) in TILE_LAYOUTS) {
+      val byId = elements(layout(name)).associateBy { it.getAttribute("android:id").removePrefix("@+id/") }
+      val nameView = byId.getValue("widget_tile_name")
+      val osView = byId.getValue("widget_tile_os_name")
+      val metrics = WidgetTiles.metrics(style)
+      val isStacked = layout(name).getAttribute("android:orientation") == "vertical"
+      val picture = if (isStacked) attribute(styles, byId.getValue("widget_tile_os"), "android:layout_height") + dp(nameView, "android:layout_marginTop") else 0
+
+      assertEquals("$style name", metrics.nameSp, attribute(styles, nameView, "android:textSize"))
+      assertEquals("$style os", metrics.osSp, attribute(styles, osView, "android:textSize"))
+      assertEquals("$style fixed", metrics.fixedDp, 2 * TILE_MIN_PADDING_DP + dp(osView, "android:layout_marginTop") + picture)
+      assertEquals(style == TileStyle.STACKED, isStacked)
+    }
+  }
+
+  @Test
   fun theGroundIsOpaqueAndTextReadsOnItInBothModes() {
     for (file in listOf("src/main/res/values/widget_colors.xml", "src/main/res/values-night/widget_colors.xml")) {
       val colours = values(file, "color")
@@ -134,6 +185,33 @@ class WidgetResourcesTest {
     }
   }
 
+  private fun document(path: String) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
+
+  private fun layout(name: String): Element = document("src/main/res/layout/$name.xml").documentElement
+
+  /** [root] 와 그 아래의 요소 전부. */
+  private fun elements(root: Element): List<Element> {
+    val all = root.getElementsByTagName("*")
+    return listOf(root) + (0 until all.length).map(all::item).filterIsInstance<Element>()
+  }
+
+  private fun number(value: String): Int = value.removeSuffix("dp").removeSuffix("sp").toInt()
+
+  /** 뷰에 적힌 치수. 없으면 0 이다. */
+  private fun dp(view: Element, name: String): Int = view.getAttribute(name).takeIf { it.isNotEmpty() }?.let(::number) ?: 0
+
+  /** 뷰에 적힌 값, 없으면 그 뷰의 style(과 이름으로 이어진 부모 style)에 적힌 값. */
+  private fun attribute(styles: Element, view: Element, name: String): Int {
+    view.getAttribute(name).takeIf { it.isNotEmpty() }?.let { return number(it) }
+    var style = view.getAttribute("style").removePrefix("@style/")
+    while (style.isNotEmpty()) {
+      val items = elements(styles).filter { it.tagName == "style" && it.getAttribute("name") == style }.flatMap(::elements)
+      items.firstOrNull { it.tagName == "item" && it.getAttribute("name") == name }?.let { return number(it.textContent) }
+      style = style.substringBeforeLast('.', "")
+    }
+    throw AssertionError("$name is not set")
+  }
+
   private fun pathData(vector: String): List<String> =
     Regex("""android:pathData="([^"]+)"""").findAll(vector).map { it.groupValues[1] }.toList()
 
@@ -153,6 +231,19 @@ class WidgetResourcesTest {
   }
 
   private companion object {
+    /** 타일의 모양마다의 레이아웃 파일. */
+    val TILE_LAYOUTS =
+      mapOf(
+        TileStyle.FULL to "widget_tile",
+        TileStyle.COMPACT to "widget_tile_compact",
+        TileStyle.ROOMY to "widget_tile_roomy",
+        TileStyle.GRAND to "widget_tile_grand",
+        TileStyle.STACKED to "widget_tile_stacked",
+      )
+
+    /** 타일의 글 위아래에 남기는 가장 작은 여백. */
+    const val TILE_MIN_PADDING_DP = 8
+
     /** 보통 크기의 글자에 WCAG AA 가 요구하는 대비. */
     const val MIN_TEXT_CONTRAST = 4.5
 

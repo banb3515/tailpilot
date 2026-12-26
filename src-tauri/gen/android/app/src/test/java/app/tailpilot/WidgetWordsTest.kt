@@ -6,9 +6,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 위젯의 정해진 글이 낱말 가운데에서 줄이 바뀌지 않게 하는 규칙. */
+/** 위젯의 정해진 글과 장치 이름이 낱말 가운데에서 줄이 바뀌지 않게 하는 규칙. */
 class WidgetWordsTest {
   private val joiner = "\u2060"
+
+  /** 보이지 않는, 줄을 바꿀 수 있는 자리(U+200B). */
+  private val space = "\u200B"
 
   @Test
   fun aKoreanWordIsNotSplitBetweenItsSyllables() {
@@ -45,6 +48,39 @@ class WidgetWordsTest {
   }
 
   @Test
+  fun aDeviceNameWithoutSpacesCanBreakAfterItsJoints() {
+    // 띄어 쓰지 않은 이름은 줄을 바꿀 곳이 없어서, 두 줄이 되면 「DESKTOP-OF」「FICE1」처럼 아무 글자에서나 끊긴다.
+    assertEquals("DESKTOP-${space}OFFICE1", WidgetWords.name("DESKTOP-OFFICE1"))
+    assertEquals("Workstation-${space}Lab-${space}07", WidgetWords.name("Workstation-Lab-07"))
+    assertEquals("living_${space}room.${space}pc", WidgetWords.name("living_room.pc"))
+  }
+
+  @Test
+  fun aJointAtTheEdgeOfANameOrNextToASpaceAddsNothing() {
+    for (name in listOf("Desk iMac", "-desk", "desk-", "desk - pc", "v1.", "")) {
+      assertEquals(name, WidgetWords.name(name))
+    }
+    // 이음표가 겹치면 마지막 것 뒤에서만 끊는다.
+    assertEquals("a--${space}b", WidgetWords.name("a--b"))
+  }
+
+  @Test
+  fun aKoreanDeviceNameBreaksAtItsSpacesAndJoints() {
+    assertEquals("거${joiner}실 미${joiner}니 PC", WidgetWords.name("거실 미니 PC"))
+    assertEquals("회${joiner}의${joiner}실${joiner}-${space}노${joiner}트${joiner}북", WidgetWords.name("회의실-노트북"))
+  }
+
+  @Test
+  fun onlyTheTilesThatCanTakeTwoLinesShowTheNameThroughIt() {
+    // 한 줄짜리 이름(넓은 타일, 한 줄짜리 위젯의 칩, 가장 작은 위젯)은 손대지 않는다. 끊길 일이 없다.
+    val rows = File("src/main/java/app/tailpilot/WidgetRowsService.kt").readText()
+    val chrome = File("src/main/java/app/tailpilot/WidgetChrome.kt").readText()
+
+    assertTrue(rows.contains("if (look.nameLines > 1) views.setTextViewText(R.id.widget_tile_name, WidgetWords.name(row.name))"))
+    assertTrue(chrome.contains("views.setTextViewText(R.id.widget_tile_name, row.name)"))
+  }
+
+  @Test
   fun theTextsThatCanTakeTwoLinesAreShownThroughIt() {
     // 두 줄까지 쓰는 정해진 글: 가장 작은 위젯의 상태 줄, 장치가 없을 때의 제목과 작은 글.
     val compact = File("src/main/java/app/tailpilot/WidgetCompact.kt").readText()
@@ -57,8 +93,8 @@ class WidgetWordsTest {
 
   @Test
   fun whatAScreenReaderReadsKeepsThePlainText() {
-    // 보이지 않는 글자는 화면에 보이는 글에만 끼운다. 낭독기가 읽는 말에는 넣지 않는다.
-    for (name in listOf("WidgetCompact.kt", "WidgetPanel.kt")) {
+    // 보이지 않는 글자는 화면에 보이는 글에만 끼운다. 낭독기가 읽는 말에는 넣지 않는다. 타일의 이름도 같다.
+    for (name in listOf("WidgetCompact.kt", "WidgetPanel.kt", "WidgetRowsService.kt")) {
       val described =
         File("src/main/java/app/tailpilot/$name").readLines().filter { it.contains("setContentDescription(") }
 

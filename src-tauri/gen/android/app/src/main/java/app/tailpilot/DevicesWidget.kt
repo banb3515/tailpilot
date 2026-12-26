@@ -17,7 +17,7 @@ import android.os.Bundle
 class DevicesWidget : AppWidgetProvider() {
   override fun onReceive(context: Context, intent: Intent) {
     when (WidgetActions.eventOf(intent.action)) {
-      WidgetEvent.REFRESH -> WidgetRefresher.refresh(context, goAsync())
+      WidgetEvent.REFRESH -> WidgetRefresher.refresh(context, goAsync(), byUser = true)
       WidgetEvent.TAILSCALE_REQUESTED -> WidgetRefresher.awaitTailscale(context, goAsync())
       WidgetEvent.VPN_UP -> WidgetRefresher.onVpnUp(context, goAsync())
       WidgetEvent.SYSTEM -> super.onReceive(context, intent)
@@ -27,10 +27,11 @@ class DevicesWidget : AppWidgetProvider() {
   /**
    * 위젯이 놓였을 때, 기기를 켰을 때, 그리고 30분마다(`updatePeriodMillis`) 온다.
    * 적어 둔 목록으로 바로 그리고, 이어서 장치를 다시 확인한다. 켜진 VPN 이 보이지 않으면 켜질 때의 알림도 걸어 둔다.
-   * 첫 위젯이 놓일 때도 시스템은 이 갱신을 같이 보내므로 따로 걸지 않는다.
+   * 첫 위젯이 놓일 때도 시스템은 이 갱신을 같이 보내므로 따로 걸지 않는다. 사용자가 누른 것이 아니므로 확인이 끝나는 대로
+   * 다시 그린다(도는 표시를 일부러 더 보여 두지 않는다).
    */
   override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-    WidgetRefresher.refresh(context, goAsync())
+    WidgetRefresher.refresh(context, goAsync(), byUser = false)
   }
 
   /** 마지막 위젯이 지워졌다. VPN 이 켜질 때의 알림을 거둔다. 놓인 위젯이 없는 동안에는 걸어 두지 않는다. */

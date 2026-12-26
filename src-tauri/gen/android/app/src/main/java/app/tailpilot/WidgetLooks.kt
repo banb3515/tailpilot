@@ -61,6 +61,16 @@ internal object WidgetLooks {
       DeviceOs.UNKNOWN -> R.drawable.ic_widget_os_unknown
     }
 
+  /** 타일의 모양마다의 레이아웃. OS 그림 자리와 글자의 크기가 레이아웃에 적혀 있다. 높이는 목록 서비스가 따로 넣는다. */
+  fun tileLayout(style: TileStyle): Int =
+    when (style) {
+      TileStyle.FULL -> R.layout.widget_tile
+      TileStyle.COMPACT -> R.layout.widget_tile_compact
+      TileStyle.ROOMY -> R.layout.widget_tile_roomy
+      TileStyle.GRAND -> R.layout.widget_tile_grand
+      TileStyle.STACKED -> R.layout.widget_tile_stacked
+    }
+
   /** 앱 바로 가기의 그림: 옅은 원 위에 [glyph] 와 같은 그림. */
   fun shortcutIcon(os: DeviceOs): Int =
     when (os) {

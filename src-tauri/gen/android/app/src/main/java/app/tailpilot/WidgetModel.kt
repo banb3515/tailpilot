@@ -73,6 +73,12 @@ internal object WidgetModels {
    */
   const val CHECK_LIMIT_MILLIS = 20_000L
 
+  /**
+   * 새로 고침을 누른 뒤 도는 표시를 보이는 가장 짧은 시간(밀리초). 확인은 보통 0.1~0.2초에 끝난다. 그대로 다시 그리면
+   * 표시가 깜빡이기만 해서 눌렸는지 알 수 없고, 목록이 그대로면 달라지는 것이 없다.
+   */
+  const val MIN_BUSY_MILLIS = 700L
+
   /** 홈 화면이 줄여 그리는 만큼 키워 그릴 때의 상한. 이보다 심하게 줄이는 홈 화면은 본 적이 없다. */
   const val MAX_CONTENT_SCALE = 2f
 
@@ -167,6 +173,15 @@ internal object WidgetModels {
    * 네트워크가 막혀 있을 때(절전, 비행기 모드) 돌리면 모든 장치가 닿지 않는 것으로 나와 목록이 빈다.
    */
   fun shouldCheck(hasNetwork: Boolean, isChecking: Boolean): Boolean = hasNetwork && !isChecking
+
+  /**
+   * 확인이 끝난 뒤, 다시 그리기 전에 도는 표시를 더 보여 둘 시간(밀리초). [elapsedMillis] 는 도는 표시를 그린 뒤로 흐른
+   * 시간이다. 사용자가 새로 고침을 누른 것([byUser])만 [MIN_BUSY_MILLIS] 를 채운다. 위젯의 갱신이나 VPN 이 켜졌다는
+   * 알림으로 돈 확인은 기다리는 사람이 없으니 늦추지 않는다. 이미 그만큼 걸린 확인도 늦추지 않으므로, 기다림을 더해도
+   * 누른 뒤로 [MIN_BUSY_MILLIS] 를 넘기지 않는다. 시계가 뒤로 간 것처럼 보여도 그보다 길게 기다리지 않는다.
+   */
+  fun busyHoldMillis(byUser: Boolean, elapsedMillis: Long): Long =
+    if (byUser) (MIN_BUSY_MILLIS - elapsedMillis.coerceAtLeast(0L)).coerceAtLeast(0L) else 0L
 
   private fun dayOf(millis: Long, zone: TimeZone): Pair<Int, Int> {
     val calendar = Calendar.getInstance(zone).apply { timeInMillis = millis }

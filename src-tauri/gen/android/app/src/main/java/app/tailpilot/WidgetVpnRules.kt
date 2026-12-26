@@ -12,6 +12,28 @@ internal enum class VpnUpStep {
   IGNORE,
 }
 
+/**
+ * VPN 이 켜질 때의 알림을 걸지 정한 결과. 하나마다 기록(logcat 의 `TailPilotWidget`)에 적는 한 줄([note])이 있다.
+ * 기기에서 알림이 걸렸는지, 켜진 VPN 이 보여서 걸지 않았는지, 거뒀는지를 그 줄로 가린다.
+ * 줄은 정해진 글뿐이다. 장치나 네트워크의 이름, 주소, 번호는 넣지 않는다.
+ */
+internal enum class VpnWatchOutcome(val note: String) {
+  /** 놓인 위젯이 있고 켜진 VPN 이 보이지 않아 걸었다. */
+  ARMED("vpn watch armed: no vpn visible"),
+
+  /** 켜진 VPN 이 보여 걸지 않았다. 기다릴 것이 없다. */
+  KEPT_OFF_VPN_UP("vpn watch kept off: a vpn is up"),
+
+  /** VPN 이 켜져 있는지 읽지 못해 걸지 않았다. */
+  KEPT_OFF_UNREADABLE("vpn watch kept off: vpn state unreadable"),
+
+  /** 놓인 위젯이 없어 걸지 않았다. */
+  KEPT_OFF_NO_WIDGET("vpn watch kept off: no widget placed"),
+
+  /** 마지막 위젯이 지워져 거뒀다. */
+  REMOVED("vpn watch removed: last widget gone"),
+}
+
 /** 시스템에 걸어 두는 네트워크 요청의 모양: 요구하는 전송 하나와, 기본 요청에서 빼는 조건 하나. */
 internal data class VpnWatchRequest(val transport: Int, val droppedCapability: Int)
 
@@ -53,6 +75,23 @@ internal object WidgetVpnRules {
    * [vpnVisible] 을 읽지 못했으면(`null`) 걸지 않는다.
    */
   fun shouldWatch(placedWidgets: Int, vpnVisible: Boolean?): Boolean = placedWidgets > 0 && vpnVisible == false
+
+  /** 알림을 걸지 정한 결과. [VpnWatchOutcome.ARMED] 는 [shouldWatch] 가 걸라고 할 때뿐이다. */
+  fun watchOutcome(placedWidgets: Int, vpnVisible: Boolean?): VpnWatchOutcome =
+    when {
+      placedWidgets <= 0 -> VpnWatchOutcome.KEPT_OFF_NO_WIDGET
+      vpnVisible == null -> VpnWatchOutcome.KEPT_OFF_UNREADABLE
+      vpnVisible -> VpnWatchOutcome.KEPT_OFF_VPN_UP
+      else -> VpnWatchOutcome.ARMED
+    }
+
+  /**
+   * 그 결과를 기록에 적을 것인가. [previous] 는 마지막으로 적은 결과다(이 프로세스에서 적은 적이 없으면 `null`).
+   * 앱은 탐색이 끝날 때마다(10초쯤마다) 목록을 넘기고 그때마다 알림을 걸지 본다([isRepeatedLook]). 그 길에서는 결과가
+   * 달라졌을 때만 적는다. 위젯의 갱신과 새로 고침은 드물게 오므로 결과가 같아도 그때마다 적는다.
+   */
+  fun shouldNote(outcome: VpnWatchOutcome, previous: VpnWatchOutcome?, isRepeatedLook: Boolean): Boolean =
+    !isRepeatedLook || outcome != previous
 
   /**
    * VPN 이 켜졌다는 알림을 어떻게 할지.
