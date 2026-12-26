@@ -139,7 +139,7 @@ export interface LocalHostStatus {
 // ── 12절: 권한과 설정 안내 ──
 
 export type LanDiscovery = 'ask' | 'on' | 'off';
-export type ViewerWindowMode = 'fullscreen' | 'window';
+export type ViewerWindowMode = 'fullscreen' | 'maximized' | 'window';
 export type SetupItemId = 'tailscale' | 'lanDiscovery' | 'downloads' | 'paste';
 export type SetupState = 'ok' | 'needed' | 'optional' | 'denied' | 'unknown';
 export type SettingsTarget = 'localNetwork' | 'filesAndFolders' | 'paste' | 'firewallApps' | 'appDetails' | 'vpn';

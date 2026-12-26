@@ -751,12 +751,12 @@ describe('setup commands', () => {
   });
 
   it.each(MOCK_SCENARIOS)(
-    'opens remote screen windows in fullscreen on macOS and in a window elsewhere until told otherwise in %s',
+    'opens remote screen windows maximized on desktop until told otherwise in %s',
     async (scenario) => {
       const backend = instant(scenario);
-      const { platform } = await backend.invoke<AppInfo>(COMMANDS.appInfo);
+      const { mobile } = await backend.invoke<AppInfo>(COMMANDS.appInfo);
 
-      expect((await setup(backend)).viewerWindow).toBe(platform === 'macos' ? 'fullscreen' : 'window');
+      expect((await setup(backend)).viewerWindow).toBe(mobile ? 'window' : 'maximized');
     },
   );
 
@@ -770,6 +770,9 @@ describe('setup commands', () => {
     expect(await setup(backend)).toEqual(changed);
 
     await backend.invoke(COMMANDS.setViewerWindow, { mode: 'fullscreen' });
+    expect(await setup(backend)).toEqual({ ...before, viewerWindow: 'fullscreen' });
+
+    await backend.invoke(COMMANDS.setViewerWindow, { mode: 'maximized' });
     expect(await setup(backend)).toEqual(before);
   });
 
@@ -781,9 +784,9 @@ describe('setup commands', () => {
       code: 'internal',
     });
     await expect(backend.invoke(COMMANDS.setLanDiscovery, { mode: 'always' })).rejects.toMatchObject({ code: 'internal' });
-    for (const mode of ['maximized', 'Window', '', undefined]) {
+    for (const mode of ['minimized', 'Maximized', 'Window', '', undefined]) {
       await expect(backend.invoke(COMMANDS.setViewerWindow, { mode })).rejects.toMatchObject({ code: 'internal' });
     }
-    expect((await setup(backend)).viewerWindow).toBe('fullscreen');
+    expect((await setup(backend)).viewerWindow).toBe('maximized');
   });
 });

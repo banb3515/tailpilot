@@ -71,8 +71,8 @@ impl Default for AppSettings {
 
 /// 파일에 적는 값.
 ///
-/// 원격 화면 창을 여는 방식은 사용자가 고른 적이 있을 때만 적는다. 기본값이 플랫폼마다 달라서,
-/// 고르지 않은 값을 적어 두면 그것이 고른 값처럼 남는다.
+/// 원격 화면 창을 여는 방식은 사용자가 고른 적이 있을 때만 적는다. 고르지 않은 값을 적어 두면
+/// 그것이 고른 값처럼 남아, 뒤에 기본값이 달라져도 따라오지 못한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredSettings {

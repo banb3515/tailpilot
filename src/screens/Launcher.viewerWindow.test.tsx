@@ -62,6 +62,7 @@ function choices(dialog: HTMLElement, name = '원격 화면 창') {
   return {
     group,
     fullscreen: within(group).getByRole('radio', { name: '전체 화면으로 열기' }),
+    maximized: within(group).getByRole('radio', { name: '최대화해서 열기' }),
     window: within(group).getByRole('radio', { name: '창으로 열기' }),
   };
 }
@@ -69,30 +70,42 @@ function choices(dialog: HTMLElement, name = '원격 화면 창') {
 const savedModes = (backend: FakeBackend) => backend.callsTo(COMMANDS.setViewerWindow).map((call) => call.args);
 
 describe('remote screen window setting', () => {
-  it('offers fullscreen and a window as one radio group, with fullscreen chosen unless the user chose otherwise', async () => {
+  it('offers fullscreen, maximized and a window as one radio group, with maximized chosen unless the user chose otherwise', async () => {
     const { backend, user } = renderWith();
 
-    const { group, fullscreen, window } = choices(await openSetup(user));
+    const { group, fullscreen, maximized, window } = choices(await openSetup(user));
 
-    expect(within(group).getAllByRole('radio')).toEqual([fullscreen, window]);
-    expect(fullscreen).toBeChecked();
+    expect(within(group).getAllByRole('radio')).toEqual([fullscreen, maximized, window]);
+    expect(maximized).toBeChecked();
+    expect(fullscreen).not.toBeChecked();
     expect(window).not.toBeChecked();
     expect(group).toHaveAccessibleDescription('다음에 여는 창부터 적용됩니다.');
     expect(savedModes(backend)).toEqual([]);
   });
 
-  it('shows the stored choice when the dialog opens', async () => {
-    const { user } = renderWith({ viewerWindow: 'window' });
+  it.each(['fullscreen', 'maximized', 'window'] as const)('shows the stored choice when the dialog opens: %s', async (stored) => {
+    const { user } = renderWith({ viewerWindow: stored });
 
-    const { fullscreen, window } = choices(await openSetup(user));
+    const { group, ...radios } = choices(await openSetup(user));
 
-    expect(window).toBeChecked();
+    expect(radios[stored]).toBeChecked();
+    expect(within(group).getAllByRole('radio', { checked: true })).toHaveLength(1);
+  });
+
+  it('saves maximized when it is chosen', async () => {
+    const { backend, user } = renderWith({ viewerWindow: 'fullscreen' });
+    const { fullscreen, maximized } = choices(await openSetup(user));
+
+    await user.click(maximized);
+
+    expect(savedModes(backend)).toEqual([{ mode: 'maximized' }]);
+    await waitFor(() => expect(maximized).toBeChecked());
     expect(fullscreen).not.toBeChecked();
   });
 
   it('saves a choice at once, without another button and without searching for devices again', async () => {
     const { backend, user } = renderWith();
-    const { fullscreen, window } = choices(await openSetup(user));
+    const { fullscreen, maximized, window } = choices(await openSetup(user));
     await waitFor(() => expect(backend.callsTo(COMMANDS.refreshDevices).length).toBeGreaterThan(0));
     const refreshesBefore = backend.callsTo(COMMANDS.refreshDevices).length;
 
@@ -100,7 +113,7 @@ describe('remote screen window setting', () => {
 
     expect(backend.callsTo(COMMANDS.setViewerWindow)).toEqual([{ command: 'set_viewer_window', args: { mode: 'window' } }]);
     await waitFor(() => expect(window).toBeChecked());
-    expect(fullscreen).not.toBeChecked();
+    expect(maximized).not.toBeChecked();
     // 같은 네트워크 검색과 달리 탐색 결과가 달라지는 설정이 아니다.
     expect(backend.callsTo(COMMANDS.refreshDevices)).toHaveLength(refreshesBefore);
 
@@ -112,7 +125,7 @@ describe('remote screen window setting', () => {
 
   it('can be chosen by its label text and moved with the arrow keys like any radio group', async () => {
     const { backend, user } = renderWith();
-    const { group, fullscreen, window } = choices(await openSetup(user));
+    const { group, maximized, window } = choices(await openSetup(user));
 
     await user.click(within(group).getByText('창으로 열기'));
     await waitFor(() => expect(window).toBeChecked());
@@ -120,14 +133,14 @@ describe('remote screen window setting', () => {
     act(() => window.focus());
     await user.keyboard('{ArrowUp}');
 
-    expect(fullscreen).toHaveFocus();
-    await waitFor(() => expect(fullscreen).toBeChecked());
+    expect(maximized).toHaveFocus();
+    await waitFor(() => expect(maximized).toBeChecked());
 
     await user.keyboard('{ArrowDown}');
 
     expect(window).toHaveFocus();
     await waitFor(() => expect(window).toBeChecked());
-    expect(savedModes(backend)).toEqual([{ mode: 'window' }, { mode: 'fullscreen' }, { mode: 'window' }]);
+    expect(savedModes(backend)).toEqual([{ mode: 'window' }, { mode: 'maximized' }, { mode: 'window' }]);
   });
 
   it('reports a change that could not be saved and goes back to the previous choice', async () => {
@@ -138,14 +151,14 @@ describe('remote screen window setting', () => {
           backend.on(COMMANDS.setViewerWindow, () => Promise.reject({ code: 'internal', message: 'settings.json is read-only' })),
       },
     );
-    const { fullscreen, window } = choices(await openSetup(user));
+    const { maximized, window } = choices(await openSetup(user));
 
     await user.click(window);
 
     expect(
       await screen.findByText(prose('원격 화면 창 설정을 바꾸지 못했습니다. 자세히: settings.json is read-only')),
     ).toBeInTheDocument();
-    await waitFor(() => expect(fullscreen).toBeChecked());
+    await waitFor(() => expect(maximized).toBeChecked());
     expect(window).not.toBeChecked();
   });
 
@@ -194,9 +207,9 @@ describe('remote screen window setting', () => {
   it('is offered on Windows too', async () => {
     const { user } = renderWith(WINDOWS_SEEN);
 
-    const { fullscreen } = choices(await openSetup(user));
+    const { maximized } = choices(await openSetup(user));
 
-    expect(fullscreen).toBeChecked();
+    expect(maximized).toBeChecked();
   });
 
   it('is hidden on Android, which has one screen and no windows', async () => {
@@ -215,7 +228,8 @@ describe('remote screen window setting', () => {
     const dialog = await openSetup(user, 'Permissions & setup');
 
     const group = within(dialog).getByRole('radiogroup', { name: 'Remote screen window' });
-    expect(within(group).getByRole('radio', { name: 'Open in fullscreen' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Open maximized' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Open in fullscreen' })).not.toBeChecked();
     expect(within(group).getByRole('radio', { name: 'Open in a window' })).not.toBeChecked();
     expect(group).toHaveAccessibleDescription('Applies to windows you open from now on.');
   });

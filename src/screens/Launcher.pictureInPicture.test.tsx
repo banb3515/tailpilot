@@ -19,7 +19,6 @@ const ANDROID_SEEN: Partial<SetupStatus> = {
 
 const WINDOWS_SEEN: Partial<SetupStatus> = {
   platform: 'windows',
-  viewerWindow: 'window',
   items: [
     { id: 'tailscale', state: 'ok' },
     { id: 'lanDiscovery', state: 'optional' },
@@ -232,12 +231,13 @@ describe('picture-in-picture setting', () => {
 });
 
 describe('remote screen window setting next to it', () => {
-  it('shows the value the shell reports, which is a window on Windows unless the user chose otherwise', async () => {
+  it('shows the value the shell reports, which is maximized on Windows unless the user chose otherwise', async () => {
     const { user } = renderWith(WINDOWS_SEEN);
 
     const group = within(await openSetup(user)).getByRole('radiogroup', { name: '원격 화면 창' });
 
-    expect(within(group).getByRole('radio', { name: '창으로 열기' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: '최대화해서 열기' })).toBeChecked();
     expect(within(group).getByRole('radio', { name: '전체 화면으로 열기' })).not.toBeChecked();
+    expect(within(group).getByRole('radio', { name: '창으로 열기' })).not.toBeChecked();
   });
 });

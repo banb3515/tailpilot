@@ -15,9 +15,9 @@ function instant(scenario: MockScenarioName = 'default'): Backend {
 const setup = (backend: Backend) => backend.invoke<SetupStatus>(COMMANDS.getSetupStatus);
 
 describe('mock app settings', () => {
-  it('has a Windows scenario, so that the other default can be seen', async () => {
-    expect((await setup(instant('windows'))).viewerWindow).toBe('window');
-    expect((await setup(instant('default'))).viewerWindow).toBe('fullscreen');
+  it('opens remote screen windows maximized on Windows as on macOS', async () => {
+    expect((await setup(instant('windows'))).viewerWindow).toBe('maximized');
+    expect((await setup(instant('default'))).viewerWindow).toBe('maximized');
   });
 
   it('keeps a remote screen window choice made on Windows', async () => {

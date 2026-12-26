@@ -186,18 +186,18 @@ fn setup_flow_works_end_to_end_without_network() {
         .set_lan_discovery(LanDiscovery::On)
         .expect("설정 저장");
     settings.mark_onboarding_seen().expect("설정 저장");
-    // 원격 화면 창은 따로 고르지 않으면 이 플랫폼의 기본값으로 연다(macOS 만 전체 화면).
+    // 원격 화면 창은 따로 고르지 않으면 이 플랫폼의 기본값으로 연다(데스크톱은 최대화한 창).
     assert_eq!(
         settings.settings().viewer_window,
         ViewerWindowMode::default_for(Platform::current())
     );
     assert_eq!(
         ViewerWindowMode::default_for(Platform::Macos),
-        ViewerWindowMode::Fullscreen
+        ViewerWindowMode::Maximized
     );
     assert_eq!(
         ViewerWindowMode::default_for(Platform::Windows),
-        ViewerWindowMode::Window
+        ViewerWindowMode::Maximized
     );
     settings
         .set_viewer_window(ViewerWindowMode::Fullscreen)

@@ -226,7 +226,18 @@ fn focus(window: &WebviewWindow) -> CommandResult<()> {
 fn opens_fullscreen(mode: ViewerWindowMode) -> bool {
     match mode {
         ViewerWindowMode::Fullscreen => true,
-        ViewerWindowMode::Window => false,
+        ViewerWindowMode::Maximized | ViewerWindowMode::Window => false,
+    }
+}
+
+/// 새로 만드는 Viewer 창을 최대화한 채로 만들 것인가. 어느 창이 이 답을 쓰는지는 [`opens_fullscreen`] 과 같다.
+///
+/// 첫 보고의 단계는 묻지 않는다. 최대화한 창에는 제목 막대와 닫기 단추가 그대로 있어서, 페이지가 실패를 알리며
+/// 떠도 꺼내 줄 것이 없다.
+fn opens_maximized(mode: ViewerWindowMode) -> bool {
+    match mode {
+        ViewerWindowMode::Maximized => true,
+        ViewerWindowMode::Fullscreen | ViewerWindowMode::Window => false,
     }
 }
 
@@ -318,6 +329,15 @@ fn enter_fullscreen_when_shown(webview: &Webview) {
 /// 포커스도 주지 않는다. 주게 두면 wry 가 창을 만들면서 Windows 에서는 보이지 않는 창의 WebView 로 포커스를
 /// 옮기고, macOS 에서는 앱을 앞으로 가져온다(wry 0.58 의 코드를 읽었다. 실행해 보지는 않았다). 포커스는 창을
 /// 보일 때 준다([`show_window`]).
+///
+/// 최대화는 전체 화면과 달리 만들 때 건다. 숨어 있는 동안 끝나므로 작은 창이 먼저 보이고 커지는 일이 없다.
+/// - macOS: tao 는 창을 [`DEFAULT_WIDTH`] × [`DEFAULT_HEIGHT`] 로 만든 다음 주 스레드의 다음 차례에 `zoom:` 을
+///   부른다. 숨은 창은 애니메이션 없이 바로 커지고 그대로 숨어 있다(macOS 27 에서 tao 0.38 만으로 만든 창을 재
+///   보았다). 보이기 직전에 걸면 창이 먼저 보이고, 그 뒤에 0.3초쯤 커진다.
+/// - Windows: tao 0.38 은 숨은 창을 최대화하라고 하면 적어만 두고, 창을 보일 때 최대화한 채로 보인다. 그 전의
+///   tao 는 숨은 창을 그 자리에서 보였다. 코드를 읽었고 실행해 보지는 않았다.
+///
+/// 어느 쪽이든 최대화를 풀면 [`DEFAULT_WIDTH`] × [`DEFAULT_HEIGHT`] 창이 된다.
 fn build_window(
     app: &AppHandle,
     label: &str,
@@ -328,14 +348,16 @@ fn build_window(
 ) -> CommandResult<()> {
     ensure_capability(app, label, origin)?;
     let origin_url = parse_origin(origin)?;
-    // 키 설정(12절)은 창을 만드는 지금 읽는다. 장치의 첫 창도, 호스트의 페이지가 새 창으로 여는 창도 이 함수로
-    // 만들어지므로 둘 다 지금의 값을 받는다. 이미 만든 창에는 닿지 않는다.
-    let keys = shim::KeySettings::from(app.state::<AppState>().app_settings());
+    // 키 설정과 최대화할지(12절)는 창을 만드는 지금 읽는다. 장치의 첫 창도, 호스트의 페이지가 새 창으로 여는 창도
+    // 이 함수로 만들어지므로 둘 다 지금의 값을 받는다. 이미 만든 창에는 닿지 않는다.
+    let settings = app.state::<AppState>().app_settings();
+    let keys = shim::KeySettings::from(settings);
 
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(title)
         .inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .maximized(opens_maximized(settings.viewer_window))
         .visible(false)
         .focused(false)
         .initialization_script(shim::script_for_origin(origin, keys))

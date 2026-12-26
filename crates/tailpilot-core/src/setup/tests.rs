@@ -98,7 +98,7 @@ fn setup_status_json_matches_the_typescript_shape() {
             "platform": "macos",
             "onboardingSeen": false,
             "lanDiscovery": "ask",
-            "viewerWindow": "fullscreen",
+            "viewerWindow": "maximized",
             "pictureInPicture": true,
             "swapCtrlCmd": true,
             "inputSourceKey": true,
@@ -119,10 +119,14 @@ fn enums_serialize_to_the_spec_names() {
         serde_json::to_value(modes).expect("직렬화"),
         json!(["ask", "on", "off"])
     );
-    let windows = [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window];
+    let windows = [
+        ViewerWindowMode::Fullscreen,
+        ViewerWindowMode::Maximized,
+        ViewerWindowMode::Window,
+    ];
     assert_eq!(
         serde_json::to_value(windows).expect("직렬화"),
-        json!(["fullscreen", "window"])
+        json!(["fullscreen", "maximized", "window"])
     );
     let states = [
         SetupState::Ok,
@@ -167,9 +171,12 @@ fn command_arguments_are_read_from_the_spec_names() {
     assert_eq!(window, ViewerWindowMode::Window);
     let fullscreen: ViewerWindowMode = serde_json::from_value(json!("fullscreen")).expect("해석");
     assert_eq!(fullscreen, ViewerWindowMode::Fullscreen);
-    // 명령 인자는 두 값만 받는다. 모르는 값은 기본값으로 바꿔 읽지 않고 거절한다.
+    let maximized: ViewerWindowMode = serde_json::from_value(json!("maximized")).expect("해석");
+    assert_eq!(maximized, ViewerWindowMode::Maximized);
+    // 명령 인자는 세 값만 받는다. 모르는 값은 기본값으로 바꿔 읽지 않고 거절한다.
     for unknown in [
-        json!("maximized"),
+        json!("minimized"),
+        json!("Maximized"),
         json!("Window"),
         json!(""),
         json!(true),
@@ -188,9 +195,9 @@ fn status_of_a_user_who_never_chose_carries_the_platform_default_for_viewer_wind
     let running = tailscale(TailscalePhase::Running);
     let shown =
         |platform| build_setup_status(&inputs(platform, LanDiscovery::Ask, &running)).viewer_window;
-    assert_eq!(shown(Platform::Macos), ViewerWindowMode::Fullscreen);
-    assert_eq!(shown(Platform::Windows), ViewerWindowMode::Window);
-    assert_eq!(shown(Platform::Linux), ViewerWindowMode::Window);
+    assert_eq!(shown(Platform::Macos), ViewerWindowMode::Maximized);
+    assert_eq!(shown(Platform::Windows), ViewerWindowMode::Maximized);
+    assert_eq!(shown(Platform::Linux), ViewerWindowMode::Maximized);
     assert_eq!(shown(Platform::Android), ViewerWindowMode::Window);
 }
 
@@ -198,7 +205,11 @@ fn status_of_a_user_who_never_chose_carries_the_platform_default_for_viewer_wind
 fn viewer_window_in_the_status_follows_the_stored_setting_on_every_platform() {
     let running = tailscale(TailscalePhase::Running);
     for platform in ALL_PLATFORMS {
-        for mode in [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window] {
+        for mode in [
+            ViewerWindowMode::Fullscreen,
+            ViewerWindowMode::Maximized,
+            ViewerWindowMode::Window,
+        ] {
             let chosen = SetupInputs {
                 settings: AppSettings {
                     viewer_window: mode,

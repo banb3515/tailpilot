@@ -24,7 +24,7 @@ fn read_json(path: &Path) -> Value {
 fn other_than_default(platform: Platform) -> ViewerWindowMode {
     match ViewerWindowMode::default_for(platform) {
         ViewerWindowMode::Fullscreen => ViewerWindowMode::Window,
-        ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
+        ViewerWindowMode::Maximized | ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
     }
 }
 
@@ -75,7 +75,7 @@ fn missing_file_loads_defaults_without_creating_it() {
         AppSettings {
             onboarding_seen_version: 0,
             lan_discovery: LanDiscovery::Ask,
-            viewer_window: ViewerWindowMode::Fullscreen,
+            viewer_window: ViewerWindowMode::Maximized,
             picture_in_picture: true,
             swap_ctrl_cmd: true,
             input_source_key: true,
@@ -93,18 +93,17 @@ fn missing_file_loads_defaults_without_creating_it() {
 }
 
 #[test]
-fn new_viewer_windows_open_in_fullscreen_on_macos_and_in_a_window_elsewhere() {
-    // Windows 의 전체 화면은 제목 막대가 없는 창이라, 고르지 않은 사용자에게는 창으로 연다.
-    assert_eq!(
-        ViewerWindowMode::default_for(Platform::Macos),
-        ViewerWindowMode::Fullscreen
-    );
-    for platform in [
-        Platform::Windows,
-        Platform::Linux,
-        Platform::Android,
-        Platform::Ios,
-    ] {
+fn new_viewer_windows_open_maximized_on_every_desktop_platform() {
+    // 최대화한 창은 어느 시스템에서나 제목 막대가 남아 누를 것이 늘 있다.
+    for platform in [Platform::Macos, Platform::Windows, Platform::Linux] {
+        assert_eq!(
+            ViewerWindowMode::default_for(platform),
+            ViewerWindowMode::Maximized,
+            "{platform:?}"
+        );
+    }
+    // 모바일에서는 읽어 쓰는 곳이 없는 값이다.
+    for platform in [Platform::Android, Platform::Ios] {
         assert_eq!(
             ViewerWindowMode::default_for(platform),
             ViewerWindowMode::Window,
@@ -130,7 +129,11 @@ fn new_viewer_windows_open_in_fullscreen_on_macos_and_in_a_window_elsewhere() {
 #[test]
 fn viewer_window_the_user_chose_wins_over_the_platform_default() {
     for platform in ALL_PLATFORMS {
-        for chosen in [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window] {
+        for chosen in [
+            ViewerWindowMode::Fullscreen,
+            ViewerWindowMode::Maximized,
+            ViewerWindowMode::Window,
+        ] {
             let dir = tempfile::tempdir().expect("임시 폴더");
             let path = settings_path(&dir);
             let mut store = SettingsStore::load_on(path.clone(), platform).expect("불러오기");
@@ -162,12 +165,14 @@ fn viewer_window_is_written_only_once_the_user_chose_it() {
     // 기본값과 같은 값을 골라도 고른 것이므로 적는다.
     let default = ViewerWindowMode::default_for(Platform::Windows);
     store.set_viewer_window(default).expect("저장");
-    assert_eq!(read_json(&path)["viewerWindow"], json!("window"));
+    assert_eq!(read_json(&path)["viewerWindow"], json!("maximized"));
     // 그 뒤에 다른 설정을 바꿔도 남는다.
     store.set_lan_discovery(LanDiscovery::On).expect("저장");
-    assert_eq!(read_json(&path)["viewerWindow"], json!("window"));
-    let on_macos = SettingsStore::load_on(path, Platform::Macos).expect("다시");
-    assert_eq!(on_macos.settings().viewer_window, ViewerWindowMode::Window);
+    assert_eq!(read_json(&path)["viewerWindow"], json!("maximized"));
+    // 기본값이 다른 플랫폼에서 읽어도 고른 값이다.
+    let on_android = SettingsStore::load_on(path, Platform::Android).expect("다시");
+    assert_ne!(ViewerWindowMode::default_for(Platform::Android), default);
+    assert_eq!(on_android.settings().viewer_window, default);
 }
 
 #[test]
@@ -443,10 +448,10 @@ fn file_written_before_the_viewer_window_setting_gets_the_platform_default() {
     let store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
     let on_windows = SettingsStore::load_on(path.clone(), Platform::Windows).expect("불러오기");
 
-    assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
+    assert_eq!(store.settings().viewer_window, ViewerWindowMode::Maximized);
     assert_eq!(
         on_windows.settings().viewer_window,
-        ViewerWindowMode::Window
+        ViewerWindowMode::Maximized
     );
     // 나머지 값은 그대로 읽고, 멀쩡한 파일을 백업으로 옮기지 않는다.
     assert_eq!(store.settings().lan_discovery, LanDiscovery::On);
@@ -480,6 +485,10 @@ fn viewer_window_change_is_written_and_keeps_the_other_settings() {
             "inputSourceKey": true
         })
     );
+    store
+        .set_viewer_window(ViewerWindowMode::Maximized)
+        .expect("저장");
+    assert_eq!(read_json(&path)["viewerWindow"], json!("maximized"));
     // 다시 전체 화면으로 돌려도 파일에 남는다.
     store
         .set_viewer_window(ViewerWindowMode::Fullscreen)
@@ -503,7 +512,7 @@ fn failed_viewer_window_write_keeps_the_previous_value_in_memory() {
     let result = store.set_viewer_window(ViewerWindowMode::Window);
 
     assert!(matches!(result, Err(StoreError::Io { .. })));
-    assert_eq!(store.settings().viewer_window, ViewerWindowMode::Fullscreen);
+    assert_eq!(store.settings().viewer_window, ViewerWindowMode::Maximized);
 }
 
 #[test]
@@ -644,9 +653,11 @@ fn unknown_or_missing_fields_fall_back_one_by_one() {
 
 #[test]
 fn viewer_window_value_this_build_does_not_know_falls_back_to_the_platform_default() {
-    // 두 값 말고는 모르는 값이다. 대소문자가 다른 것, 글자가 아닌 것도 마찬가지다.
+    // 세 값 말고는 모르는 값이다. 대소문자가 다른 것, 글자가 아닌 것도 마찬가지다. `maximized` 를 모르던 앞선
+    // 빌드도 그 값을 이렇게 읽는다.
     let unknown = [
-        json!("maximized"),
+        json!("minimized"),
+        json!("Maximized"),
         json!("Window"),
         json!("FULLSCREEN"),
         json!(""),
@@ -664,15 +675,16 @@ fn viewer_window_value_this_build_does_not_know_falls_back_to_the_platform_defau
         );
 
         let store = SettingsStore::load_on(path.clone(), Platform::Macos).expect("불러오기");
-        let on_windows = SettingsStore::load_on(path.clone(), Platform::Windows).expect("불러오기");
+        // 기본값이 다른 플랫폼에서도 읽는다. 한쪽만 보면 「Maximized」를 `maximized` 로 읽어도 알아채지 못한다.
+        let on_android = SettingsStore::load_on(path.clone(), Platform::Android).expect("불러오기");
 
         assert_eq!(
             store.settings().viewer_window,
-            ViewerWindowMode::Fullscreen,
+            ViewerWindowMode::Maximized,
             "{value}"
         );
         assert_eq!(
-            on_windows.settings().viewer_window,
+            on_android.settings().viewer_window,
             ViewerWindowMode::Window,
             "{value}"
         );

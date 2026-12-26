@@ -282,6 +282,7 @@ export const en = {
   // 원격 화면 창을 여는 방식 (12절, 데스크톱)
   'setup.viewerWindow.title': 'Remote screen window',
   'setup.viewerWindow.fullscreen': 'Open in fullscreen',
+  'setup.viewerWindow.maximized': 'Open maximized',
   'setup.viewerWindow.window': 'Open in a window',
   'setup.viewerWindow.hint': 'Applies to windows you open from now on.',
   'setup.viewerWindow.changeFailed': 'Could not change the remote screen window setting.',

@@ -28,6 +28,11 @@ const LAN: &str = "http://192.168.0.10:7444";
 const WINDOW: &str = "viewer-a";
 const EXTRA: &str = "viewer-a-1";
 const TOKEN: &str = "ABC123";
+const WINDOW_MODES: [ViewerWindowMode; 3] = [
+    ViewerWindowMode::Fullscreen,
+    ViewerWindowMode::Maximized,
+    ViewerWindowMode::Window,
+];
 /// 호스트의 페이지가 받지 않은 드롭(연결 전의 드롭, 파일이 아닌 것)에 엔진이 창을 옮기려 할 수 있는 주소.
 const DROPPED: [&str; 8] = [
     "file:///Users/tester/Documents/report.pdf",
@@ -121,17 +126,27 @@ fn dropped_file_can_neither_load_in_the_viewer_window_nor_open_elsewhere() {
 #[test]
 fn new_window_opens_in_fullscreen_only_when_the_setting_says_so() {
     assert!(opens_fullscreen(ViewerWindowMode::Fullscreen));
+    assert!(!opens_fullscreen(ViewerWindowMode::Maximized));
     assert!(!opens_fullscreen(ViewerWindowMode::Window));
 }
 
 #[test]
-fn new_window_follows_the_platform_default_when_the_user_never_chose() {
-    // 설정 파일이 없거나 이 설정이 생기기 전의 파일이면 플랫폼의 기본값을 쓴다(12절): macOS 만 전체 화면이다.
-    // 이 빌드가 도는 플랫폼의 값(`AppSettings::default()`)으로 보면 Windows 에서 테스트가 깨진다.
-    let never_chosen = |platform| AppSettings::defaults_for(platform).viewer_window;
-    assert!(opens_fullscreen(never_chosen(Platform::Macos)));
-    assert!(!opens_fullscreen(never_chosen(Platform::Windows)));
-    assert!(!opens_fullscreen(never_chosen(Platform::Linux)));
+fn new_window_opens_maximized_only_when_the_setting_says_so() {
+    assert!(opens_maximized(ViewerWindowMode::Maximized));
+    // 전체 화면으로 여는 창은 최대화하지 않는다. 전체 화면에서 나오면 평소 크기의 창이 된다.
+    assert!(!opens_maximized(ViewerWindowMode::Fullscreen));
+    assert!(!opens_maximized(ViewerWindowMode::Window));
+}
+
+#[test]
+fn new_window_opens_maximized_on_every_desktop_when_the_user_never_chose() {
+    // 설정 파일이 없거나 이 설정이 생기기 전의 파일이면 플랫폼의 기본값을 쓴다(12절). 이 빌드가 도는 플랫폼의
+    // 값(`AppSettings::default()`)만 보면 다른 데스크톱의 기본값이 달라져도 알아채지 못한다.
+    for platform in [Platform::Macos, Platform::Windows, Platform::Linux] {
+        let never_chosen = AppSettings::defaults_for(platform).viewer_window;
+        assert!(opens_maximized(never_chosen), "{platform:?}");
+        assert!(!opens_fullscreen(never_chosen), "{platform:?}");
+    }
 }
 
 #[test]
@@ -141,10 +156,12 @@ fn window_shown_at_its_first_report_enters_fullscreen_as_the_setting_says() {
             enters_fullscreen_when_shown(ViewerWindowMode::Fullscreen, phase),
             "{phase:?}"
         );
-        assert!(
-            !enters_fullscreen_when_shown(ViewerWindowMode::Window, phase),
-            "{phase:?}"
-        );
+        for mode in [ViewerWindowMode::Maximized, ViewerWindowMode::Window] {
+            assert!(
+                !enters_fullscreen_when_shown(mode, phase),
+                "{mode:?} {phase:?}"
+            );
+        }
     }
 }
 
@@ -152,7 +169,7 @@ fn window_shown_at_its_first_report_enters_fullscreen_as_the_setting_says() {
 fn window_whose_page_came_up_reporting_a_failure_is_shown_but_not_in_fullscreen() {
     // 호스트의 페이지가 자기 안내(권한 없음, 같은 장치 등)를 실패로 띄우며 떴다. 전체 화면인 창의 페이지가
     // 실패하면 평소 창으로 꺼내는 규칙(7절)과 같은 까닭으로, 처음부터 전체 화면에 넣지 않는다.
-    for mode in [ViewerWindowMode::Fullscreen, ViewerWindowMode::Window] {
+    for mode in WINDOW_MODES {
         assert!(
             !enters_fullscreen_when_shown(mode, ViewerPhase::Failed),
             "{mode:?}"
@@ -271,6 +288,22 @@ fn viewer_window_is_built_hidden_unfocused_and_at_its_normal_size() {
     // 전체 화면은 창을 보인 다음에 건다. 만들 때 걸면 전체 화면에서 나왔을 때 화면을 가득 채운 창이 남는다.
     assert!(!builder.contains(".fullscreen("));
     assert!(builder.contains(".inner_size(DEFAULT_WIDTH, DEFAULT_HEIGHT)"));
+}
+
+#[test]
+fn window_is_maximized_while_it_is_still_hidden() {
+    // 만들 때 최대화를 건다. 보인 다음에 걸면 macOS 에서 1280×800 창이 먼저 보이고 커진다. 최대화를 풀었을 때의
+    // 크기는 위의 `inner_size` 다.
+    let builder = between(THIS_WINDOW, "fn build_window(", "\nfn listen_to_window(");
+    assert_eq!(
+        builder
+            .matches(".maximized(opens_maximized(settings.viewer_window))")
+            .count(),
+        1
+    );
+    // 보이는 순간과 이미 있는 창을 앞으로 가져올 때는 최대화를 건드리지 않는다.
+    assert!(!THIS_WINDOW.contains(".maximize()"));
+    assert!(!THIS_WINDOW.contains(".unmaximize()"));
 }
 
 #[test]

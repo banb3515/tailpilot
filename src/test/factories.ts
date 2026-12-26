@@ -160,7 +160,7 @@ export function makeSetupStatus(overrides: Partial<SetupStatus> = {}): SetupStat
     platform: 'macos',
     onboardingSeen: true,
     lanDiscovery: 'on',
-    viewerWindow: 'fullscreen',
+    viewerWindow: 'maximized',
     pictureInPicture: true,
     swapCtrlCmd: true,
     inputSourceKey: true,

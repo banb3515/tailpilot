@@ -95,7 +95,7 @@ fn store_viewer_window(state: &AppState, mode: ViewerWindowMode) -> CommandResul
         .map_err(CommandError::internal)
 }
 
-/// 새 원격 화면 창을 전체 화면으로 열지 창으로 열지 고른다. 다음에 만드는 창부터 쓰이고,
+/// 새 원격 화면 창을 전체 화면, 최대화한 창, 보통 창 가운데 무엇으로 열지 고른다. 다음에 만드는 창부터 쓰이고,
 /// 이미 열린 창은 건드리지 않는다. 모바일은 값을 적어 두기만 한다(WebView 가 하나라 읽는 곳이 없다).
 #[tauri::command]
 pub async fn set_viewer_window(

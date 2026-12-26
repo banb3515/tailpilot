@@ -48,20 +48,24 @@ impl LanDiscovery {
 pub enum ViewerWindowMode {
     /// 전체 화면으로 연다.
     Fullscreen,
+    /// 최대화한 창으로 연다. 전체 화면과 달리 제목 막대와 메뉴 막대(작업 표시줄)가 남는다.
+    Maximized,
     /// 평소 크기의 창으로 연다.
     Window,
 }
 
 impl ViewerWindowMode {
-    /// 사용자가 고른 적이 없을 때 `platform` 에서 쓰는 값. macOS 만 전체 화면이다.
+    /// 사용자가 고른 적이 없을 때 `platform` 에서 쓰는 값. 데스크톱은 모두 최대화한 창이다.
     ///
-    /// macOS 의 전체 화면은 포인터를 위로 올리면 제목 막대가 나와 창을 닫거나 되돌릴 수 있다.
-    /// Windows 의 전체 화면은 제목 막대도 닫기 단추도 없는 창이라, 호스트의 페이지가 뜨지 못하면
-    /// 화면에 누를 것이 남지 않는다. 그래서 고르지 않은 사용자에게는 창으로 연다.
+    /// 최대화한 창은 화면을 채우면서도 어느 시스템에서나 제목 막대가 남는다. 호스트의 페이지가 멈추거나
+    /// 죽어도 창을 닫거나 줄일 단추가 늘 화면에 있다. 전체 화면은 그렇지 않다. macOS 는 포인터를 위로
+    /// 올려야 제목 막대가 나오고, Windows 에는 제목 막대도 닫기 단추도 없다.
+    ///
+    /// 모바일에는 창이 없어서 이 값을 읽어 쓰는 곳이 없다.
     pub const fn default_for(platform: Platform) -> Self {
         match platform {
-            Platform::Macos => Self::Fullscreen,
-            Platform::Windows | Platform::Linux | Platform::Android | Platform::Ios => Self::Window,
+            Platform::Macos | Platform::Windows | Platform::Linux => Self::Maximized,
+            Platform::Android | Platform::Ios => Self::Window,
         }
     }
 }

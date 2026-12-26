@@ -29,7 +29,7 @@ fn settings(lan_discovery: LanDiscovery) -> AppSettings {
 fn other_than_default() -> ViewerWindowMode {
     match ViewerWindowMode::default_for(Platform::current()) {
         ViewerWindowMode::Fullscreen => ViewerWindowMode::Window,
-        ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
+        ViewerWindowMode::Maximized | ViewerWindowMode::Window => ViewerWindowMode::Fullscreen,
     }
 }
 
@@ -111,7 +111,7 @@ fn first_run_on_macos_lists_every_item_without_guessing() {
             "platform": "macos",
             "onboardingSeen": false,
             "lanDiscovery": "ask",
-            "viewerWindow": "fullscreen",
+            "viewerWindow": "maximized",
             "pictureInPicture": true,
             "swapCtrlCmd": true,
             "inputSourceKey": true,
@@ -224,7 +224,7 @@ fn status_here(app: &TestApp) -> SetupStatus {
 #[test]
 fn viewer_window_choice_is_written_and_shows_up_in_the_status() {
     let app = TestApp::new();
-    // 고른 적이 없으면 이 플랫폼의 기본값이다(macOS 만 전체 화면).
+    // 고른 적이 없으면 이 플랫폼의 기본값이다(데스크톱은 최대화한 창).
     assert_eq!(
         status_here(&app).viewer_window,
         ViewerWindowMode::default_for(Platform::current())

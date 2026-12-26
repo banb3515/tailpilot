@@ -4,9 +4,10 @@ import type { MessageKey } from '../i18n';
 import type { ViewerWindowMode } from '../lib/types';
 import { Prose } from './Prose';
 
-/** 보여 줄 순서. 어느 쪽이 골라져 있는지는 셸이 알려 준 값이 정한다(고른 적이 없으면 macOS 는 전체 화면, 그 밖은 창). */
+/** 보여 줄 순서. 어느 쪽이 골라져 있는지는 셸이 알려 준 값이 정한다(고른 적이 없으면 최대화). */
 const CHOICES: ReadonlyArray<{ mode: ViewerWindowMode; labelKey: MessageKey }> = [
   { mode: 'fullscreen', labelKey: 'setup.viewerWindow.fullscreen' },
+  { mode: 'maximized', labelKey: 'setup.viewerWindow.maximized' },
   { mode: 'window', labelKey: 'setup.viewerWindow.window' },
 ];
 

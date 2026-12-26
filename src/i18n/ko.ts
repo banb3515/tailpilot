@@ -279,6 +279,7 @@ export const ko: Messages = {
   // 원격 화면 창을 여는 방식 (12절, 데스크톱)
   'setup.viewerWindow.title': '원격 화면 창',
   'setup.viewerWindow.fullscreen': '전체 화면으로 열기',
+  'setup.viewerWindow.maximized': '최대화해서 열기',
   'setup.viewerWindow.window': '창으로 열기',
   'setup.viewerWindow.hint': '다음에 여는 창부터 적용됩니다.',
   'setup.viewerWindow.changeFailed': '원격 화면 창 설정을 바꾸지 못했습니다.',

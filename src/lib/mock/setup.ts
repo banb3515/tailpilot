@@ -1,6 +1,7 @@
 // 가짜 「권한과 설정」 상태. OS 설정은 열지 않고, 권한 창이 어떻게 끝났는지는 시나리오가 정한다.
 
 import { commandError } from '../errors';
+import { hasViewerWindows } from '../setupContent';
 import type {
   AppInfo,
   HomeWidgetStatus,
@@ -28,11 +29,11 @@ export function isLanMode(value: string | null): value is LanDiscovery {
   return value !== null && (MOCK_LAN_MODES as readonly string[]).includes(value);
 }
 
-const VIEWER_WINDOW_MODES: readonly ViewerWindowMode[] = ['fullscreen', 'window'];
+const VIEWER_WINDOW_MODES: readonly ViewerWindowMode[] = ['fullscreen', 'maximized', 'window'];
 
-/** 고른 적이 없을 때의 값. 셸과 같이 macOS 만 전체 화면이고 나머지는 창이다. */
+/** 고른 적이 없을 때의 값. 셸과 같이 데스크톱은 최대화한 창이다. 모바일의 값은 쓰이지 않는다. */
 function defaultViewerWindow(platform: AppInfo['platform']): ViewerWindowMode {
-  return platform === 'macos' ? 'fullscreen' : 'window';
+  return hasViewerWindows(platform) ? 'maximized' : 'window';
 }
 
 /** 고른 적이 없을 때의 값. 셸의 기본값과 같다. */

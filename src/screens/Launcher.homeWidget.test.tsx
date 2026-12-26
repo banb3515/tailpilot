@@ -19,7 +19,6 @@ const ANDROID_SEEN: Partial<SetupStatus> = {
 
 const WINDOWS_SEEN: Partial<SetupStatus> = {
   platform: 'windows',
-  viewerWindow: 'window',
   items: [
     { id: 'tailscale', state: 'ok' },
     { id: 'lanDiscovery', state: 'optional' },

@@ -67,7 +67,7 @@ describe('commands', () => {
     await api.localHostOpen();
     await api.getSetupStatus();
     await api.setLanDiscovery('on');
-    await api.setViewerWindow('window');
+    await api.setViewerWindow('maximized');
     await api.setPictureInPicture(false);
     await api.setSwapCtrlCmd(false);
     await api.setInputSourceKey(true);
@@ -86,7 +86,7 @@ describe('commands', () => {
       { command: 'local_host_open', args: undefined },
       { command: 'get_setup_status', args: undefined },
       { command: 'set_lan_discovery', args: { mode: 'on' } },
-      { command: 'set_viewer_window', args: { mode: 'window' } },
+      { command: 'set_viewer_window', args: { mode: 'maximized' } },
       { command: 'set_picture_in_picture', args: { enabled: false } },
       { command: 'set_swap_ctrl_cmd', args: { enabled: false } },
       { command: 'set_input_source_key', args: { enabled: true } },

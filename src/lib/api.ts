@@ -177,7 +177,7 @@ export function setLanDiscovery(mode: LanDiscovery): Promise<SetupStatus> {
   return call<SetupStatus>(COMMANDS.setLanDiscovery, { mode });
 }
 
-/** 데스크톱에서 새 원격 화면 창을 전체 화면으로 열지 창으로 열지 정한다. 다음에 여는 창부터 쓰인다. */
+/** 데스크톱에서 새 원격 화면 창을 전체 화면, 최대화한 창, 보통 창 가운데 무엇으로 열지 정한다. 다음에 여는 창부터 쓰인다. */
 export function setViewerWindow(mode: ViewerWindowMode): Promise<SetupStatus> {
   return call<SetupStatus>(COMMANDS.setViewerWindow, { mode });
 }
