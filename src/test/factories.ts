@@ -149,7 +149,7 @@ export function makeLocalHostStatus(overrides: Partial<LocalHostStatus> = {}): L
     issues: [],
     readinessChecked: true,
     needsAdminApproval: false,
-    downloadUrl: 'https://tailremote.com/download',
+    downloadUrl: 'https://github.com/LewisOrton/tailremote/releases/latest',
     ...overrides,
   };
 }
@@ -178,5 +178,5 @@ export const TEST_APP_INFO: AppInfo = {
   version: '0.1.1',
   platform: 'macos',
   mobile: false,
-  testedUpstream: 'v2.4.0',
+  testedUpstream: 'v2.5.0',
 };

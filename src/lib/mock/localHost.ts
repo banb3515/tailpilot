@@ -29,8 +29,8 @@ export function isLocalHostPreset(value: string | null): value is MockLocalHostP
   return value !== null && (MOCK_LOCAL_HOST_PRESETS as readonly string[]).includes(value);
 }
 
-const DOWNLOAD_URL = 'https://tailremote.com/download';
-const MOCK_HOST_VERSION = '2.4.0';
+const DOWNLOAD_URL = 'https://github.com/LewisOrton/tailremote/releases/latest';
+const MOCK_HOST_VERSION = '2.5.0';
 const START_DELAY_MS = 2_500;
 /** 관리자 승인 창이 떠 있는 동안은 더 오래 걸린다. */
 const ADMIN_START_DELAY_MS = 5_000;

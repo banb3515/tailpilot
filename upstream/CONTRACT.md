@@ -18,7 +18,7 @@ TailPilot 은 [TailRemote](https://github.com/LewisOrton/tailremote)(이하 원�
 ## 검사 돌리기
 
 ```sh
-git clone --depth 1 --branch v2.4.0 https://github.com/LewisOrton/tailremote.git ../tailremote
+git clone --depth 1 --branch v2.5.0 https://github.com/LewisOrton/tailremote.git ../tailremote
 node scripts/check-upstream-contract.mjs ../tailremote          # 사람이 읽는 보고서
 node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽는 결과
 ```
@@ -104,7 +104,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | `localHost.windows.adminApprovalCancelled` | `Administrator approval was cancelled` | core | 승인을 취소했을 때의 안내가 화면 언어가 아니라 영어 원문으로 나온다 |
 | `localHost.cli.start` | `start` | core | 호스트를 켜지 못한다. 모르는 인자를 받은 실행 파일은 호스트 앱 창을 띄울 수 있다 |
 | `localHost.cli.errorPrefix` | `Error:` (표준 오류) | core | 켜지 못한 이유를 보여 주지 못한다 |
-| `localHost.downloadUrl` | `https://tailremote.com/download` | core | 설치 안내가 없는 페이지로 간다 |
+| `localHost.downloadUrl` | `https://github.com/LewisOrton/tailremote/releases/latest` | core | 설치 안내가 없는 페이지로 간다 |
 
 이 묶음이 깨져도 다른 장치를 찾고 여는 기능은 그대로다. 첫 화면의 「이 기기의 TailRemote」 상태와 「시작」만 영향을 받는다.
 
@@ -193,7 +193,7 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 - 찾는 문자열은 통신에 드러나는 값을 우선하지만, 일부는 원본의 변수·함수 이름(`remotePort`, `replyAuthError` 등)이나 오류 문구(`Authentication required.`)에 기댄다. 원본이 이름만 바꿔도 실패하며, 그때는 `where` 만 고친다.
 - `/api/peers` 와 `/api/device` 의 선택 필드(`latencyMs`, `networkPath`, `lastSeen`, `lan`)와 Tailscale CLI 의 출력 형식은 계약에 넣지 않았다. 없어도 동작하게 해석한다.
 - `localHost` 묶음은 원본의 소스와 빌드 스크립트를 본다. 배포된 설치 파일을 열어 보지는 않는다. 예를 들어 `Info.plist` 는 소스 파일이 XML 이고 빌드가 그대로 복사하며 `binary1` 로 바꾸는 단계가 없다는 것까지만 확인한다. 원본은 릴리스할 때 버전 값을 따로 써넣으므로 소스의 버전 값은 보지 않고 키 이름만 본다.
-- `localHost.downloadUrl` 은 원본 문서(`SKILL.md`)에 그 주소가 적혀 있는지만 본다. 그 페이지가 살아 있는지는 보지 않는다.
+- `localHost.downloadUrl` 은 원본의 `README.md` 에 그 주소가 적혀 있는지만 본다. 그 페이지가 살아 있는지는 보지 않는다. v2.4.0 까지 쓰던 `https://tailremote.com/download` 는 v2.5.0 의 원본 문서에서 빠져서 바꿨다.
 - 호스트 CLI 의 출력은 `Error:` 머리말과 관리자 승인 취소 문구만 확인한다. 그 밖의 실패 문구는 받은 대로 보여 준다.
 - Windows 의 `reg.exe`·`sc.exe` 출력 형식과 macOS 의 `open -b` 는 원본이 아니라 OS 의 것이라 계약에 넣지 않았다. 이 기기 안의 포트에 호스트가 무엇이라고 답하는지(지금은 403)도 넣지 않았다. 어떤 HTTP 응답이든 오면 떠 있는 것으로 본다.
 
@@ -219,7 +219,7 @@ Ctrl 과 Cmd 맞바꾸기, Mac 의 입력 소스 전환 키, 파일 붙여넣기
 - 원본은 파일을 자주 쪼개고 옮긴다. 그래서 되도록 `dir` 로 범위를 잡고, 변수 이름보다 통신에 드러나는 문자열(경로, JSON 키, 쿠키 이름)을 찾는다. `web/index.html` 처럼 파일 자체가 계약일 때만 `file` 을 쓴다.
 - 호스트가 내려주는 값은 `macos/`, `windows/`, `linux/` 세 호스트를 모두 `where` 에 넣는다. Viewer 묶음에 있어도 호스트가 정하는 값(`viewer.contentType`)은 같다. `scripts/__tests__/contract-viewer-page.test.mjs` 가 그 항목을 가짜 원본에 대어 보고, 호스트 하나가 종류를 바꾸면 실패하는지 본다. `localHost` 묶음은 호스트 프로그램을 찾고 켜는 macOS 와 Windows 만 넣는다(`localHost.macos.*` 는 macOS 만, `localHost.windows.*` 는 Windows 만).
 - `usedBy` 에는 `contract.rs`, `shim/viewer-shim.js`, `shim/key-remap.js`, `shim/file-transfer.js`, `shim/folder-paste.js` 만 쓴다. 값이 아니라 형식이나 동작에 기대는 항목(`localHost.macos.infoPlist`, `viewer.files.dropHandlers`)만 그것에 기대는 파일을 함께 적는다. `pnpm test` 가 이 목록을 지킨다.
-- `shim/key-remap.js` 가 쓰는 값(`viewer.keys.*`, `viewer.domIds.stage`, `apiPaths.status`)을 고치면 그 파일 맨 위의 상수와, 원본의 키 처리를 줄여 옮긴 `shim/__tests__/fake-page.js` 도 같이 고친다.
+- `shim/key-remap.js` 가 쓰는 값(`viewer.keys.*`, `viewer.domIds.stage`, `apiPaths.status`)을 고치면 그 파일 맨 위의 상수와, 원본의 키 처리를 줄여 옮긴 `shim/__tests__/fake-page.js` 도 같이 고친다. `viewer.keys.swapPreference` 와 `viewer.keys.inputSourceUnhandled` 의 `where` 를 고치면 `scripts/__tests__/contract-viewer-keys.test.mjs` 의 가짜 원본도 고친다.
 - `shim/file-transfer.js` 가 쓰는 값(`viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.pasteUpload`)을 고치면 그 파일 맨 위의 상수와, 원본이 올리는 차례를 옮긴 `shim/__tests__/file-transfer.test.js` 도 같이 고친다.
 - `shim/folder-paste.js` 가 쓰는 값(`viewer.files.upload`, `viewer.files.clipboardCommit`, `viewer.files.folderUpload`, `viewer.files.pastedFolder`)을 고치면 그 파일 맨 위의 상수와, 원본이 붙여 넣은 파일을 올리는 차례를 줄여 옮긴 `shim/__tests__/fake-paste.js` 도 같이 고친다.
 - `localHost` 묶음이나 `/api/status` 의 준비 상태 필드를 더하거나 고치면 `scripts/__tests__/fixtures/local-host-upstream.mjs`(계약을 만족하는 가짜 원본)와 `scripts/__tests__/contract-local-host.test.mjs` 의 표(사실을 하나씩 지웠을 때 실패해야 하는 항목)도 같이 고친다. `where` 한 줄이라도 표에 빠지면 테스트가 알려 준다.

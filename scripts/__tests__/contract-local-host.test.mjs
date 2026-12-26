@@ -92,7 +92,7 @@ const REMOVED_FACTS = [
   ["Windows start verb is renamed", `${HOST}.cli.start`, swap(upstream.WIN_CLI, 'cmd == "start"', 'cmd == "up"')],
   ["macOS failure prefix changes", `${HOST}.cli.errorPrefix`, swap(upstream.MAC_CLI, 'fputs("Error: ", stderr)', 'fputs("Failed: ", stderr)')],
   ["Windows failure goes to stdout", `${HOST}.cli.errorPrefix`, swap(upstream.WIN_CLI, "std::fprintf(stderr,", "std::fprintf(stdout,")],
-  ["download page moves", `${HOST}.downloadUrl`, swap(upstream.SKILL_DOC, "tailremote.com/download", "tailremote.com/get")],
+  ["download page moves", `${HOST}.downloadUrl`, swap(upstream.README_DOC, "releases/latest)", "releases/latest/download/TailRemote-arm64.dmg)")],
 
   ["Info.plist is gone", [`${HOST}.macos.bundleId`, `${HOST}.macos.executable`, `${HOST}.macos.infoPlist`], drop(upstream.MAC_INFO_PLIST)],
   ["Windows installer sources are gone", [`${HOST}.windows.installPath`, `${HOST}.windows.registry`], drop(upstream.WIN_INSTALLER)],
@@ -204,7 +204,7 @@ describe("check-upstream-contract with the local host items", () => {
 
   it("exits 1 when the host program's sources are missing from the checkout", () => {
     const withoutHosts = Object.fromEntries(
-      Object.entries(upstream.localHostUpstreamFiles()).filter(([name]) => name === upstream.SKILL_DOC),
+      Object.entries(upstream.localHostUpstreamFiles()).filter(([name]) => name === upstream.README_DOC),
     );
 
     const result = run(withoutHosts);

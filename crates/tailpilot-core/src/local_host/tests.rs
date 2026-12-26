@@ -41,7 +41,7 @@ fn status_json_matches_the_typescript_shape() {
         ],
         readiness_checked: true,
         needs_admin_approval: false,
-        download_url: "https://tailremote.com/download".to_string(),
+        download_url: "https://github.com/LewisOrton/tailremote/releases/latest".to_string(),
     };
     assert_eq!(
         serde_json::to_value(&status).expect("직렬화"),
@@ -54,7 +54,7 @@ fn status_json_matches_the_typescript_shape() {
             ],
             "readinessChecked": true,
             "needsAdminApproval": false,
-            "downloadUrl": "https://tailremote.com/download"
+            "downloadUrl": "https://github.com/LewisOrton/tailremote/releases/latest"
         })
     );
 }
@@ -109,7 +109,10 @@ fn status_without_a_host_carries_only_the_download_link() {
         "호스트가 없으면 확인할 준비 상태도 없다"
     );
     assert!(!status.needs_admin_approval);
-    assert_eq!(status.download_url, "https://tailremote.com/download");
+    assert_eq!(
+        status.download_url,
+        "https://github.com/LewisOrton/tailremote/releases/latest"
+    );
 }
 
 #[tokio::test]

@@ -109,7 +109,10 @@ async fn missing_host_is_not_installed() {
     let status = manager.status(&FakeReadiness::unknown()).await;
     assert_eq!(status.phase, LocalHostPhase::NotInstalled);
     assert_eq!(status.version, None);
-    assert_eq!(status.download_url, "https://tailremote.com/download");
+    assert_eq!(
+        status.download_url,
+        "https://github.com/LewisOrton/tailremote/releases/latest"
+    );
 }
 
 #[tokio::test]

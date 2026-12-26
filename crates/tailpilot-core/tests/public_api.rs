@@ -251,7 +251,7 @@ fn setup_flow_works_end_to_end_without_network() {
 
 #[test]
 fn contract_values_match_the_architecture_document() {
-    assert_eq!(contract::TESTED_UPSTREAM, "v2.4.0");
+    assert_eq!(contract::TESTED_UPSTREAM, "v2.5.0");
     assert_eq!(contract::TAILNET_PORT, 7443);
     assert_eq!(contract::DIRECT_DEFAULT_PORT, 7444);
     assert_eq!(contract::DEVICE_PATH, "/api/device");
@@ -292,7 +292,7 @@ fn local_host_status_says_whether_readiness_was_checked() {
         "issues": [],
         "readinessChecked": false,
         "needsAdminApproval": false,
-        "downloadUrl": "https://tailremote.com/download"
+        "downloadUrl": "https://github.com/LewisOrton/tailremote/releases/latest"
     });
     let status: LocalHostStatus = serde_json::from_value(json.clone()).expect("해석");
     assert!(!status.readiness_checked);

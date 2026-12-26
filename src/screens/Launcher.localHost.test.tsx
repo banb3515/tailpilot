@@ -64,7 +64,7 @@ describe('this device: hidden states', () => {
 
 describe('this device: notInstalled', () => {
   it('says so and links to the download page without offering to start', async () => {
-    const downloadUrl = 'https://tailremote.com/download';
+    const downloadUrl = 'https://github.com/LewisOrton/tailremote/releases/latest';
     const { backend, user } = renderHost({ phase: 'notInstalled', version: null, downloadUrl });
     const region = await findCard();
 

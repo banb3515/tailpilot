@@ -1,9 +1,10 @@
-// 원본 Viewer(v2.4.0)가 키와 포인터를 원격으로 보내는 부분의 축소판. key-remap.js 의 테스트가 쓴다.
+// 원본 Viewer(v2.5.0)가 키와 포인터를 원격으로 보내는 부분의 축소판. key-remap.js 의 테스트가 쓴다.
 //
 // 아래 규칙을 원본에서 그대로 옮겼다. 원본이 바꾸면 upstream/contract.json 의 viewer.keys.* 가 먼저 실패한다.
 // - web/app.js: 저장 값(`tailremote.swapCtrlCmd`)을 시작할 때 한 번 읽고, 패널이 바꿀 때 적는다. `touch-mode` 클래스.
-// - web/input-soft-keyboard.js: `canSwapCtrlCmd`, `swapCodes`, `swapModBits`, `modifierBits`.
-// - web/input.js: `hardwareKey`, `emitKey`, `rawEventModifiers`, `resolveKeyCode`, `fallbackHardwareKey`, `releaseAll`.
+// - web/input-soft-keyboard.js: `canSwapCtrlCmd`, `swapCodes`, `swapModBits`, `modifierBits`, `createKeyCodeResolver`.
+// - web/input.js: `hardwareKey`, `emitKey`, `rawEventModifiers`, `fallbackHardwareKey`, `releaseAll`.
+// v2.4.0 과 다른 것은 한/영 키뿐이다. v2.4.0 은 Windows 호스트에만 Lang1 로 바꿔 보냈다.
 // 붙여넣기, 터치, 포인터 좌표처럼 키 바꾸기와 무관한 부분은 뺐다. 보낸 프레임은 `frames` 에 쌓는다.
 
 const SWAP_KEY = 'tailremote.swapCtrlCmd';
@@ -88,7 +89,7 @@ export function installFakePage(window, options = {}) {
 
   function resolveKeyCode(event) {
     const raw = event.code && event.code !== 'Unidentified' ? event.code : '';
-    if (host && host.platform === 'windows' && event.key === 'HangulMode') return 'Lang1';
+    if (event.key === 'HangulMode') return 'Lang1';
     return raw;
   }
 

@@ -101,7 +101,7 @@ describe('dictionaries', () => {
     expect(t('group.offline')).toBe('오프라인');
     expect(t('device.connect')).toBe('연결');
     expect(t('device.showWindow')).toBe('창 보기');
-    expect(t('footer.tested', { version: 'v2.4.0' })).toBe('TailRemote v2.4.0 기준 확인');
+    expect(t('footer.tested', { version: 'v2.5.0' })).toBe('TailRemote v2.5.0 기준 확인');
   });
 });
 

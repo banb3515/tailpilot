@@ -67,7 +67,7 @@ const DISCOVERY_WAVES = 3;
 const DISCOVERY_STEP_MS = 375; // 중간 결과 4번 × 375ms = 약 1.5초 뒤에 끝난다
 const ADD_HOST_DELAY_MS = 700;
 const HOST_DETAILS_DELAY_MS = 350;
-const MOCK_HOST_VERSION = '2.4.0';
+const MOCK_HOST_VERSION = '2.5.0';
 const UNREACHABLE_PREFIX = 'down';
 const NOT_TAILREMOTE_PREFIX = 'printer';
 /** 셸이 답을 싣지 않을 때 보내는 문구. 화면에는 나오지 않아야 한다. */

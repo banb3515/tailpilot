@@ -70,7 +70,7 @@ export interface AppInfo {
   version: string;
   platform: 'macos' | 'windows' | 'linux' | 'android' | 'ios';
   mobile: boolean;
-  testedUpstream: string;        // "v2.4.0"
+  testedUpstream: string;        // "v2.5.0"
 }
 
 export interface CommandError {

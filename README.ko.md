@@ -104,7 +104,7 @@ Linux 와 iOS 용 앱은 만들지 않습니다. 조종당하는 쪽(TailRemote 
 
 ## 필요한 것
 
-- **조종할 컴퓨터**: [TailRemote](https://github.com/LewisOrton/tailremote) 호스트가 설치되어 켜져 있어야 합니다. TailPilot 이 기대는 항목은 TailRemote v2.4.0 의 소스를 기준으로 검사했습니다([`upstream/contract.json`](upstream/contract.json) 의 `testedTag`).
+- **조종할 컴퓨터**: [TailRemote](https://github.com/LewisOrton/tailremote) 호스트가 설치되어 켜져 있어야 합니다. TailPilot 이 기대는 항목은 TailRemote v2.5.0 의 소스를 기준으로 검사했습니다([`upstream/contract.json`](upstream/contract.json) 의 `testedTag`).
 - **연결 방법**(둘 중 하나):
   - **Tailscale**: 두 기기가 같은 tailnet 에 있고, tailnet 에 MagicDNS 와 HTTPS 인증서가 켜져 있어야 합니다. 주소는 `https://<MagicDNS 전체 이름>:7443` 입니다.
   - **LAN / VPN**: TailRemote 에서 LAN / VPN 모드를 켭니다. 주소는 `http://<IP>:7444` 이고, 처음 한 번은 호스트가 보여 주는 코드가 필요합니다. 암호화하지 않는 HTTP 이므로 믿을 수 있는 네트워크에서만 쓰세요.
@@ -383,7 +383,7 @@ cargo test --workspace --locked   # core 와 앱 셸
 ### 원본 계약 검사
 
 ```sh
-git clone --depth 1 --branch v2.4.0 https://github.com/LewisOrton/tailremote.git ../tailremote
+git clone --depth 1 --branch v2.5.0 https://github.com/LewisOrton/tailremote.git ../tailremote
 pnpm check:upstream ../tailremote
 ```
 

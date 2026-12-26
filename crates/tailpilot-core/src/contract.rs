@@ -4,7 +4,7 @@
 //! 원본이 바뀌면 고칠 곳을 이 파일로 모아 둔다.
 
 /// 이 계약을 검증한 원본 버전.
-pub const TESTED_UPSTREAM: &str = "v2.4.0";
+pub const TESTED_UPSTREAM: &str = "v2.5.0";
 
 /// Tailscale 모드(HTTPS) 포트.
 pub const TAILNET_PORT: u16 = 7443;
@@ -161,8 +161,8 @@ pub mod local_host {
     /// Windows 에서 관리자 승인 창을 취소했을 때 CLI 가 내는 문구(소문자).
     pub const ADMIN_APPROVAL_CANCELLED_HINT: &str = "administrator approval was cancelled";
 
-    /// 설치 안내 주소.
-    pub const DOWNLOAD_URL: &str = "https://tailremote.com/download";
+    /// 설치 안내 주소. 원본 README 가 거는 릴리스 페이지다.
+    pub const DOWNLOAD_URL: &str = "https://github.com/LewisOrton/tailremote/releases/latest";
 }
 
 /// Viewer 기본 경로.

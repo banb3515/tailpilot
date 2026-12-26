@@ -186,7 +186,7 @@ describe('runtime selection', () => {
     api.setBackend(null);
 
     expect(api.isTauriRuntime()).toBe(false);
-    await expect(api.appInfo()).resolves.toMatchObject({ testedUpstream: 'v2.4.0' });
+    await expect(api.appInfo()).resolves.toMatchObject({ testedUpstream: 'v2.5.0' });
   });
 
   it('never shows mock devices in a production build: commands fail instead', async () => {

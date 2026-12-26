@@ -62,12 +62,13 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 | `connecting` | 그 밖의 모든 경우 |
 
 - 「보인다」는 요소 자신과 조상 어디에도 `hidden` 속성이 없다는 뜻이다. 원본 CSS 가 `[hidden]` 을 `display: none` 으로 두기 때문이다.
-- 원본은 인증이 필요할 때 `#connection` 에 `failed` 를 붙이고 `#authForm` 을 보인다. 그래서 `auth` 를 먼저 판정한다.
+- 원본은 인증이 필요할 때 `#authForm` 을 보인다. v2.4.0 은 `#connection` 에 `failed` 도 붙이고, v2.5.0 은 붙이지 않는다. 그래서 `auth` 를 먼저 판정한다.
+- 원본 v2.5.0 은 잠긴 호스트가 원격 잠금 해제를 받으면 암호 입력란(`#unlockForm`)을 보인다. shim 은 그것을 보지 않아서, 암호를 기다리는 동안에도 `connecting` 으로 보고한다.
 - 거는 곳: 문서 전체의 `MutationObserver`(`hidden`·`class` 속성, 자식 목록, 글자 변경), `RTCPeerConnection` 의 `connectionstatechange`, 문서 캡처 단계의 `playing`·`pause`·`emptied`·`ended`, `DOMContentLoaded`, `pageshow`(뒤로 가기 캐시에서 되살아났을 때). `document.title` 변경은 `<title>` 의 변경으로 같은 관찰자에 들어온다.
 - 변화가 생기면 250ms 뒤에 한 번 평가한다. 그 사이의 변화는 한 번으로 합친다. 마지막으로 보낸 내용과 같으면 보내지 않는다.
 - 모든 보고에 `origin` 을 싣는다. 그 문서 자신의 `location.origin` 그대로다(기본 포트는 적히지 않는다. `https://desk.tail1234.ts.net:443` 으로 연 문서는 `https://desk.tail1234.ts.net` 을 싣는다). `config.origin` 을 옮겨 적지 않는다. 셸은 이 값이 그 창의 열기에 등록한 출처와 같을 때만 보고를 받는다. 창이 다른 장치로 옮겨 갈 때 떠나는 문서가 `pagehide` 에 보내는 마지막 보고가, 새 열기의 첫 보고로 잘못 쓰이지 않게 하려는 것이다. `origin` 은 달라지지 않는 값이라 「상태가 달라졌는가」에는 영향이 없다.
 - **이른 보고.** 문서가 시작될 때 들어온 shim 은(들어올 때 `document.readyState` 가 `loading`. 셸이 넣는 때가 그때다) 설치하는 그 자리에서 보고를 하나 보낸다. `early: true` 가 붙고, 페이지의 상태는 싣지 않는다(`phase` 는 언제나 `connecting`, `title` 과 스트림 값은 `null`). 문서마다 한 번뿐이다. 실패해도 다시 보내지 않고, 이 보고는 「마지막으로 보낸 내용」으로 치지 않아서 뒤의 상태 보고가 같은 내용이어도 그대로 나간다. 다른 보고에는 `early` 가 없다. 이미 읽은 문서에 들어온 shim 은 이른 보고를 보내지 않는다.
-  - 쓰임: 데스크톱의 셸은 받아들인 첫 보고에(이른 보고든 아니든) 숨겨 둔 창을 보인다. 원본 Viewer 는 시작하고 처음 0.4초 동안 애니메이션 프레임으로 화면 주사율을 재고(v2.4.0 `web/app.js` 의 `measureViewerHz`), 재지 못하면 60Hz 로 친다. 보이지 않는 창의 페이지에는 애니메이션 프레임이 오지 않으므로, 창을 `DOMContentLoaded` 때에야 보이면 120Hz 화면에서도 60 으로 잡힐 수 있다. 엔진의 오류 화면은 호스트의 문서가 아니어서 shim 이 돌지 않고, 그래서 이른 보고도 없다.
+  - 쓰임: 데스크톱의 셸은 받아들인 첫 보고에(이른 보고든 아니든) 숨겨 둔 창을 보인다. 원본 Viewer 는 시작하고 처음 0.4초 동안 애니메이션 프레임으로 화면 주사율을 재고(`web/app.js` 의 `measureViewerHz`. v2.4.0 과 v2.5.0 이 같다), 재지 못하면 60Hz 로 친다. 보이지 않는 창의 페이지에는 애니메이션 프레임이 오지 않으므로, 창을 `DOMContentLoaded` 때에야 보이면 120Hz 화면에서도 60 으로 잡힐 수 있다. 엔진의 오류 화면은 호스트의 문서가 아니어서 shim 이 돌지 않고, 그래서 이른 보고도 없다.
   - Android 의 셸은 이른 보고로 가림 화면을 내리지 않는다. 다 읽은 문서의 보고(이른 보고가 아닌 첫 보고)를 기다린다.
 - 이른 보고를 빼면, 문서를 다 읽기 전에는 보내지 않는다. `pagehide` 때도 같다. 셸은 이른 보고가 아닌 첫 보고를 「호스트의 문서가 다 떴다」는 신호로 받는다(Android 는 그때 가림 화면을 내린다). 읽다 만 문서가 그 보고를 보내면 빈 화면이 보이므로, 상태 보고는 언제나 다 읽은 문서에서 나간다.
 - 「다 읽었다」는 것은 `DOMContentLoaded` 를 지났다는 뜻이다. shim 이 들어올 때 `document.readyState` 가 `loading` 이면 그 이벤트를 기다리고, 아니면(이미 읽은 문서에 들어왔다) 처음부터 다 읽은 것으로 친다. 보낼 때의 `readyState` 는 보지 않는다. 읽는 중인 문서를 떠나면(다른 주소로 이동, 뒤로 가기) 엔진이 읽기를 그만두면서 그 값을 곧바로 `complete` 로 바꾸기 때문이다. 그때 `DOMContentLoaded` 는 오지 않는다. Chrome 에서는 본문도 없는 문서가 `complete` 인 채로 `pagehide` 를 맞았고, 다음 문서의 답이 늦으면 그 문서는 그동안 살아 있어서 걸려 있던 평가도 돈다.
@@ -118,7 +119,7 @@ Viewer 가 지금 어떤 단계인지 `viewer_report` 로 알린다.
 - 다리가 거절하면 원래 구현을 부른다. 이때는 shim 이 이벤트를 만들지 않고, `fullscreenElement` 도 원래 값을 따른다. 원래 구현도 없으면 거절한다.
 - `window.__tailpilot.onNativeFullscreen(on)`: OS 가 스스로 전체 화면에 들어가거나 나왔을 때 셸이 부른다. 페이지 상태를 맞추고 이벤트를 낸다. 이미 같은 상태면 아무것도 하지 않으므로, 셸은 페이지가 요청한 전환에도 그대로 불러도 된다. OS 가 시작한 전체 화면의 `fullscreenElement` 는 `document.documentElement` 다.
 - 거는 곳: `Element.prototype.requestFullscreen`·`webkitRequestFullscreen`, 그리고 `document` 객체의 `exitFullscreen`·`webkitExitFullscreen`·`fullscreenElement`·`webkitFullscreenElement`·`fullscreenEnabled`.
-- CSS 의 `:fullscreen` 은 바뀌지 않는다. v2.4.0 원본 CSS 는 `:fullscreen` 을 쓰지 않는다.
+- CSS 의 `:fullscreen` 은 바뀌지 않는다. v2.5.0 원본 CSS 는 `:fullscreen` 을 쓰지 않는다.
 
 ### WebKit 보정
 
@@ -391,8 +392,8 @@ jsdom 은 HTML·XML 이 아닌 종류의 문서를 만들지 못하고(만들 �
 | `file-transfer.test.js` | `file-transfer.js`: 풀린 이름이 두 헤더와 클립보드 본문에서 완성형으로 나가는 것, 이미 완성형이거나 풀리지 않는 값과 다른 요청이 그대로인 것, 안내의 글·시간·자리, 여러 파일, 끌어 놓기에는 뜨지 않는 것, 취소와 실패, 본체가 없는 문서, 원문 제약 |
 | `folder-paste.test.js` | `folder-paste.js`: 하위 폴더와 빈 폴더, 헤더와 차례, 한꺼번에 올리는 수, 완성형 이름, `.DS_Store`, 파일과 섞거나 폴더 둘을 붙여 넣은 것, 다시 붙여 넣기, 취소와 실패, 원본의 시계, 안내, 폴더가 없는 붙여넣기가 그대로인 것, 원문 제약 |
 | `files.test.js` | 파일 보내기를 막지 않는 것: 본체와 `key-remap.js`, `fullscreen-shortcut.js` 가 클립보드·끌어 놓기 이벤트를 듣지 않고, 플랫폼마다 넣는 묶음에서 붙여넣기 단축키와 `paste`·`drop` 이벤트가 기본 동작이 막히지 않은 채 원본에 닿는다 |
-| `fake-page.js` | 테스트가 아니다. 원본 v2.4.0 이 키와 포인터를 원격으로 보내는 부분(`web/app.js`, `web/input.js`, `web/input-soft-keyboard.js`)을 줄여 옮긴 것이고, `key-remap.test.js` 가 원격에 나가는 프레임을 보는 데 쓴다 |
-| `fake-paste.js` | 테스트가 아니다. 엔진의 파일과 폴더, 요청의 대역과, 원본 v2.4.0 이 붙여 넣은 파일을 올리는 부분(`web/clipboard-data.js`, `web/transfer-clipboard.js`, `web/transfer-queue.js`)을 줄여 옮긴 것이고, `folder-paste.test.js` 가 쓴다 |
+| `fake-page.js` | 테스트가 아니다. 원본 v2.5.0 이 키와 포인터를 원격으로 보내는 부분(`web/app.js`, `web/input.js`, `web/input-soft-keyboard.js`)을 줄여 옮긴 것이고, `key-remap.test.js` 가 원격에 나가는 프레임을 보는 데 쓴다 |
+| `fake-paste.js` | 테스트가 아니다. 엔진의 파일과 폴더, 요청의 대역과, 원본 v2.5.0 이 붙여 넣은 파일을 올리는 부분(`web/clipboard-data.js`, `web/transfer-clipboard.js`, `web/transfer-queue.js`)을 줄여 옮긴 것이고, `folder-paste.test.js` 가 쓴다 |
 
 ## 알려진 한계
 
@@ -400,7 +401,7 @@ jsdom 은 HTML·XML 이 아닌 종류의 문서를 만들지 못하고(만들 �
 - 키 주입은 `repeat` 을 항상 `false` 로 보낸다.
 - 전체 화면 단축키와 안내는 jsdom 에서만 확인했다. WebView2 에서 눌러 본 적이 없다. 원격에서 Ctrl+Alt+Enter 를 쓰는 프로그램에는 Windows 와 Linux 의 이 창으로 그 키를 보낼 수 없다.
 - Ctrl 과 Cmd 맞바꾸기는 통째로 바꾸는 것이다. 단축키마다 뜻을 옮기지 않는다. Windows 에서 Mac 을 조종할 때 진짜 Control(터미널의 Control+C 등)은 Windows 키 자리로 가는데, Windows 가 그 키의 조합을 대부분 스스로 쓴다. 그 창에서만 끄려면 Viewer 의 패널에 있는 같은 항목을 쓴다. v2.3.0 보다 오래된 호스트에서는 아무것도 바뀌지 않는다.
-- Mac 의 입력 소스 전환 키는 jsdom 에서만 확인했다(가짜 페이지와, 원본 v2.4.0 의 `web/input.js` 를 그대로 올린 jsdom). WebView2 에서 Caps Lock 과 한/영 키가 어떤 `code`·`key` 로 오는지, 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지는 해 보지 않았다. Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다).
+- Mac 의 입력 소스 전환 키는 jsdom 에서만 확인했다(가짜 페이지와, 원본 v2.4.0 과 v2.5.0 의 `web/input.js` 를 그대로 올린 jsdom). WebView2 에서 Caps Lock 과 한/영 키가 어떤 `code`·`key` 로 오는지, 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지는 해 보지 않았다. Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다).
 - 그 키가 켜져 있는 동안 Windows 에서 Mac 으로 Caps Lock 을 보낼 수 없고, 이 PC 의 Caps Lock 표시등은 누를 때마다 바뀐다. Shift, Ctrl, Alt, Windows 키와 같이 누른 Caps Lock 은 아무것도 보내지 않는다.
 - 원본이 「Ctrl / Cmd 바꾸기」의 조건이나 저장 방법을 바꾸면 `key-remap.js` 가 Mac 에 Command+Space 를 보낼 수 있다. `upstream/contract.json` 의 `viewer.keys.*` 가 검증한 태그에서 그것을 붙잡지만, 쓰는 사람의 호스트가 그보다 새 버전이면 TailPilot 을 고쳐 내기 전까지 그럴 수 있다. 그때는 설정에서 이 키를 끈다.
 - HTML 이 아닌 문서를 가려내는 것과 읽는 중에 보고하지 않는 것은 jsdom 에서 값을 덮어쓴 테스트와, 데스크톱 Chrome 한 곳에서만 확인했다. Chrome 에서는 원본 v2.4.0 의 `web/` 을 원본 호스트와 같은 종류(`text/html; charset=utf-8`, `nosniff`)로 내려주고 shim 을 문서가 시작될 때 넣었다. Viewer 문서는 `document.contentType` 이 `text/html` 이었고 첫 보고가 `DOMContentLoaded` 때 한 번 나갔다. 본문을 1.5초 늦게 준 문서는 그동안 보고가 없었고, 그 문서를 읽는 중에 떠났을 때도 없었다. 429 와 JSON 본문은 문서로 떴고(`application/json`) shim 은 아무것도 넣지 않았다. 앱이 실제로 쓰는 엔진(WKWebView, WebView2, Android WebView)에서는 해 보지 않았다. 그 엔진들이 JSON 이나 글자뿐인 답을 문서로 띄우는지 내려받기로 넘기는지, 띄울 때 `document.contentType` 이 무엇인지, 그 문서에 스크립트를 넣기는 하는지, 읽는 중인 문서를 떠날 때 `DOMContentLoaded` 가 오지 않는지는 확인하지 않았다. 호스트가 Viewer 를 `text/html` 이나 `application/xhtml+xml` 이 아닌 종류로 내려주면 그 Viewer 는 열리지 않는다(원본 v2.4.0 의 macOS, Windows, Linux 호스트는 `text/html; charset=utf-8` 로 준다).

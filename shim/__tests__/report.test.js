@@ -46,8 +46,18 @@ describe('phase mapping', () => {
   test('reports auth while #authForm is visible, even though #connection is also failed', async () => {
     const viewer = await loadedViewer();
 
-    // 원본 showAuth() 는 #connection 에 failed 를 붙이고 #authForm 을 보인다.
+    // 원본 v2.4.0 의 showAuth() 는 #connection 에 failed 를 붙이고 #authForm 을 보인다.
     viewer.byId('connection').classList.add('failed');
+    viewer.byId('authForm').hidden = false;
+    await settle();
+
+    expect(viewer.lastReport().phase).toBe('auth');
+  });
+
+  test('reports auth while #authForm is visible without a failed #connection', async () => {
+    const viewer = await loadedViewer();
+
+    // 원본 v2.5.0 의 showAuth() 는 failed 를 붙이지 않는다.
     viewer.byId('authForm').hidden = false;
     await settle();
 

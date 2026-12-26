@@ -104,7 +104,7 @@ If you run into a problem, please open an [issue](https://github.com/banb3515/ta
 
 ## Requirements
 
-- **The computer you control**: a [TailRemote](https://github.com/LewisOrton/tailremote) host, installed and running. What TailPilot relies on was checked against the source of TailRemote v2.4.0 (`testedTag` in [`upstream/contract.json`](upstream/contract.json)).
+- **The computer you control**: a [TailRemote](https://github.com/LewisOrton/tailremote) host, installed and running. What TailPilot relies on was checked against the source of TailRemote v2.5.0 (`testedTag` in [`upstream/contract.json`](upstream/contract.json)).
 - **A way to reach it** (one of):
   - **Tailscale**: both devices are on the same tailnet, and the tailnet has MagicDNS and HTTPS certificates enabled. The address is `https://<full MagicDNS name>:7443`.
   - **LAN / VPN**: turn on LAN / VPN mode in TailRemote. The address is `http://<IP>:7444`, and the first connection needs the code shown by the host. This is unencrypted HTTP, so use it only on networks you trust.
@@ -383,7 +383,7 @@ The app shell needs a `dist/` folder to compile. If it is missing, run `pnpm bui
 ### Upstream contract check
 
 ```sh
-git clone --depth 1 --branch v2.4.0 https://github.com/LewisOrton/tailremote.git ../tailremote
+git clone --depth 1 --branch v2.5.0 https://github.com/LewisOrton/tailremote.git ../tailremote
 pnpm check:upstream ../tailremote
 ```
 

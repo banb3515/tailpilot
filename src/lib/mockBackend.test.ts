@@ -52,7 +52,7 @@ describe('scenario selection', () => {
     for (const name of MOCK_SCENARIOS) {
       const backend = instant(name);
 
-      await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ testedUpstream: 'v2.4.0' });
+      await expect(backend.invoke<AppInfo>(COMMANDS.appInfo)).resolves.toMatchObject({ testedUpstream: 'v2.5.0' });
       await expect(backend.invoke(COMMANDS.getDevices)).resolves.toBeNull();
       await expect(backend.invoke(COMMANDS.listViewers)).resolves.toBeInstanceOf(Array);
       await expect(backend.invoke<TailscaleStatus>(COMMANDS.tailscaleStatus)).resolves.toHaveProperty('phase');
@@ -442,7 +442,7 @@ describe('local host commands', () => {
     const starting = backend.invoke<LocalHostStatus>(COMMANDS.localHostStart);
     await expect(hostStatus(backend)).resolves.toMatchObject({ phase: 'starting' });
 
-    await expect(starting).resolves.toMatchObject({ phase: 'running', version: '2.4.0' });
+    await expect(starting).resolves.toMatchObject({ phase: 'running', version: '2.5.0' });
     await expect(hostStatus(backend)).resolves.toMatchObject({ phase: 'running' });
   });
 
@@ -477,7 +477,7 @@ describe('local host commands', () => {
   it('has a running host whose readiness was never asked for, without any problem attached', async () => {
     const unchecked = await hostStatus(withHost('unchecked'));
 
-    expect(unchecked).toMatchObject({ phase: 'running', issues: [], readinessChecked: false, version: '2.4.0' });
+    expect(unchecked).toMatchObject({ phase: 'running', issues: [], readinessChecked: false, version: '2.5.0' });
   });
 
   it('says in every state whether the readiness was checked, and leaves nothing to check when the host is down', async () => {

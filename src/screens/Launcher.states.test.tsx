@@ -348,7 +348,7 @@ describe('shortcuts and chrome', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'TailPilot' })).toBeInTheDocument();
     const footer = within(screen.getByRole('contentinfo'));
     expect(await footer.findByText('TailPilot 0.1.1')).toBeInTheDocument();
-    expect(footer.getByText('TailRemote v2.4.0 기준 확인')).toBeInTheDocument();
+    expect(footer.getByText('TailRemote v2.5.0 기준 확인')).toBeInTheDocument();
   });
 
   it('shows the platform shortcut in the refresh tooltip', async () => {

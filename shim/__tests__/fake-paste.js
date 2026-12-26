@@ -1,5 +1,5 @@
 // 붙여넣기 테스트의 대역: 엔진(클립보드의 파일과 폴더, XMLHttpRequest, fetch)과 원본이 붙여 넣은 파일을 올리는 차례.
-// 원본의 차례는 v2.4.0 의 web/clipboard-data.js, web/transfer-clipboard.js, web/transfer-queue.js 를 줄여 옮긴 것이다.
+// 원본의 차례는 v2.5.0(v2.4.0 도 같다)의 web/clipboard-data.js, web/transfer-clipboard.js, web/transfer-queue.js 를 줄여 옮긴 것이다.
 // 원본의 그 코드가 바뀌면 여기도 같이 고친다(upstream/CONTRACT.md).
 import { flushMicrotasks } from './harness.js';
 

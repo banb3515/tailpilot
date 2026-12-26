@@ -17,7 +17,7 @@ export const WIN_CLI = "windows/host/cli/Cli.cpp";
 export const WIN_CLI_SERVICE = "windows/host/cli/CliService.cpp";
 export const WIN_INSTALLER = "windows/installer/InstallerCore.cpp";
 export const LINUX_STATUS = "linux/src/host/status.c";
-export const SKILL_DOC = "SKILL.md";
+export const README_DOC = "README.md";
 
 const lines = (...rows) => `${rows.join("\n")}\n`;
 
@@ -143,7 +143,7 @@ function otherFiles() {
       'tr_jb_kv_uint(&jb, "connections", session_count);',
       'tr_jb_kv_str(&jb, "networkError", host->ts.error);',
     ),
-    [SKILL_DOC]: lines("Download: https://tailremote.com/download"),
+    [README_DOC]: lines("| **Linux** | [`.pkg.tar.zst` & `.deb`](https://github.com/LewisOrton/tailremote/releases/latest) |"),
   };
 }
 
