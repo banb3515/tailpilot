@@ -293,14 +293,18 @@ export const en = {
     'When you leave the app during a remote session, the remote screen stays in a small window.',
   'setup.pictureInPicture.changeFailed': 'Could not change the picture-in-picture setting.',
 
-  // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 에서 보인다
+  // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 와 macOS 에서 보인다
   'setup.swapCtrlCmd.title': 'Swap Ctrl and Cmd',
   'setup.swapCtrlCmd.hint':
     'Keep using your own shortcuts between a Mac and Windows or Linux. ⌘V on a Mac is sent as Ctrl+V, and Ctrl+V on Windows is sent as ⌘V.\nIt has to be on to send a copied file by pasting it.\nApplies to windows you open from now on.',
   'setup.swapCtrlCmd.changeFailed': 'Could not change the shortcut setting.',
   'setup.inputSourceKey.title': 'Switch the Mac’s input language with Caps Lock',
   'setup.inputSourceKey.hint':
-    'While you control a Mac, Caps Lock or the Han/Eng key sends Control+Space to it.\nIt only works while “Select the previous input source” (⌃Space) is turned on on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources. If it is off, the language does not change and Control+Space goes to the app on the Mac.\nApplies to windows you open from now on.',
+    'While you control a Mac, Caps Lock or the Han/Eng key sends Control+Space to it.\nThe language switches while TailPilot is running on that Mac. Without it, turn on “Select the previous input source” (⌃Space) on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources.\nApplies to windows you open from now on.',
+  // Mac 에서는 같은 설정이 그 Mac 이 조종받을 때의 일이다. 바로 적용된다
+  'setup.inputSourceKey.title.macos': 'Switch input language while this Mac is controlled',
+  'setup.inputSourceKey.hint.macos':
+    'While this Mac is controlled remotely, Control+Space switches its input language, even if the input source shortcut in macOS is turned off.\nTailPilot has to be running.',
   'setup.inputSourceKey.changeFailed': 'Could not change the input language key setting.',
 
   // 홈 화면 위젯을 앱 안에서 놓기 (12절, Android)

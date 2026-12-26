@@ -78,6 +78,9 @@ const REMOVED_FACTS = [
   ["version key is renamed", `${HOST}.macos.infoPlist`, swap(upstream.MAC_INFO_PLIST, "CFBundleShortVersionString", "CFBundleVersion")],
   ["build converts Info.plist to binary", `${HOST}.macos.infoPlist`, append(upstream.MAC_BUILD_SH, BINARY_PLIST_STEP)],
   ["release converts Info.plist to binary", `${HOST}.macos.infoPlist`, append(upstream.MAC_RELEASE_SH, BINARY_PLIST_STEP)],
+  ["session assertion gets another name", `${HOST}.macos.sessionAssertion`, swap(upstream.MAC_POWER, "Active TailRemote remote", "Active remote")],
+  ["session assertion is held without a viewer", `${HOST}.macos.sessionAssertion`, swap(upstream.MAC_MEDIA, "!sessions.isEmpty", "true")],
+  ["session assertion is not released", `${HOST}.macos.sessionAssertion`, swap(upstream.MAC_POWER, "releaseAssertionOp(displaySleepAssertion)", "")],
 
   ["Windows install folder is renamed", `${HOST}.windows.installPath`, swap(upstream.WIN_INSTALLER, 'fs::join(pf, L"TailRemote")', 'fs::join(pf, L"Tail Remote")')],
   ["Windows executable is renamed", `${HOST}.windows.installPath`, swap(upstream.WIN_INSTALLER, 'L"TailRemote.exe"', 'L"Host.exe"')],

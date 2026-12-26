@@ -21,6 +21,9 @@ mod desktop_menu;
 mod error;
 mod home_widget;
 mod hosts;
+// 조종받는 Mac 에서만 쓴다. 규칙 부분은 다른 OS 에서도 테스트하려고 테스트 빌드에 넣는다.
+#[cfg(any(target_os = "macos", test))]
+mod input_source;
 mod local_host;
 mod quick_connect;
 mod settings_target;
@@ -271,6 +274,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+    // 이 Mac 이 조종받는 동안 Control+Space 로 입력 소스를 바꾼다(7절의 「키 설정」).
+    #[cfg(target_os = "macos")]
+    input_source::start(app.handle());
 pub fn run() {
     // 우리 코드는 개발 빌드에서 자세히, 라이브러리(mDNS, HTTP 등)는 늘 요점만 남긴다.
     let own_level = if cfg!(debug_assertions) {

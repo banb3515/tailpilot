@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * 켜고 끄는 앱 설정 하나. 작은 창으로 계속 보기(Android), Ctrl 과 Cmd 맞바꾸기(데스크톱),
- * Caps Lock 으로 Mac 의 한/영 전환(Windows)이 이 모양이다. (docs/ARCHITECTURE.md 12절)
+ * Mac 의 한/영 전환(Windows, macOS)이 이 모양이다. (docs/ARCHITECTURE.md 12절)
  * 바꾸면 바로 저장한다. 권한 항목이 아니라 앱의 설정이라 상태 표시가 없다.
  * 스위치는 브라우저의 체크박스를 그대로 쓴다. 스페이스로 바꾸고, 제목을 눌러도 바뀐다.
  */

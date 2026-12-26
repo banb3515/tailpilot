@@ -45,7 +45,8 @@ pub struct AppSettings {
     /// 데스크톱에서 Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 끄기 전까지 켜져 있다.
     /// 다음에 만드는 원격 화면 창부터 쓰인다.
     pub swap_ctrl_cmd: bool,
-    /// Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 끄기 전까지 켜져 있다.
+    /// Mac 의 입력 소스 전환 키를 쓸지. Windows 는 Caps Lock 과 한/영 키를 Control+Space 로 바꿔 보낼지, macOS 는
+    /// 조종받는 동안 그 키로 입력 소스를 바꿀지다. 끄기 전까지 켜져 있다.
     /// 다음에 만드는 원격 화면 창부터 쓰인다.
     pub input_source_key: bool,
 }

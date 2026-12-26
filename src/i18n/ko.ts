@@ -289,14 +289,18 @@ export const ko: Messages = {
   'setup.pictureInPicture.hint': '원격 화면을 보다가 홈으로 나가거나 다른 앱으로 넘어가면 작은 창으로 계속 보여 줍니다.',
   'setup.pictureInPicture.changeFailed': '작은 창 설정을 바꾸지 못했습니다.',
 
-  // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 에서 보인다
+  // 키를 바꿔 보내기 (12절). Ctrl 과 Cmd 맞바꾸기는 데스크톱, 입력 소스 전환 키는 Windows 와 macOS 에서 보인다
   'setup.swapCtrlCmd.title': 'Ctrl 과 Cmd 맞바꾸기',
   'setup.swapCtrlCmd.hint':
     'Mac 과 Windows·Linux 사이를 조종할 때 쓰던 단축키를 그대로 씁니다. Mac 의 ⌘V 는 Ctrl+V 로, Windows 의 Ctrl+V 는 ⌘V 로 나갑니다.\n복사한 파일을 붙여넣기로 보내려면 켜져 있어야 합니다.\n다음에 여는 창부터 적용됩니다.',
   'setup.swapCtrlCmd.changeFailed': '단축키 설정을 바꾸지 못했습니다.',
   'setup.inputSourceKey.title': 'Caps Lock 으로 Mac 의 한/영 전환',
   'setup.inputSourceKey.hint':
-    'Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 Mac 에 Control+Space 를 보냅니다.\nMac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)이 켜져 있어야 바뀝니다. 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 갑니다.\n다음에 여는 창부터 적용됩니다.',
+    'Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 Mac 에 Control+Space 를 보냅니다.\n그 Mac 에 TailPilot 이 켜져 있으면 한/영이 바뀝니다. 켜져 있지 않으면 Mac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)을 켜야 합니다.\n다음에 여는 창부터 적용됩니다.',
+  // Mac 에서는 같은 설정이 그 Mac 이 조종받을 때의 일이다. 바로 적용된다
+  'setup.inputSourceKey.title.macos': '원격으로 조종받을 때 한/영 전환',
+  'setup.inputSourceKey.hint.macos':
+    '이 Mac 을 원격으로 조종하는 동안 Control+Space 로 한/영을 바꿉니다. macOS 의 입력 소스 단축키가 꺼져 있어도 됩니다.\nTailPilot 이 켜져 있어야 합니다.',
   'setup.inputSourceKey.changeFailed': '한/영 키 설정을 바꾸지 못했습니다.',
 
   // 홈 화면 위젯을 앱 안에서 놓기 (12절, Android)

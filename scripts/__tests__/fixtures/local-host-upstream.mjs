@@ -6,6 +6,8 @@ export const MAC_ACCESS = "macos/Sources/TailRemote/TSAccess.swift";
 export const MAC_SERVER = "macos/Sources/TailRemote/Server.swift";
 export const MAC_STATUS = "macos/Sources/TailRemote/StatusRoutes.swift";
 export const MAC_CLI = "macos/Sources/TailRemote/CLI.swift";
+export const MAC_POWER = "macos/Sources/TailRemote/Platform/PlatformPower.swift";
+export const MAC_MEDIA = "macos/Sources/TailRemote/Media/MediaEngine.swift";
 export const MAC_INFO_PLIST = "macos/Packaging/Info.plist";
 export const MAC_BUILD_SH = "macos/build.sh";
 export const MAC_RELEASE_SH = "macos/release.sh";
@@ -53,6 +55,18 @@ function macosFiles() {
       "    return 1",
       "}",
     ),
+    [MAC_POWER]: lines(
+      "createDisplaySleepAssertion = { assertionID in",
+      "    IOPMAssertionCreateWithName(",
+      "        kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,",
+      "        IOPMAssertionLevel(kIOPMAssertionLevelOn),",
+      '        "Active TailRemote remote desktop session" as CFString,',
+      "        &assertionID",
+      "    )",
+      "}",
+      "_ = releaseAssertionOp(displaySleepAssertion)",
+    ),
+    [MAC_MEDIA]: lines("PlatformPower.setSessionActive(!sessions.isEmpty)"),
     [MAC_INFO_PLIST]: lines(
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<plist version="1.0">',

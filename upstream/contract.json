@@ -469,6 +469,16 @@
           { "file": "macos/build.sh", "literal": "binary1", "absent": true, "note": "macOS: 빌드에 이진 형식으로 바꾸는 단계(plutil -convert binary1)가 없어야 한다" },
           { "file": "macos/release.sh", "literal": "binary1", "absent": true, "note": "macOS: 배포 스크립트에도 없어야 한다" }
         ]
+      },
+      "sessionAssertion": {
+        "value": "Active TailRemote remote desktop session",
+        "purpose": "macOS 호스트가 보는 사람이 하나라도 있는 동안 쥐는 전원 확인(power assertion)의 이름. 권한 없이 읽을 수 있어 이 Mac 이 조종받는 중인지를 이것으로 안다. 그동안에만 Control+Space 를 쥐고 입력 소스를 바꾼다.",
+        "usedBy": ["crates/tailpilot-core/src/contract.rs"],
+        "where": [
+          { "dir": "macos/Sources/TailRemote", "pattern": "IOPMAssertionCreateWithName\\(\\s*kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,\\s*IOPMAssertionLevel\\(kIOPMAssertionLevelOn\\),\\s*\"Active TailRemote remote desktop session\" as CFString", "note": "macOS: 그 이름으로 켜진 확인을 만든다" },
+          { "dir": "macos/Sources/TailRemote", "literal": "PlatformPower.setSessionActive(!sessions.isEmpty)", "note": "macOS: 세션이 하나라도 있으면 쥐고 마지막 세션이 끝나면 놓는다" },
+          { "dir": "macos/Sources/TailRemote", "pattern": "releaseAssertionOp\\(displaySleepAssertion\\)", "note": "macOS: 놓는 자리" }
+        ]
       }
     },
     "windows": {

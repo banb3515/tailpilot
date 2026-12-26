@@ -676,7 +676,7 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
   - 그 인자를 뺀 까닭: v0.1.0 을 Windows 11 PC 에서 처음 돌렸더니 장치 목록은 뜨는데, Mac 호스트에 연결하면 Viewer 의 페이지가 `STATUS_ACCESS_VIOLATION` 으로 죽었다. 원본의 자동 코덱 선택은 브라우저가 H.265 를 받을 수 있다고 알리고(`RTCRtpReceiver.getCapabilities`), 하드웨어로 매끄럽게 풀 수 있다고 답하고(`mediaCapabilities.decodingInfo`), 호스트가 H.265 를 주면 H.265 를 고른다(`web/codec.js`, `web/session.js`). Mac 호스트는 H.265 를 준다. 원본에는 H.264 로 물러나는 길이 있지만 페이지가 살아서 「프레임이 풀리지 않는다」를 두 번 봐야 듣는다. 프로세스가 죽으면 그 기억도 같이 사라져서, 새로 고쳐도 다시 H.265 를 고른다. 이 인자만 뺀 빌드를 같은 PC 에 설치하자 원격 화면이 정상으로 나왔다.
   - 확인한 것은 PC 한 대에서 인자를 뺀 빌드가 죽지 않았다는 것까지다. 죽는 자리(Edge 의 H.265 수신 경로인지, 그 PC 의 하드웨어 디코더인지)는 재 보지 못했다. 다른 PC 에서 인자를 빼도 죽으면 같은 주소를 그 PC 의 Edge 로 열어 본다. Edge 에서도 죽으면 TailPilot 이 넣은 것(인자, shim)과 무관하다.
 - Windows 에서는 Viewer 창의 클립보드 접근을 켜 둔다. 켜 두지 않으면 WebView2 가 Viewer 가 클립보드를 읽을 때마다 권한 창을 띄운다.
-- **키 설정.** Mac 과 Windows 는 단축키의 수식 키가 다르고(⌘ 과 Ctrl), 한/영을 바꾸는 키도 다르다. 설정 둘(12절)이 그 차이를 메운다. 둘 다 창을 만들 때의 값이 그 창에 쓰이고, 열려 있는 창에는 닿지 않는다.
+- **키 설정.** Mac 과 Windows 는 단축키의 수식 키가 다르고(⌘ 과 Ctrl), 한/영을 바꾸는 키도 다르다. 설정 둘(12절)이 그 차이를 메운다. 둘 다 창을 만들 때의 값이 그 창에 쓰이고, 열려 있는 창에는 닿지 않는다. 조종받는 Mac 에서 듣는 `inputSourceKey` 만 바로 쓰인다.
   - **Ctrl 과 Cmd 맞바꾸기(`swapCtrlCmd`, macOS·Windows·Linux).** 원본 Viewer 에 이 기능이 있다(v2.3.0 이상, 패널의 「Swap Ctrl / Cmd」, 기본은 꺼짐). TailPilot 은 그것을 켜 둘 뿐이다. 본체가 문서가 시작될 때 가장 먼저 localStorage 의 `tailremote.swapCtrlCmd` 를 설정대로 `'1'` 이나 `'0'` 으로 적고, Viewer 가 시작하면서 그 값을 읽는다.
     - 바꾸는 것은 Viewer 다. Control 과 Meta 의 키 코드, 그리고 키·포인터·휠 프레임의 수식 비트를 맞바꾼다. 단축키 표가 아니라 통째로 바꾸는 것이다. Mac 에서 Windows 를 조종하면 ⌘ 이 Ctrl 로, Control 이 Windows 키로 간다. Windows 에서 Mac 을 조종하면 Ctrl 이 ⌘ 으로, Windows 키가 Control 로 간다.
     - Viewer 는 서로 다른 계열일 때만 바꾼다. 보는 쪽이 Mac 이면 Windows·Linux 호스트에, 그 밖이면 Mac 호스트에만이다. Mac 에서 Mac, Windows 에서 Windows 는 값이 켜져 있어도 그대로다. 터치 Viewer 와 Android 에서는 바꾸지 않으므로 Android 의 설정에는 값을 싣지 않는다. v2.3.0 보다 오래된 호스트는 이 값을 읽지 않아 아무것도 달라지지 않는다.
@@ -689,9 +689,17 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
     - **보내는 것.** 처음 누를 때 한 번, `window.__tailpilot.key` 로 수식 키 누름, Space 누름, Space 뗌, 수식 키 뗌을 한꺼번에 넣는다. 넷을 한 번에 넣으므로 창이 포커스를 잃어도 원격에 눌린 채 남는 키가 없다. 누르고 있어도 한 번뿐이다. Shift, Ctrl, Alt, Windows 키와 같이 눌렸으면 삼키기만 하고 보내지 않는다(보내면 Mac 에서 다른 단축키가 된다). 한/영 키가 오른쪽 Alt 로 알려지는 자판에서 그 키 자신은 같이 눌린 Alt 로 세지 않는다.
     - **Control 로 넣을지 Meta 로 넣을지.** Viewer 가 Ctrl 과 Cmd 를 맞바꾸는 중이면 Control 로 넣은 것이 Command 가 되어 Mac 에 Command+Space(Spotlight)가 간다. 그때는 Meta 로 넣어 Viewer 가 Control 로 바꾸게 한다. Viewer 가 맞바꾸는지는 Viewer 와 같은 판단으로 안다. 스크립트가 `Storage.prototype` 의 `getItem`·`setItem` 을 감싸 `tailremote.swapCtrlCmd` 의 읽기와 쓰기를 지켜보므로(값은 그대로 넘긴다), 그 문서의 Viewer 가 메모리에 가진 값을 그대로 안다. 저장소를 지금 읽는 것으로는 알 수 없다(같은 호스트의 다른 창이 그 뒤에 바꿨을 수 있다). 여기에 터치 Viewer 가 아닌지(`<body>` 의 `touch-mode`)와 Viewer 의 `canSwapCtrlCmd` 규칙을 더한다. 읽은 적이 없으면 그 기능이 없는 오래된 Viewer 이므로 Control 로 넣는다. 저장소를 감쌀 수 없는 문서에서는 스크립트가 아무것도 걸지 않아 모든 키가 예전처럼 간다.
     - **Caps Lock 상태.** Windows 는 Caps Lock 을 누를 때마다 그 상태를 켜고 끈다. 페이지는 막을 수 없다. Viewer 는 그 상태를 키·포인터·휠 프레임에 실어 보내고 Mac 은 그대로 대문자를 친다. 그래서 호스트가 Mac 인 동안 `KeyboardEvent`·`MouseEvent` 의 `getModifierState('CapsLock')` 이 거짓을 답하게 한다. 다른 이름(전체 화면 단축키가 AltGr 을 가려내는 `AltGraph` 등)은 엔진의 답을 그대로 넘긴다. 셸이 일부러 넣는 Caps Lock 상태(`window.__tailpilot.key` 의 비트 16)는 그대로 간다.
-    - **Mac 쪽에서 해 둘 것.** macOS 의 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 한다(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스). 꺼져 있으면 Control+Space 가 그냥 앱으로 간다. 설정의 안내문이 이것을 적는다. 안내문에 적은 메뉴 이름(「키보드」, 「키보드 단축키」, 「입력 소스」, 「이전 입력 소스 선택」 / `Select the previous input source`)은 macOS 27 의 키보드 설정에 든 한국어·영어 문구와 맞춰 보았다. 설정 화면을 열어 본 것은 아니다.
+    - **Mac 쪽에서 해 둘 것.** 둘 가운데 하나다. 그 Mac 에 TailPilot 이 떠 있거나(아래 「조종받는 Mac 에서 입력 소스 바꾸기」), macOS 의 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 한다(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스). 둘 다 아니면 Control+Space 가 그냥 앱으로 간다. 설정의 안내문이 이것을 적는다. 안내문에 적은 메뉴 이름(「키보드」, 「키보드 단축키」, 「입력 소스」, 「이전 입력 소스 선택」 / `Select the previous input source`)은 macOS 27 의 키보드 설정에 든 한국어·영어 문구와 맞춰 보았다. 설정 화면을 열어 본 것은 아니다.
     - **잃는 것.** 이 설정이 켜져 있는 동안 Windows 에서 Mac 으로 Caps Lock 을 보낼 수 없다(대문자는 Shift 로 친다). 이 PC 의 Caps Lock 표시등은 누를 때마다 바뀐다(한/영 키는 그렇지 않다). 한국어를 쓰지 않는 사용자에게도 기본으로 켜져 있어, 그 사용자의 Caps Lock 도 Control+Space 가 된다.
-    - **확인한 것.** jsdom 테스트(`shim/__tests__/key-remap.test.js`)가 원본의 키 처리를 줄여 옮긴 가짜 페이지로 원격에 나가는 프레임을 본다. 같은 것을 원본 v2.4.0 의 `web/input.js` 를 그대로 올린 jsdom 에서도 돌려, Viewer 가 맞바꾸든 아니든, 패널에서 바꾼 뒤든, 터치 Viewer 든 Mac 에 나가는 것이 Control+Space 인 것을 보았다. WebView2 에서 눌러 본 적은 없다. Caps Lock 과 한/영 키가 WebView2 에서 위에 적은 `code`·`key` 로 오는지, 뗌이 오는지는 원본의 처리(`hangulDegradedKeys`)에서 미루어 적은 것이다. 호스트가 넣은 Control+Space 로 macOS 가 입력 소스를 바꾸는지도 해 보지 않았다(호스트는 키 이벤트를 HID 단계에 넣는다).
+    - **확인한 것.** jsdom 테스트(`shim/__tests__/key-remap.test.js`)가 원본의 키 처리를 줄여 옮긴 가짜 페이지로 원격에 나가는 프레임을 본다. 같은 것을 원본 v2.4.0 과 v2.5.0 의 `web/input.js` 를 그대로 올린 jsdom 에서도 돌려, Viewer 가 맞바꾸든 아니든, 패널에서 바꾼 뒤든, 터치 Viewer 든 Mac 에 나가는 것이 Control+Space 인 것을 보았다. WebView2 에서 눌러 본 적은 없다. Caps Lock 과 한/영 키가 WebView2 에서 위에 적은 `code`·`key` 로 오는지, 뗌이 오는지는 원본의 처리(`hangulDegradedKeys`)에서 미루어 적은 것이다. 호스트가 넣는 것과 같은 순서로 넣은 키로는, 두 단축키(이전·다음 입력 소스)가 꺼진 Mac 에서 아무것도 입력 소스를 바꾸지 못했다(Control+Space, Caps Lock 세 가지 꼴, fn, 지구본, Lang1, Lang2).
+  - **조종받는 Mac 에서 입력 소스 바꾸기(`inputSourceKey`, macOS).** 단축키 설정은 Mac 마다 다르고 원격에서는 알 수 없다. 그래서 조종받는 Mac 에 떠 있는 TailPilot 이 Control+Space 를 받아 직접 바꾼다(`src-tauri/src/input_source.rs` 가 규칙, `input_source/macos.rs` 와 `macos/ffi.rs` 가 macOS 를 부르는 곳). 보내는 쪽과 주고받는 것은 그대로다.
+    - **쥐는 때.** 넷이 모두 맞는 동안에만 Control+Space 를 단축키로 등록한다(Carbon 의 `RegisterEventHotKey`, 권한이 필요 없고 그 키는 앞의 앱으로 가지 않는다). 이 Mac 이 조종받는 중이고, 설정이 켜져 있고, 고를 수 있는 키보드 입력 소스가 둘 이상이고, 켜져 있는 macOS 단축키 가운데 Control+Space 가 없을 때다. 하나라도 어긋나면 놓는다. 그래서 조종받지 않을 때 편집기 등이 쓰는 Control+Space 는 그대로다. macOS 의 단축키가 켜져 있으면 macOS 가 바꾸므로 쥐지 않는다(같이 바꾸면 두 번 바뀐다). 단축키를 읽지 못했을 때도 쥐지 않는다.
+    - **조종받는 중인지.** TailRemote 는 보는 사람이 하나라도 있는 동안 전원 확인(power assertion) `Active TailRemote remote desktop session` 을 쥔다. 첫 세션을 만들 때 쥐고 마지막 세션이 끝날 때 놓는다. 여러 사람이 보아도 하나이고, 끊긴 연결은 호스트가 그 세션을 접을 때 놓인다(원본 v2.4.0 과 v2.5.0 의 `PlatformPower.swift`, `MediaEngine.swift` 에서 읽었다). `IOPMCopyAssertionsByProcess` 로 권한 없이 읽는다. 이름이 비슷한 `TailRemote remote desktop session` 은 화면만 깨울 때도 30초 동안 쥐므로 세지 않는다. 이름은 원본 계약(`localHost.macos.sessionAssertion`)에 있다.
+    - **살피는 값.** 확인이 바뀌었다는 알림(`com.apple.system.powermanagement.assertions` 와 `….anychange`)은 앱에 오지 않았다(만들고 놓기를 두 번 해 보았다). 그래서 1초마다 읽는다. 함수만 재면 한 번에 약 0.3ms 다(TailRemote 가 떠 있는지 0.17ms, 확인 읽기 0.14ms. 개발 빌드의 셸에서는 모두 1.5ms). 창이 보이지 않는 채로 3분을 두어도 간격이 늘어나지 않았다(가장 긴 것이 1.004초). TailRemote 가 떠 있지 않으면 5초마다 그것만 본다(1.5μs). macOS 의 단축키 목록은 읽는 데 약 3ms 걸려, 조종이 시작될 때와 조종받는 동안 5초마다만 읽는다. 조종받는 동안 그 단축키를 켜거나 끄면 그만큼 늦게 안다.
+    - **무엇으로 바꾸는가.** 바로 앞에 쓰던 입력 소스로 간다. macOS 의 「이전 입력 소스 선택」과 같다. 바뀔 때마다 오는 알림(`kTISNotifySelectedKeyboardInputSourceChanged`)으로 마지막 둘을 기억한다. 앞에 쓰던 것을 모르거나 지워졌으면 영문에서는 영문이 아닌 첫째로, 그 밖에서는 첫 영문으로 간다.
+    - **두 번 고르기.** 뒤에 있는 앱이 입력 소스를 고르면 앞에 있는 앱이 반만 따라올 때가 있다. WKWebView 의 입력란에서는 한 번만 고르면 한글이 자모로 풀려 나왔다(20번 가운데 20번). 같은 것을 20ms 뒤에 한 번 더 고르면 조합된다. 간격이 10ms 이하면 듣지 않을 때가 있었고, 세 번 고르거나 더 늦게 골라도 나아지지 않았다.
+    - **남은 문제.** 두 번 골라도 가끔 앞의 앱이 입력기를 부르지 않는다. 메뉴 막대와 앱이 아는 입력 소스는 한국어인데 영문이 그대로 나온다. 한 번 더 바꿨다 돌아오거나 포커스를 옮기면 풀린다. 앱이 스스로 바꿀 때는 60번 가운데 한 번도 없었다. 보이지 않는 창으로 포커스를 잠깐 옮기는 방법(다른 도구들이 쓴다)도 재 보았는데 36번 가운데 한 번 남았고, 열려 있는 팝업이 닫힐 수 있어 쓰지 않는다.
+    - **확인한 것.** 식별자만 다른 개발 빌드를 창이 보이지 않게 뒤에 두고, 앞의 창에 호스트와 같은 순서의 키(`CGEvent`, HID 단계)를 넣어 글자를 쳤다. 한국어로 바꾼 뒤 「가가」가 나온 것이 WKWebView 에서 140번 가운데 126번, NSTextView 에서 100번 가운데 94번이고, 나머지는 위의 남은 문제다. 영문으로 돌아온 240번은 모두 맞았다. 조종받지 않을 때는 같은 키가 앞의 창으로 가고 입력 소스가 그대로였다. 0.4초마다 바꾼 것이고, 1.3초마다 바꾼 WKWebView 의 20번은 모두 맞았다. 확인을 만든 뒤 키를 쥐기까지 0.3~0.5초, 놓은 뒤 놓기까지 0.03~1.0초, 설정을 바꾼 뒤 0.1초쯤이다. 실제 TailRemote 세션이 있을 때 스스로 쥐고 끝나자 놓는 것도 보았다. Windows PC 에서 누른 Caps Lock 으로 이 길 전체를 지나간 것은 아직 보지 못했다.
 - **파일 보내기.** 파일을 원격으로 보내는 것은 원본 Viewer 다. TailPilot 은 Viewer 의 두 길이 막히지 않게 하고, 그 요청이 지나갈 때 이름을 고치고, 붙여 넣은 파일의 진행을 알린다. 예외는 붙여 넣은 폴더 하나다. 그 안의 파일은 넣은 스크립트가 원본과 같은 주소로 올린다. 파일은 엔진이 읽어 보내고, 스크립트는 내용을 보지 않는다.
   - **붙여넣기.** Viewer 는 이 컴퓨터의 붙여넣기 단축키(Mac 은 ⌘V, 그 밖은 Ctrl+V)를 막지 않고 엔진의 `paste` 이벤트를 80ms 기다린다. 그 이벤트에 파일이 있으면 호스트에 올려 원격의 클립보드에 둔 다음 V 를 보낸다. 다른 단축키로 한 붙여넣기는 글자만 간다(그 길은 `navigator.clipboard` 를 읽고, shim 의 다리는 글자만 준다).
     - 서로 다른 계열일 때는 그 단축키가 원격에서 붙여넣기가 아니다. Mac 의 ⌘V 는 Windows 에 Windows 키+V 로 도착한다. 「Ctrl 과 Cmd 맞바꾸기」가 켜져 있으면 ⌘V 가 Ctrl+V 로 도착하므로 파일을 올린 뒤의 붙여넣기가 원격에서 듣는다. v0.1.0 에서 Mac 의 파일이 Windows 에 붙지 않은 까닭이 이것이라고 본다(소스를 읽고, 원본의 `web/input.js` 를 jsdom 에 올려 프레임으로 확인했다).
@@ -869,7 +877,7 @@ shim 이 부르는 명령(이 창의 호스트 출처에서만 허용한다). �
 | 페이지와 상관없이 전체 화면에서 나오는 길(7절) | 화면 위쪽의 제목 막대 | 페이지가 실패하면 저절로, 트레이 메뉴 「전체 화면 끝내기」 | 화면 가장자리를 쓸면 나오는 시스템 막대 |
 | 전체 화면 단축키와 안내(7절) | 없음(키는 모두 원격으로 간다) | Ctrl+Alt+Enter | 없음 |
 | Ctrl 과 Cmd 맞바꾸기(7절, 12절) | 설정으로 켠다(끄기 전까지 켜짐) | 설정으로 켠다(끄기 전까지 켜짐) | 없음 |
-| 원격 Mac 의 한/영 전환 키(7절, 12절) | 없음 | Caps Lock·한/영 키 → Control+Space(설정, 끄기 전까지 켜짐) | 없음 |
+| 원격 Mac 의 한/영 전환 키(7절, 12절) | 조종받는 동안 Control+Space 로 바꾼다(설정, 끄기 전까지 켜짐) | Caps Lock·한/영 키 → Control+Space(설정, 끄기 전까지 켜짐) | 없음 |
 | Viewer 로 파일 보내기(7절) | 붙여넣기, 끌어 놓기 | 붙여넣기, 끌어 놓기 | 없음 |
 | Viewer 의 영상 코덱 | 엔진의 기본값 | Edge 의 기본값(인자로 켜지 않는다) | 엔진의 기본값 |
 | Viewer 페이지 감시(7절) | 5초마다 묻고 20초 안에 답이 없으면 「연결 실패」 | 같다 | 열기 감시(문서가 20초 안에 뜨지 않으면 목록으로) |
@@ -1137,7 +1145,7 @@ interface SetupStatus {
   viewerWindow: ViewerWindowMode;   // 데스크톱에서 새 원격 화면 창을 여는 방식. 고른 값이 없으면 이 플랫폼의 기본값이 실린다. 모바일에서는 쓰이지 않는다
   pictureInPicture: boolean;        // Android 에서 원격 화면을 보다가 앱을 벗어나면 작은 창(PIP)으로 남길지. 다른 플랫폼에서는 쓰이지 않는다
   swapCtrlCmd: boolean;             // 데스크톱에서 Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 모바일에서는 쓰이지 않는다
-  inputSourceKey: boolean;          // Windows 에서 Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 다른 플랫폼에서는 쓰이지 않는다
+  inputSourceKey: boolean;          // Mac 의 입력 소스 전환 키. Windows 는 Caps Lock 과 한/영 키를 Control+Space 로 바꿔 보낼지, macOS 는 조종받는 동안 그 키로 입력 소스를 바꿀지. 다른 플랫폼에서는 쓰이지 않는다
   items: SetupItem[];   // 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로
 }
 
@@ -1153,7 +1161,7 @@ interface HomeWidgetStatus {
 | `set_viewer_window` | `{ mode: ViewerWindowMode }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 세 값이 아닌 인자는 거절한다. 모바일에서는 적어 두기만 한다 |
 | `set_picture_in_picture` | `{ enabled: boolean }` | `SetupStatus` | 다음에 호스트의 페이지가 뜰 때부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. Android 가 아닌 곳에서는 적어 두기만 한다 |
 | `set_swap_ctrl_cmd` | `{ enabled: boolean }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. 모바일에서는 적어 두기만 한다 |
-| `set_input_source_key` | `{ enabled: boolean }` | `SetupStatus` | 다음에 만드는 Viewer 창부터 쓰인다. 참·거짓이 아닌 인자는 거절한다. Windows 가 아닌 곳에서는 적어 두기만 한다 |
+| `set_input_source_key` | `{ enabled: boolean }` | `SetupStatus` | Windows 는 다음에 만드는 Viewer 창부터, macOS 는 바로 쓰인다. 참·거짓이 아닌 인자는 거절한다. 다른 곳에서는 적어 두기만 한다 |
 | `mark_onboarding_seen` | — | `void` | |
 | `open_settings_target` | `{ target: SettingsTarget }` | `void` | OS 설정의 해당 화면을 연다. 주소는 셸 안의 고정 목록에서만 고른다 |
 | `home_widget_status` | — | `HomeWidgetStatus` | Android 8.0 미만이거나 홈 화면이 지원하지 않으면 `canPin` 이 거짓이다. 플러그인이 답하지 못해도 거짓이다 |
@@ -1214,15 +1222,16 @@ Ctrl 과 Cmd 맞바꾸기(`swapCtrlCmd`):
 - 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 데스크톱의 Viewer 창뿐이라 첫 화면은 macOS, Windows, Linux 에서만 보인다. Viewer 는 Android 와 터치 화면에서 두 키를 바꾸지 않는다.
 - 사용자가 직접 연 「권한 및 설정」에서, 원격 화면 창 라디오 아래에 스위치 하나(「Ctrl 과 Cmd 맞바꾸기」 / `Swap Ctrl and Cmd`)로 보인다. 바꾸면 바로 `set_swap_ctrl_cmd` 로 저장한다. 저장하지 못하면 알리고(「단축키 설정을 바꾸지 못했습니다.」) 앞선 값을 다시 보인다. 저장하는 중에 다시 바꾸면 앞선 저장이 끝난 뒤에 마지막 값을 보낸다. 처음 실행 안내(「시작하기 전에」)에는 넣지 않는다.
 
-Caps Lock 으로 Mac 의 한/영 전환(`inputSourceKey`):
+Mac 의 한/영 전환(`inputSourceKey`). 보내는 쪽(Windows)과 받는 쪽(macOS)이 같은 설정을 저마다 가진다:
 
-- Windows 에서 Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 그 키 대신 Control+Space 를 Mac 에 보낸다. 동작과 한계는 7절의 「키 설정」에 있다.
-- Mac 에서 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 입력 소스가 바뀐다. 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다). 그래서 스위치의 안내문에 그 단축키의 이름과 찾아가는 길(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스)을 적는다.
+- Windows: Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 그 키 대신 Control+Space 를 Mac 에 보낸다. 동작과 한계는 7절의 「키 설정」에 있다.
+- macOS: 이 Mac 이 TailRemote 로 조종받는 동안 Control+Space 를 받아 한/영을 바꾼다. macOS 의 단축키가 꺼져 있어도 된다. TailPilot 이 떠 있어야 한다(창은 없어도 된다). 바꾸면 조종받는 중에도 바로 쓰인다.
+- Windows 의 안내문은 Mac 에 필요한 것을 적는다. 그 Mac 에 TailPilot 이 떠 있거나, 「이전 입력 소스 선택」(⌃Space) 단축키가 켜져 있어야 한다. 둘 다 아니면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 간다(편집기에서는 자동 완성 같은 다른 일을 할 수 있다). 단축키의 이름과 찾아가는 길(시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스)도 적는다.
 - 기본값은 켜짐(`true`)이고, 키가 없는 파일과 참·거짓이 아닌 값을 다루는 방식은 위와 같다.
-- 끄면 v0.1.0 과 똑같다. Caps Lock 과 한/영 키가 그대로 Mac 으로 가고, 이 PC 의 Caps Lock 상태도 같이 간다.
-- 이미 열린 창은 바꾸지 않는다. 다음에 만드는 창부터 쓰인다.
-- 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 Windows 의 Viewer 창뿐이라(다른 플랫폼에는 그 스크립트를 넣지 않는다) 첫 화면은 Windows 에서만 보인다. Mac 에서 Windows 를 조종할 때는 오른쪽 Option 이 이미 한/영으로 듣는다.
-- 「Ctrl 과 Cmd 맞바꾸기」 아래에 스위치 하나(「Caps Lock 으로 Mac 의 한/영 전환」 / `Switch the Mac’s input language with Caps Lock`)로 보인다. 바꾸면 바로 `set_input_source_key` 로 저장하고, 저장하지 못하면 알리고(「한/영 키 설정을 바꾸지 못했습니다.」) 앞선 값을 다시 보인다. 처음 실행 안내에는 넣지 않는다.
+- Windows 에서 끄면 v0.1.0 과 똑같다. Caps Lock 과 한/영 키가 그대로 Mac 으로 가고, 이 PC 의 Caps Lock 상태도 같이 간다. macOS 에서 끄면 Control+Space 를 건드리지 않는다.
+- Windows 에서 이미 열린 창은 바꾸지 않는다. 다음에 만드는 창부터 쓰인다.
+- 셸은 어느 플랫폼에서나 값을 저장하고 `SetupStatus` 에 싣는다. 읽어 쓰는 곳은 Windows 의 Viewer 창(다른 플랫폼에는 그 스크립트를 넣지 않는다)과 조종받는 Mac 이라, 첫 화면은 그 둘에서만 보인다. Mac 에서 Windows 를 조종할 때는 오른쪽 Option 이 이미 한/영으로 듣는다.
+- 「Ctrl 과 Cmd 맞바꾸기」 아래에 스위치 하나(Windows 는 「Caps Lock 으로 Mac 의 한/영 전환」 / `Switch the Mac’s input language with Caps Lock`, macOS 는 「원격으로 조종받을 때 한/영 전환」 / `Switch input language while this Mac is controlled`)로 보인다. 바꾸면 바로 `set_input_source_key` 로 저장하고, 저장하지 못하면 알리고(「한/영 키 설정을 바꾸지 못했습니다.」) 앞선 값을 다시 보인다. 처음 실행 안내에는 넣지 않는다.
 - 두 설정을 바꾸는 명령은 다른 설정과 마찬가지로 첫 화면에만 허용한다. 호스트가 내려준 페이지는 부를 수 없다.
 
 홈 화면 위젯 놓기(`home_widget_status`, `add_home_widget`):

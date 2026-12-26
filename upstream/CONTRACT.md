@@ -98,6 +98,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | `localHost.macos.bundleName` | `TailRemote.app` (`/Applications`, 다음으로 `~/Applications`) | core | macOS 에서 설치된 호스트를 찾지 못한다 |
 | `localHost.macos.executable` | `Contents/MacOS/TailRemote` | core | macOS 에서 호스트를 「설치 안 됨」으로 보고 켜지 못한다 |
 | `localHost.macos.infoPlist` | `Contents/Info.plist`, XML 형식, 키 `CFBundleIdentifier`·`CFBundleShortVersionString` | core, plist | 번들 id 를 읽지 못해 「설치 안 됨」으로 본다. 버전 키만 바뀌면 버전 표시만 빈다 |
+| `localHost.macos.sessionAssertion` | 세션이 하나라도 있는 동안 쥐는 전원 확인의 이름 `Active TailRemote remote desktop session` | core | 이 Mac 이 조종받는 것을 알지 못해, 「이전 입력 소스 선택」이 꺼진 Mac 에서 Control+Space 로 한/영이 바뀌지 않는다. 놓지 않게 바뀌면 조종이 끝난 뒤에도 그 키를 쥐고 있다 |
 | `localHost.windows.installPath` | `%ProgramFiles%\TailRemote\TailRemote.exe` | core | Windows 에서 기본 자리의 호스트를 찾지 못한다(레지스트리로는 찾는다) |
 | `localHost.windows.registry` | `Software\TailRemote` 의 `InstallLocation`, `Version` | core | 다른 폴더에 설치한 호스트를 찾지 못하고, 설치된 버전을 못 보여 준다 |
 | `localHost.windows.serviceName` | `TailRemote` | core | 관리자 승인 창이 뜰 수 있다는 것을 미리 알리지 못하고, 승인을 기다리는 시간이 짧게 잡힌다 |
@@ -106,7 +107,7 @@ node scripts/check-upstream-contract.mjs ../tailremote --json   # 기계가 읽�
 | `localHost.cli.errorPrefix` | `Error:` (표준 오류) | core | 켜지 못한 이유를 보여 주지 못한다 |
 | `localHost.downloadUrl` | `https://github.com/LewisOrton/tailremote/releases/latest` | core | 설치 안내가 없는 페이지로 간다 |
 
-이 묶음이 깨져도 다른 장치를 찾고 여는 기능은 그대로다. 첫 화면의 「이 기기의 TailRemote」 상태와 「시작」만 영향을 받는다.
+이 묶음이 깨져도 다른 장치를 찾고 여는 기능은 그대로다. 첫 화면의 「이 기기의 TailRemote」 상태와 「시작」만 영향을 받는다. `localHost.macos.sessionAssertion` 은 다르다. 이것이 깨지면 이 Mac 이 조종받을 때의 한/영 전환이 듣지 않는다.
 
 ### Viewer 페이지
 

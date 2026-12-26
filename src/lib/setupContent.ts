@@ -37,11 +37,23 @@ export function hasCtrlCmdSwap(platform: SetupStatus['platform']): boolean {
 }
 
 /**
- * Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꾸는 설정이 있는 플랫폼인가. Windows 뿐이다.
+ * Mac 의 입력 소스 전환 키를 고를 수 있는 플랫폼인가. 그 키를 보내는 Windows 와, 받아서 바꾸는 Mac 이다.
  * Mac 에서 Windows 를 조종할 때는 오른쪽 Option 이 이미 한/영으로 듣는다.
  */
 export function hasInputSourceKey(platform: SetupStatus['platform']): boolean {
-  return platform === 'windows';
+  return platform === 'windows' || platform === 'macos';
+}
+
+export interface SettingCopy {
+  titleKey: MessageKey;
+  hintKey: MessageKey;
+}
+
+/** 입력 소스 전환 키의 이름과 설명. 같은 설정이지만 Mac 에서는 그 Mac 이 조종받을 때의 일이다. */
+export function inputSourceKeyCopy(platform: SetupStatus['platform']): SettingCopy {
+  return platform === 'macos'
+    ? { titleKey: 'setup.inputSourceKey.title.macos', hintKey: 'setup.inputSourceKey.hint.macos' }
+    : { titleKey: 'setup.inputSourceKey.title', hintKey: 'setup.inputSourceKey.hint' };
 }
 
 /**

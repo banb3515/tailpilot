@@ -140,6 +140,10 @@ pub mod local_host {
     /// 정보 파일에서 버전이 든 키.
     pub const PLIST_VERSION_KEY: &str = "CFBundleShortVersionString";
 
+    /// macOS 호스트가 보는 사람이 하나라도 있는 동안 쥐는 전원 확인(power assertion)의 이름. 권한 없이 읽을 수 있어
+    /// 이 Mac 이 조종받는 중인지를 이것으로 안다.
+    pub const MACOS_SESSION_ASSERTION: &str = "Active TailRemote remote desktop session";
+
     /// Windows 설치 폴더 이름(`%ProgramFiles%` 아래).
     pub const WINDOWS_INSTALL_DIR: &str = "TailRemote";
     /// Windows 실행 파일. 호스트, 트레이, 패널, CLI 가 이 하나다.
@@ -233,6 +237,10 @@ mod tests {
         assert_eq!(local_host::LOOPBACK_PORT, 17581);
         assert_eq!(local_host::LOOPBACK_HOST, "127.0.0.1");
         assert_eq!(local_host::MACOS_BUNDLE_ID, "com.reddawn.tailremote");
+        assert_eq!(
+            local_host::MACOS_SESSION_ASSERTION,
+            "Active TailRemote remote desktop session"
+        );
         assert_eq!(local_host::WINDOWS_REGISTRY_KEY, "Software\\TailRemote");
         assert_eq!(local_host::CLI_START, "start");
         assert!(local_host::DOWNLOAD_URL.starts_with("https://"));

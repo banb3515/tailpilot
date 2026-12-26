@@ -8,6 +8,7 @@ import {
   hasInputSourceKey,
   hasPictureInPicture,
   hasViewerWindows,
+  inputSourceKeyCopy,
   setupFlavor,
   setupItemCopy,
 } from '../lib/setupContent';
@@ -65,7 +66,7 @@ function SetupItemView({ item, status, flavor, setup, tailscale, onOpenExternal 
  * 「시작하기 전에」 / 「권한 및 설정」. OS 권한 창이 설명 없이 뜨지 않도록, 무엇을 위해 언제 묻는지를 먼저 보여 준다.
  * (docs/ARCHITECTURE.md 12절) 언제든 닫을 수 있고, 닫아도 앱은 그대로 쓸 수 있다.
  * 사용자가 직접 연 「권한 및 설정」에는 앱의 설정도 둔다: 데스크톱은 원격 화면 창을 여는 방식과 Ctrl 과 Cmd 맞바꾸기,
- * Windows 는 거기에 Caps Lock 으로 Mac 의 한/영 전환, Android 는 작은 창으로 계속 보기와 홈 화면 위젯 놓기.
+ * Windows 와 macOS 는 거기에 Mac 의 한/영 전환(보내는 쪽과 받는 쪽이라 문구가 다르다), Android 는 작은 창으로 계속 보기와 홈 화면 위젯 놓기.
  * 처음 실행 안내에는 넣지 않는다. 그 안내는 권한을 설명하는 자리이고, 설정은 기본값으로 시작해도 된다.
  */
 export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExternal, onClose }: Props) {
@@ -119,8 +120,7 @@ export function SetupDialog({ isFirstRun, setup, tailscale, onRecheck, onOpenExt
         )}
         {status && showsInputSourceKey && (
           <SwitchSetting
-            titleKey="setup.inputSourceKey.title"
-            hintKey="setup.inputSourceKey.hint"
+            {...inputSourceKeyCopy(status.platform)}
             isEnabled={status.inputSourceKey}
             pending={setup.inputSourceKeyPending}
             onChange={setup.changeInputSourceKey}

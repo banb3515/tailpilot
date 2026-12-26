@@ -93,6 +93,7 @@ describe("upstream/contract.json", () => {
     expect(valueOf("localHost.macos.bundleName")).toBe("TailRemote.app");
     expect(valueOf("localHost.macos.executable")).toBe("Contents/MacOS/TailRemote");
     expect(valueOf("localHost.macos.infoPlist")).toMatchObject({ path: "Contents/Info.plist", format: "xml" });
+    expect(valueOf("localHost.macos.sessionAssertion")).toBe("Active TailRemote remote desktop session");
     expect(valueOf("localHost.windows.installPath")).toEqual({ folder: "TailRemote", executable: "TailRemote.exe" });
     expect(valueOf("localHost.windows.registry")).toEqual({
       key: "Software\\TailRemote",
@@ -297,6 +298,7 @@ const RUST_CONSTANTS = [
   { constant: "MACOS_INFO_PLIST", expected: () => valueOf("localHost.macos.infoPlist").path },
   { constant: "PLIST_BUNDLE_ID_KEY", expected: () => valueOf("localHost.macos.infoPlist").bundleIdKey },
   { constant: "PLIST_VERSION_KEY", expected: () => valueOf("localHost.macos.infoPlist").versionKey },
+  { constant: "MACOS_SESSION_ASSERTION", expected: () => valueOf("localHost.macos.sessionAssertion") },
   { constant: "WINDOWS_INSTALL_DIR", expected: () => valueOf("localHost.windows.installPath").folder },
   { constant: "WINDOWS_EXECUTABLE", expected: () => valueOf("localHost.windows.installPath").executable },
   { constant: "WINDOWS_REGISTRY_KEY", expected: () => valueOf("localHost.windows.registry").key },

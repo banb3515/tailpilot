@@ -5,7 +5,7 @@
 //!
 //! 같은 창에서 고르는 설정도 여기서 적는다. 새 원격 화면 창을 여는 방식과 키를 바꿔 보낼지(Ctrl 과 Cmd,
 //! Mac 의 입력 소스 전환 키)는 데스크톱의 Viewer 창을 만드는 쪽(`viewer/desktop.rs`)이, 작은 창(PIP)으로 남길지는
-//! Android 의 화면(`MainActivity`)이 읽어 쓴다.
+//! Android 의 화면(`MainActivity`)이 읽어 쓴다. 입력 소스 전환 키는 조종받는 Mac 도 읽는다(`input_source`).
 
 use tailpilot_core::Platform;
 use tailpilot_core::address::HostKind;
@@ -151,11 +151,14 @@ fn store_input_source_key(state: &AppState, enabled: bool) -> CommandResult<()> 
         .map_err(CommandError::internal)
 }
 
-/// Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지 고른다. 읽어 쓰는 곳은 Windows 의 Viewer
-/// 창뿐이고, 다른 플랫폼은 값을 적어 두기만 한다. 다음에 만드는 창부터 쓰인다.
+/// Mac 의 입력 소스 전환 키를 쓸지 고른다. 읽어 쓰는 곳은 둘이고, 다른 플랫폼은 값을 적어 두기만 한다.
+/// - Windows: Caps Lock 과 한/영 키를 Control+Space 로 바꿔 보낼지. 다음에 만드는 Viewer 창부터 쓰인다.
+/// - macOS: 이 Mac 이 조종받는 동안 Control+Space 로 입력 소스를 바꿀지. 바로 쓰인다(`input_source`).
 #[tauri::command]
 pub async fn set_input_source_key(app: AppHandle, enabled: bool) -> CommandResult<SetupStatus> {
     store_input_source_key(&app.state::<AppState>(), enabled)?;
+    #[cfg(target_os = "macos")]
+    crate::input_source::setting_changed(&app);
     log::info!("Mac 의 입력 소스 전환 키 설정을 바꿈: {enabled}");
     Ok(current_status(&app).await)
 }

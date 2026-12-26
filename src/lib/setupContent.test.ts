@@ -6,6 +6,7 @@ import {
   hasInputSourceKey,
   hasPictureInPicture,
   hasViewerWindows,
+  inputSourceKeyCopy,
   lanNoteKey,
   lanRequestLabel,
   permissionNoteKey,
@@ -67,13 +68,26 @@ describe('hasCtrlCmdSwap', () => {
 });
 
 describe('hasInputSourceKey', () => {
-  it('is true only on Windows, whose keyboard cannot switch the input source of a Mac', () => {
+  it('is true on Windows, which sends the key, and on a Mac, which switches while it is controlled', () => {
     expect(hasInputSourceKey('windows')).toBe(true);
+    expect(hasInputSourceKey('macos')).toBe(true);
 
-    expect(hasInputSourceKey('macos')).toBe(false);
     expect(hasInputSourceKey('linux')).toBe(false);
     expect(hasInputSourceKey('android')).toBe(false);
     expect(hasInputSourceKey('ios')).toBe(false);
+  });
+});
+
+describe('inputSourceKeyCopy', () => {
+  it('has words of its own on a Mac, where the setting is about being controlled', () => {
+    expect(inputSourceKeyCopy('macos')).toEqual({
+      titleKey: 'setup.inputSourceKey.title.macos',
+      hintKey: 'setup.inputSourceKey.hint.macos',
+    });
+    expect(inputSourceKeyCopy('windows')).toEqual({
+      titleKey: 'setup.inputSourceKey.title',
+      hintKey: 'setup.inputSourceKey.hint',
+    });
   });
 });
 

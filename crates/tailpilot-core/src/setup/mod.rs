@@ -140,7 +140,7 @@ pub struct SetupStatus {
     pub picture_in_picture: bool,
     /// Mac 과 Windows·Linux 사이를 조종할 때 Ctrl 과 Cmd 를 맞바꿔 보낼지. 읽어 쓰는 곳은 데스크톱의 Viewer 창이다.
     pub swap_ctrl_cmd: bool,
-    /// Mac 을 조종할 때 Caps Lock 과 한/영 키로 Mac 의 입력 소스를 바꿀지. 읽어 쓰는 곳은 Windows 의 Viewer 창이다.
+    /// Mac 의 입력 소스 전환 키를 쓸지. 읽어 쓰는 곳은 Windows 의 Viewer 창과 조종받는 Mac 이다.
     pub input_source_key: bool,
     /// 이 플랫폼에 해당하는 항목만, 보여 줄 순서대로.
     pub items: Vec<SetupItem>,

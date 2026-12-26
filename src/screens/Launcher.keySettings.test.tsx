@@ -57,13 +57,21 @@ const INPUT_SOURCE: SwitchCase = {
   name: 'Caps Lock 으로 Mac 의 한/영 전환',
   hint:
     'Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 Mac 에 Control+Space 를 보냅니다. ' +
-    'Mac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)이 켜져 있어야 바뀝니다. ' +
-    '꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 갑니다. ' +
+    '그 Mac 에 TailPilot 이 켜져 있으면 한/영이 바뀝니다. ' +
+    '켜져 있지 않으면 Mac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)을 켜야 합니다. ' +
     '다음에 여는 창부터 적용됩니다.',
   failed: /^한\/영 키 설정을 바꾸지 못했습니다\. 자세히: settings\.json is read-only$/,
 };
 
 const BOTH = [SWAP, INPUT_SOURCE];
+
+// 같은 설정(inputSourceKey)이 Mac 에서는 그 Mac 이 조종받을 때의 일이라 이름과 설명이 다르다.
+const CONTROLLED_MAC = {
+  name: '원격으로 조종받을 때 한/영 전환',
+  hint:
+    '이 Mac 을 원격으로 조종하는 동안 Control+Space 로 한/영을 바꿉니다. macOS 의 입력 소스 단축키가 꺼져 있어도 됩니다. ' +
+    'TailPilot 이 켜져 있어야 합니다.',
+};
 
 interface Options {
   configure?: (backend: FakeBackend) => void;
@@ -121,13 +129,14 @@ describe('key settings', () => {
     expect(saved(backend, item.command)).toEqual([]);
   });
 
-  it('says plainly that the Mac needs its input source shortcut turned on', async () => {
+  it('says plainly what the Mac needs: TailPilot running there, or its own input source shortcut', async () => {
     const { user } = renderWith();
 
     const dialog = await openSetup(user);
 
-    // 그 단축키가 꺼져 있는 Mac 에서는 이 설정이 켜져 있어도 한/영이 바뀌지 않는다.
-    expect(switchOf(dialog, INPUT_SOURCE.name)).toHaveAccessibleDescription(/「이전 입력 소스 선택」\(⌃Space\)이 켜져 있어야 바뀝니다/);
+    // 둘 다 없는 Mac 에서는 이 설정이 켜져 있어도 한/영이 바뀌지 않는다.
+    expect(switchOf(dialog, INPUT_SOURCE.name)).toHaveAccessibleDescription(/그 Mac 에 TailPilot 이 켜져 있으면 한\/영이 바뀝니다/);
+    expect(switchOf(dialog, INPUT_SOURCE.name)).toHaveAccessibleDescription(/「이전 입력 소스 선택」\(⌃Space\)을 켜야 합니다/);
     expect(switchOf(dialog, INPUT_SOURCE.name)).toHaveAccessibleDescription(/시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스/);
   });
 
@@ -146,11 +155,11 @@ describe('key settings', () => {
       '한/영',
       'Mac 에',
       'Control+Space 를',
+      'Mac 에',
+      'TailPilot 이',
+      '한/영이',
       'Mac 의',
-      '」(⌃Space)이',
-      '한/영은',
-      'Control+Space 가',
-      'Mac 의',
+      '」(⌃Space)을',
     ]);
   });
 
@@ -290,11 +299,28 @@ describe('key settings', () => {
 });
 
 describe('where the key settings are shown', () => {
-  it.each([
-    ['macOS', MACOS_SEEN],
-    ['Linux', LINUX_SEEN],
-  ])('%s has the swap switch but not the input source one, which is for a Windows keyboard', async (_name, initial) => {
-    const { backend, user } = renderWith(initial);
+  it('macOS has both, the second one in its own words: it is about this Mac being controlled', async () => {
+    const { backend, user } = renderWith(MACOS_SEEN);
+
+    const dialog = await openSetup(user);
+    const control = switchOf(dialog, CONTROLLED_MAC.name);
+
+    expect(within(dialog).getAllByRole('switch')).toHaveLength(2);
+    expect(switchOf(dialog, SWAP.name)).toBeChecked();
+    expect(control).toBeChecked();
+    expect(control).toHaveAccessibleDescription(CONTROLLED_MAC.hint);
+    // 바로 쓰이는 설정이라 「다음에 여는 창부터」 라는 말이 없다.
+    expect(control).not.toHaveAccessibleDescription(/다음에 여는 창/);
+    expect(querySwitch(dialog, INPUT_SOURCE.name)).not.toBeInTheDocument();
+
+    await user.click(control);
+
+    expect(saved(backend, COMMANDS.setInputSourceKey)).toEqual([{ enabled: false }]);
+    await waitFor(() => expect(control).not.toBeChecked());
+  });
+
+  it('Linux has the swap switch but not the input source one', async () => {
+    const { backend, user } = renderWith(LINUX_SEEN);
 
     const dialog = await openSetup(user);
 
@@ -341,9 +367,20 @@ describe('where the key settings are shown', () => {
     );
     expect(switchOf(dialog, 'Switch the Mac’s input language with Caps Lock')).toHaveAccessibleDescription(
       'While you control a Mac, Caps Lock or the Han/Eng key sends Control+Space to it. ' +
-        'It only works while “Select the previous input source” (⌃Space) is turned on on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources. ' +
-        'If it is off, the language does not change and Control+Space goes to the app on the Mac. ' +
+        'The language switches while TailPilot is running on that Mac. ' +
+        'Without it, turn on “Select the previous input source” (⌃Space) on the Mac, under System Settings > Keyboard > Keyboard Shortcuts > Input Sources. ' +
         'Applies to windows you open from now on.',
+    );
+  });
+
+  it('uses the English labels on a Mac too', async () => {
+    const { user } = renderWith(MACOS_SEEN, { locale: 'en' });
+
+    const dialog = await openSetup(user, 'Permissions & setup');
+
+    expect(switchOf(dialog, 'Switch input language while this Mac is controlled')).toHaveAccessibleDescription(
+      'While this Mac is controlled remotely, Control+Space switches its input language, even if the input source shortcut in macOS is turned off. ' +
+        'TailPilot has to be running.',
     );
   });
 

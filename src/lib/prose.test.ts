@@ -226,13 +226,15 @@ describe('prosePieces', () => {
   });
 
   it('keeps 「한/영」 whole in the hint of the input source key', () => {
-    // 사전(setup.inputSourceKey.hint)의 문단 그대로다. 대화 상자 폭 418~430 에서 「한/」 과 「영은」 으로 갈렸다.
+    // 사전(setup.inputSourceKey.hint, .macos)의 문단 그대로다. 대화 상자 폭 418~430 에서 「한/」 과 「영은」 으로 갈리던 자리다.
     const whenPressed = 'Mac 을 조종할 때 Caps Lock 이나 한/영 키를 누르면 Mac 에 Control+Space 를 보냅니다.';
-    const whenOff =
-      'Mac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)이 켜져 있어야 바뀝니다. 꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 갑니다.';
+    const whatTheMacNeeds =
+      '그 Mac 에 TailPilot 이 켜져 있으면 한/영이 바뀝니다. 켜져 있지 않으면 Mac 의 시스템 설정 > 키보드 > 키보드 단축키 > 입력 소스에서 「이전 입력 소스 선택」(⌃Space)을 켜야 합니다.';
+    const onTheMac = '이 Mac 을 원격으로 조종하는 동안 Control+Space 로 한/영을 바꿉니다. macOS 의 입력 소스 단축키가 꺼져 있어도 됩니다.';
 
     expect(kept(whenPressed)).toEqual(['Mac 을', 'Lock 이나', '한/영', 'Mac 에', 'Control+Space 를']);
-    expect(kept(whenOff)).toEqual(['Mac 의', '」(⌃Space)이', '한/영은', 'Control+Space 가', 'Mac 의']);
+    expect(kept(whatTheMacNeeds)).toEqual(['Mac 에', 'TailPilot 이', '한/영이', 'Mac 의', '」(⌃Space)을']);
+    expect(kept(onTheMac)).toEqual(['Mac 을', 'Control+Space 로', '한/영을', 'macOS 의']);
   });
 
   it('keeps a particle written after a space with the Latin word before it', () => {
