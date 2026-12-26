@@ -11,7 +11,12 @@ use super::*;
 use crate::quick_connect::QUICK_ENTRY_LIMIT;
 use crate::test_support::{device, report};
 
-const DATA_DIR: &str = "/data/user/0/app.tailpilot";
+/// Kotlin 이 넘기는 앱 데이터 폴더. 이 테스트는 Windows 에서도 돌고, 거기서는 드라이브 문자가 있어야 절대 경로다.
+const DATA_DIR: &str = if cfg!(windows) {
+    r"C:\data\user\0\app.tailpilot"
+} else {
+    "/data/user/0/app.tailpilot"
+};
 const DESK: &str = "https://desk.tail1234.ts.net:7443";
 const LAPTOP: &str = "https://laptop.tail1234.ts.net:7443";
 const LAN: &str = "http://192.168.0.10:7444";

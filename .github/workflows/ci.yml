@@ -90,8 +90,9 @@ jobs:
       - name: clippy (전체)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # 앱 셸의 테스트가 실패해도 core 의 테스트까지 돌려, 이 OS 에서 깨진 것을 한 번에 본다.
       - name: 테스트 (전체)
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
   # Android 에서만 컴파일되는 코드(cfg(target_os = "android"), cfg(mobile))는 다른 작업에서 컴파일되지 않는다.
   # 여기서는 링크하지 않고 타입 검사만 한다(clippy). APK, Kotlin, Gradle 은 build.yml 의 Android 작업이 본다.
