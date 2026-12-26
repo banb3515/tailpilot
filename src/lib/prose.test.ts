@@ -40,6 +40,10 @@ describe('prosePieces', () => {
       'Mac 의 ⌘V 는 Ctrl+V 로, Windows 의 Ctrl+V 는 ⌘V 로 나갑니다.',
       '꺼져 있으면 한/영은 바뀌지 않고 Control+Space 가 Mac 의 앱으로 갑니다.',
       `${'a'.repeat(KEEP_TOGETHER_MAX_UNITS)}-${'b'.repeat(KEEP_TOGETHER_MAX_UNITS)} 를 http://192.168.0.10:7444/t/ABC123 로 엽니다.`,
+      'LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다.',
+      '호스트(LAN / VPN)를 고르고 입력 / 출력 이 시스템, 목록 [LAN / VPN] 에서 엽니다.',
+      'Windows / macOS / Linux / Android / Wi-Fi 로 엽니다. desk.tail1234.ts.net/t/ABC123 / LAN 으로 엽니다.',
+      ` LAN / VPN  /  ${'a'.repeat(KEEP_TOGETHER_MAX_UNITS)} / b 를 / `,
     ];
 
     for (const sample of samples) expect(joined(sample)).toBe(sample);
@@ -49,6 +53,15 @@ describe('prosePieces', () => {
     const lines = [...Object.values(ko), ...Object.values(en)].flatMap(proseLines);
 
     for (const line of lines) expect(joined(line)).toBe(line);
+  });
+
+  it('leaves no spaced slash of either dictionary where a line may break', () => {
+    // 사전의 문구가 바뀌어도 줄이 「LAN /」 로 끝나거나 「/ VPN」 으로 시작하지 않게 지킨다.
+    // 묶이지 않는 빗금(길어서 풀린 나열, 낱말이 아닌 것 옆의 빗금)이 사전에 들어오면 여기서 걸린다.
+    const lines = [...Object.values(ko), ...Object.values(en)].flatMap(proseLines);
+    const loose = (line: string) => prosePieces(line).filter((piece) => !piece.keepTogether);
+
+    for (const line of lines) expect(loose(line).filter((piece) => piece.text.includes(' / '))).toEqual([]);
   });
 
   it('keeps a Korean UI name on one line together with the particle attached to it', () => {
@@ -92,7 +105,7 @@ describe('prosePieces', () => {
   it('does not break a short hyphenated word at its hyphen', () => {
     // 「Wi-」 와 「Fi」 로 갈리면 낱말로 읽히지 않는다.
     expect(kept('같은 Wi-Fi·유선 네트워크의 TailRemote 호스트를 자동으로 찾습니다.')).toEqual(['Wi-Fi']);
-    expect(kept('Add LAN / VPN-mode hosts while on the same Wi-Fi.')).toEqual(['VPN-mode', 'Wi-Fi']);
+    expect(kept('Add VPN-mode hosts while on the same Wi-Fi.')).toEqual(['VPN-mode', 'Wi-Fi']);
     expect(kept('Check the 6-character code.')).toEqual(['6-character']);
     // 줄표로 쓴 붙임표나 음수는 낱말이 아니다.
     expect(kept('a - b, -1')).toEqual([]);
@@ -107,11 +120,96 @@ describe('prosePieces', () => {
   });
 
   it('leaves a slash alone when it does not join two words', () => {
-    // 빈칸을 두고 쓴 빗금은 낱말을 잇지 않는다.
-    expect(kept('LAN / VPN 모드 호스트는 주소로 추가합니다.')).toEqual([]);
     // 주소나 경로의 한 토막은 낱말이 아니다. 묶으면 긴 주소가 빗금에서 줄을 바꾸지 못한다.
     expect(kept('http://192.168.0.10:7444/t/ABC123')).toEqual([]);
     expect(kept('자세히: desk.tail1234.ts.net/t/ABC123 /usr/local/bin')).toEqual([]);
+    // 빈칸이 한쪽에만 있거나 둘씩 있으면 낱말을 잇는 빗금으로 보지 않는다.
+    expect(kept('LAN /VPN, LAN/ VPN, LAN  /  VPN, LAN /  VPN')).toEqual([]);
+    // 빈칸이 아닌 공백(탭, 줄을 바꾸지 않는 빈칸)을 둔 빗금도 마찬가지다. 빈칸 하나씩일 때만 낱말을 잇는 빗금이다.
+    expect(kept('LAN\t/\tVPN, LAN\u00a0/\u00a0VPN, LAN\t/ VPN')).toEqual([]);
+    // 줄의 첫머리나 끝에 홀로 있는 빗금, 낱말이 아닌 것(괄호로 싼 말, 음수) 옆의 빗금도 마찬가지다.
+    expect(kept('/ VPN 모드')).toEqual([]);
+    expect(kept('LAN /')).toEqual([]);
+    expect(kept('LAN / (VPN) or a / -1')).toEqual([]);
+  });
+
+  it('keeps two words joined by a slash with one space on each side on one line', () => {
+    // 사전(setup.android.lanNote)의 첫머리다. 줄이 「LAN /」 로 끝나거나 「/ VPN」 으로 시작하면 한 낱말로 읽히지 않는다.
+    expect(prosePieces('LAN / VPN 모드 호스트는 주소로 추가합니다.')).toEqual([
+      { text: 'LAN / VPN', keepTogether: true },
+      { text: ' 모드 호스트는 주소로 추가합니다.', keepTogether: false },
+    ]);
+    // 문장 가운데에서는 앞의 빈칸을 조각에 넣지 않는다. 그 빈칸에서는 줄을 바꿔도 된다.
+    expect(prosePieces('같은 네트워크의 LAN / VPN 모드 호스트')).toEqual([
+      { text: '같은 네트워크의 ', keepTogether: false },
+      { text: 'LAN / VPN', keepTogether: true },
+      { text: ' 모드 호스트', keepTogether: false },
+    ]);
+    expect(kept('입력 / 출력 장치와 1 / 2 쪽')).toEqual(['입력 / 출력', '1 / 2']);
+    expect(kept('Choose on / off for each host.')).toEqual(['on / off']);
+  });
+
+  it('keeps the particle, the punctuation or the closing bracket after the second word with the pair', () => {
+    expect(kept('LAN / VPN 을 켭니다.')).toEqual(['LAN / VPN 을']);
+    expect(kept('한 / 영은 바뀌지 않습니다.')).toEqual(['한 / 영은']);
+    expect(kept('Pick LAN / VPN, then retry. It is on / off.')).toEqual(['LAN / VPN,', 'on / off.']);
+    // 여는 괄호는 조각에 넣지 않는다. 괄호 바로 뒤에서는 줄이 바뀌지 않는다.
+    expect(prosePieces('호스트(LAN / VPN)를 추가합니다.')).toEqual([
+      { text: '호스트(', keepTogether: false },
+      { text: 'LAN / VPN)를', keepTogether: true },
+      { text: ' 추가합니다.', keepTogether: false },
+    ]);
+    expect(kept('목록 [LAN / VPN] 에서 고릅니다.')).toEqual(['LAN / VPN] 에서']);
+    // 한글 낱말은 조사를 붙여 쓴다. 띄어 쓴 한 글자와 쉼표 뒤의 글자는 다음 구절의 낱말이다.
+    expect(prosePieces('입력 / 출력 이 시스템')).toEqual([
+      { text: '입력 / 출력', keepTogether: true },
+      { text: ' 이', keepTogether: false },
+      { text: ' 시스템', keepTogether: false },
+    ]);
+    expect(kept('LAN / VPN, 이 기기는 아닙니다.')).toEqual(['LAN / VPN,']);
+  });
+
+  it('keeps a hyphenated or slash-joined word on either side of a spaced slash whole with the pair', () => {
+    // 사전(setup.android.lanNote)의 영어 문장이다. 붙임표 규칙이 「VPN-mode」 만 먼저 가져가면 「LAN /」 이 풀린다.
+    expect(kept('Add LAN / VPN-mode hosts while on the same Wi-Fi.')).toEqual(['LAN / VPN-mode', 'Wi-Fi']);
+    expect(kept('같은 LAN / Wi-Fi 에서 엽니다.')).toEqual(['LAN / Wi-Fi 에서']);
+    expect(kept('Wi-Fi / LAN 호스트와 TCP/IP / UDP 로 엽니다.')).toEqual(['Wi-Fi / LAN', 'TCP/IP / UDP 로']);
+  });
+
+  it('does not take a piece of an address next to a spaced slash for a word', () => {
+    // 주소의 끝 토막(ABC123)은 낱말의 첫머리가 아니다. 뒤의 낱말과 조사는 전처럼 묶인다.
+    expect(kept('desk.tail1234.ts.net/t/ABC123 / LAN 으로 엽니다.')).toEqual(['LAN 으로']);
+    // 주소의 첫 토막(desk, http)은 거기서 낱말이 끝나지 않는다. 주소는 전처럼 조사와만 묶인다.
+    expect(kept('LAN / desk.tail1234.ts.net 으로 엽니다.')).toEqual(['desk.tail1234.ts.net 으로']);
+    expect(kept('LAN / http://192.168.0.10:7444/t/ABC123')).toEqual([]);
+  });
+
+  it('keeps a run of three or more words whole only while it fits on one line', () => {
+    expect(kept('LAN / VPN / Wi-Fi 호스트를 추가합니다.')).toEqual(['LAN / VPN / Wi-Fi']);
+    // 길면 나열이다. 한 조각으로 묶으면 좁은 화면에서 넘치고, 둘씩 묶으면 어느 둘을 묶을지 근거가 없다.
+    // 낱말마다 빗금 규칙이 없을 때처럼 나눈다.
+    const list = 'Windows / macOS / Linux / Android / Wi-Fi 로 엽니다.';
+
+    expect(kept(list)).toEqual(['Wi-Fi 로']);
+    expect(joined(list)).toBe(list);
+    expect(prosePieces(list)).toEqual(prosePieces(list));
+  });
+
+  it('does not keep a spaced pair that is too long, and still keeps what the other rules keep', () => {
+    // 빗금과 두 빈칸이 3 을 쓴다.
+    const first = 'a'.repeat(KEEP_TOGETHER_MAX_UNITS / 2);
+    const fitting = `${first} / ${'b'.repeat(KEEP_TOGETHER_MAX_UNITS / 2 - 3)}`;
+
+    expect(kept(`${fitting} 호스트`)).toEqual([fitting]);
+    expect(prosePieces(`${fitting}b 호스트`).every((piece) => !piece.keepTogether)).toBe(true);
+    // 조사까지는 못 넣어도 두 낱말은 묶는다. 조사는 풀어 둔다.
+    expect(prosePieces(`${fitting} 를 엽니다.`)).toEqual([
+      { text: fitting, keepTogether: true },
+      { text: ' 를', keepTogether: false },
+      { text: ' 엽니다.', keepTogether: false },
+    ]);
+    // 두 낱말을 못 묶으면 뒤 낱말은 전처럼 붙임표와 조사로 묶인다.
+    expect(kept(`${first} / ${'b'.repeat(8)}-cc 를 엽니다.`)).toEqual([`${'b'.repeat(8)}-cc 를`]);
   });
 
   it('keeps a word joined by a slash and a hyphen whole, so that the slash rule does not undo the hyphen rule', () => {
@@ -187,7 +285,11 @@ describe('prosePieces', () => {
       { text: 'Wi-Fi 를', keepTogether: true },
       { text: ' 씁니다.', keepTogether: false },
     ]);
-    expect(kept('LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다.')).toEqual(['Wi-Fi 에서', 'URL 로']);
+    expect(kept('LAN / VPN 모드 호스트는 같은 Wi-Fi 에서 주소나 공유 URL 로 추가합니다.')).toEqual([
+      'LAN / VPN',
+      'Wi-Fi 에서',
+      'URL 로',
+    ]);
     expect(kept('TCP/IP 를 쓰는 포트 7444 로 엽니다.')).toEqual(['TCP/IP 를', '7444 로']);
   });
 

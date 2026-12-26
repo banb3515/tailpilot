@@ -34,21 +34,56 @@
 }
 
 .dialog__header {
+  /*
+   * 머리의 위 여백, 제목을 그 아래로 내린 거리, 제목 한 줄의 높이. 닫기 버튼을 제목 첫 줄에 맞추는 데 함께 쓴다.
+   * 한 줄의 높이는 바탕 줄 간격(base.css 의 1.45)과 같은 값이다. 제목이 이 값을 직접 쓰므로 바탕이 바뀌어도 어긋나지 않는다.
+   */
+  --dialog-header-top: 14px;
+  --dialog-title-drop: 3px;
+  --dialog-title-line: calc(var(--text-lg) * 1.45);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 10px 4px 18px;
+  padding: var(--dialog-header-top) 10px 4px 18px;
 }
 
 .dialog__titles {
   min-width: 0;
-  padding-top: 3px;
+  padding-top: var(--dialog-title-drop);
 }
 
 .dialog__title {
   font-size: var(--text-lg);
   font-weight: 600;
+  line-height: var(--dialog-title-line);
+}
+
+/*
+ * 닫기 버튼은 누르는 자리(--hit)가 제목 한 줄보다 높다. 위 끝을 맞춰 두면 X 가 제목보다 아래로 처진다(손가락으로 쓰는 화면에서 7px).
+ * 버튼의 가운데를 제목 첫 줄의 가운데에 맞춘다. 제목이 여러 줄이거나 부제목이 있어도 첫 줄이 기준이다.
+ * 차지하는 자리는 그대로 두고 그리는 위치만 옮겨서, 머리의 높이와 제목·본문은 움직이지 않는다.
+ * 위 여백보다 더 올리지는 않는다. 버튼이 대화상자 위 끝 밖으로 나가지 않는다.
+ */
+.dialog__header > .icon-button {
+  position: relative;
+  top: max(
+    calc(-1 * var(--dialog-header-top)),
+    calc(var(--dialog-title-drop) + (var(--dialog-title-line) - var(--hit)) / 2)
+  );
+}
+
+/*
+ * 글자만 키워 보는 화면에서는 제목 한 줄이 위의 계산(px)보다 높아서 X 가 제목보다 위에 놓인다
+ * (Chrome 에서 글자를 115 ~ 150% 로 키우면 1.8 ~ 6.2px).
+ * 줄 높이 단위(lh)를 아는 브라우저에서는 실제 한 줄의 높이로 맞춘다. 버튼의 줄 간격을 제목과 같게 두면 버튼의 1lh 가 제목 한 줄이다.
+ * 버튼에는 글자가 없어 모양은 바뀌지 않고, 글자를 키우지 않은 화면에서는 위의 계산과 같은 값이다.
+ */
+@supports (top: 1lh) {
+  .dialog__header > .icon-button {
+    line-height: var(--dialog-title-line);
+    top: max(calc(-1 * var(--dialog-header-top)), calc(var(--dialog-title-drop) + (1lh - var(--hit)) / 2));
+  }
 }
 
 .dialog__subtitle {
@@ -453,9 +488,16 @@
     padding: max(20px, 8vh) 12px 12px;
   }
 
-  /* 읽을 것이 많은 대화상자는 좁은 화면에서 높이를 거의 다 쓴다. 위를 비워 두면 그만큼 본문이 잘려 스크롤해야 한다. */
+  /*
+   * 읽을 것이 많은 대화상자는 좁은 화면에서 높이를 거의 다 쓴다. 위를 비워 두면 그만큼 본문이 잘려 스크롤해야 한다.
+   * 그러면 뒤의 화면은 대화상자의 위와 옆에 가는 띠(12px)로만 남는다. 「장치 추가」 버튼의 파란 조각이
+   * 대화상자 오른쪽 위 끝과 둥근 모서리에 비쳤다(밝은 화면에서 뚜렷하다). 바탕을 화면 바탕색으로 채워 뒤의 화면을 가린다.
+   * 대화상자가 화면보다 짧을 때(Android 의 「시작하기 전에」) 그 아래에 남는 자리에도 뒤의 화면 대신 바탕색이 보인다.
+   * 대화상자의 가장자리는 제 그림자와 테두리(--shadow)로 바탕과 구별된다.
+   */
   .dialog-backdrop--wide {
     padding-top: max(12px, env(safe-area-inset-top));
+    background: var(--bg);
   }
 }
 
@@ -470,7 +512,7 @@
   }
 
   .dialog__header {
-    padding-top: 6px;
+    --dialog-header-top: 6px;
     padding-bottom: 0;
   }
 
