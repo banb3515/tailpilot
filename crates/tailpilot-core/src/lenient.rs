@@ -7,6 +7,9 @@ use serde_json::Value;
 
 use crate::text::{MAX_HOST_TEXT_CHARS, clean_display_text};
 
+/// Go 의 시간 영값. 온라인 노드나 본 적 없는 노드의 마지막 시각에 들어 있다.
+const GO_ZERO_TIME_PREFIX: &str = "0001-01-01";
+
 /// 문자열 필드. 앞뒤 공백을 지우고, 빈 문자열과 `null` 은 없는 것으로 본다.
 pub(crate) fn string_field(value: &Value, key: &str) -> Option<String> {
     non_empty(value.get(key)?.as_str()?)
@@ -18,6 +21,13 @@ pub(crate) fn string_field(value: &Value, key: &str) -> Option<String> {
 /// 다듬고 나서 남는 글자가 없으면 [`string_field`] 의 빈 문자열처럼 없는 것으로 본다.
 pub(crate) fn display_text_field(value: &Value, key: &str) -> Option<String> {
     clean_display_text(value.get(key)?.as_str()?, MAX_HOST_TEXT_CHARS)
+}
+
+/// 마지막으로 본 시각 필드. Tailscale 이 「모름」을 나타내는 Go 의 시간 영값은 없는 것으로 본다.
+///
+/// 걸러 내지 않으면 목록에 「2,027년 전」처럼 보인다.
+pub(crate) fn last_seen_field(value: &Value, key: &str) -> Option<String> {
+    display_text_field(value, key).filter(|seen| !seen.starts_with(GO_ZERO_TIME_PREFIX))
 }
 
 /// 문자열 또는 숫자 필드를 문자열로 돌려준다(모니터 id 처럼 형식이 섞이는 값).

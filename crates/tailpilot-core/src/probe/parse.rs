@@ -8,8 +8,8 @@ use super::{PeerRow, ProbeError, ProbeOutcome};
 use crate::address::parse_host_input;
 use crate::contract::{self, device_fields, display_fields, peer_fields, status_fields};
 use crate::lenient::{
-    bool_field, display_text_field, f64_field, non_empty, string_field, string_or_number_field,
-    u32_field,
+    bool_field, display_text_field, f64_field, last_seen_field, non_empty, string_field,
+    string_or_number_field, u32_field,
 };
 use crate::model::{DisplayInfo, HostDetails, normalize_device_type};
 use crate::text::{MAX_HOST_TEXT_CHARS, clean_display_text};
@@ -104,7 +104,7 @@ fn parse_peer_row(row: &Value) -> Option<PeerRow> {
         viewing: bool_field(row, peer_fields::VIEWING).unwrap_or(false),
         latency_ms: u32_field(row, peer_fields::LATENCY_MS),
         network_path: display_text_field(row, peer_fields::NETWORK_PATH),
-        last_seen: display_text_field(row, peer_fields::LAST_SEEN),
+        last_seen: last_seen_field(row, peer_fields::LAST_SEEN),
     })
 }
 
@@ -271,6 +271,18 @@ mod tests {
         }]));
         let rows = parse_peers(200, &peers).expect("피어");
         assert_eq!(rows[0].name, "");
+        assert_eq!(rows[0].last_seen, None);
+    }
+
+    #[test]
+    fn peer_that_was_never_seen_has_no_last_seen() {
+        // 호스트가 Tailscale 의 「모름」(Go 의 시간 영값)을 그대로 전해 줄 때가 있다.
+        let peers = body(json!([{
+            "url": "https://desk.tail1234.ts.net:7443",
+            "name": "Desk",
+            "lastSeen": "0001-01-01T00:00:00Z"
+        }]));
+        let rows = parse_peers(200, &peers).expect("피어");
         assert_eq!(rows[0].last_seen, None);
     }
 

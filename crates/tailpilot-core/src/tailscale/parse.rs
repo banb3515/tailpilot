@@ -6,14 +6,14 @@
 use serde_json::Value;
 
 use super::{TailnetPeer, TailnetSnapshot, TailscaleError};
-use crate::lenient::{bool_field, display_text_field, non_empty, string_array_field, string_field};
+use crate::lenient::{
+    bool_field, display_text_field, last_seen_field, non_empty, string_array_field, string_field,
+};
 
 /// 정상 동작 중일 때의 `BackendState`.
 const BACKEND_RUNNING: &str = "Running";
 /// `BackendState` 가 없을 때 대신 알리는 값.
 const BACKEND_UNKNOWN: &str = "Unknown";
-/// Go 의 시간 영값. 온라인 노드의 `LastSeen` 에 들어 있다.
-const GO_ZERO_TIME_PREFIX: &str = "0001-01-01";
 
 /// CLI 출력을 해석한다. `BackendState` 가 `Running` 이 아니면 `NotRunning`.
 pub fn parse_status(json: &[u8]) -> Result<TailnetSnapshot, TailscaleError> {
@@ -67,8 +67,7 @@ fn parse_peer(node: &Value) -> Option<TailnetPeer> {
         dns_name,
         os: string_field(node, "OS").unwrap_or_default(),
         online: bool_field(node, "Online").unwrap_or(false),
-        last_seen: string_field(node, "LastSeen")
-            .filter(|seen| !seen.starts_with(GO_ZERO_TIME_PREFIX)),
+        last_seen: last_seen_field(node, "LastSeen"),
         ips: string_array_field(node, "TailscaleIPs"),
         cur_addr: string_field(node, "CurAddr"),
         relay: string_field(node, "Relay"),
